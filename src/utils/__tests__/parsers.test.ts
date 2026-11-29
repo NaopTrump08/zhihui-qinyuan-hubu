@@ -1,0 +1,175 @@
+import { describe, expect, it } from 'vitest';
+import { BELL_SCHEDULE_PRESETS, DEMO_HUBU_COURSES } from '../../constants/hubuPresets';
+import { getTodayScheduleStatus } from '../todayEngine';
+import {
+  exportToCsv,
+  exportToIcs,
+  parseCsvTimetable,
+  parseHubuHtmlTimetable,
+} from '../timetableParser';
+import {
+  calculateCurrentWeek,
+  formatWeeksCompact,
+  parseWeekExpression,
+} from '../weekParser';
+
+describe('weekParser', () => {
+  it('parses standard, odd, even, and segmented week expressions', () => {
+    expect(parseWeekExpression('1-4(周)')).toEqual([1, 2, 3, 4]);
+    expect(parseWeekExpression('1-7(单周)[01-02节]')).toEqual([1, 3, 5, 7]);
+    expect(parseWeekExpression('2-8双')).toEqual([2, 4, 6, 8]);
+    expect(parseWeekExpression('1-3,5,7-9(周)')).toEqual([1, 2, 3, 5, 7, 8, 9]);
+  });
+
+  it('formats week arrays compactly', () => {
+    expect(formatWeeksCompact([1, 2, 3, 4, 5, 6])).toBe('1-6周');
+    expect(formatWeeksCompact([1, 3, 5, 7, 9])).toBe('1-9单周');
+    expect(formatWeeksCompact([2, 4, 6, 8])).toBe('2-8双周');
+    expect(formatWeeksCompact([1, 2, 4, 6, 7])).toBe('1-2, 4, 6-7周');
+  });
+
+  it('calculates current week from semester start monday', () => {
+    const start = '2026-09-07';
+    expect(calculateCurrentWeek(start, new Date(2026, 8, 7))).toBe(1);
+    expect(calculateCurrentWeek(start, new Date(2026, 8, 14))).toBe(2);
+    expect(calculateCurrentWeek(start, new Date(2026, 8, 28))).toBe(4);
+    expect(calculateCurrentWeek(start, new Date(2026, 7, 20))).toBe(1);
+  });
+});
+
+describe('timetableParser', () => {
+  it('parses Qiangzhi #kbtable HTML and deduplicates kbcontent1 vs kbcontent', () => {
+    const html = `
+      <table id="kbtable">
+        <tr>
+          <th>节次</th><th>星期一</th><th>星期二</th><th>星期三</th>
+          <th>星期四</th><th>星期五</th><th>星期六</th><th>星期日</th>
+        </tr>
+        <tr>
+          <td>第一大节</td>
+          <td>
+            <div class="kbcontent1" style="display:none;">
+              高等数学A<br/>张明远<br/>1-16(周)[01-02节]
+            </div>
+            <div class="kbcontent">
+              高等数学A<br/>
+              <font title="老师">张明远</font><br/>
+              <font title="周次(节次)">1-16(周)[01-02节]</font><br/>
+              <font title="教室">教三 302</font><br/>
+              ---------------------<br/>
+              离散数学<br/>
+              <font title="老师">李静雯</font><br/>
+              <font title="周次(节次)">1-15(单周)[01-02节]</font><br/>
+              <font title="教室">教四 201</font>
+            </div>
+          </td>
+          <td><div class="kbcontent">&nbsp;</div></td>
+          <td><div class="kbcontent">&nbsp;</div></td>
+          <td><div class="kbcontent">&nbsp;</div></td>
+          <td><div class="kbcontent">&nbsp;</div></td>
+          <td><div class="kbcontent">&nbsp;</div></td>
+          <td><div class="kbcontent">&nbsp;</div></td>
+        </tr>
+      </table>
+    `;
+
+    const courses = parseHubuHtmlTimetable(html);
+    expect(courses).toHaveLength(2);
+    expect(courses[0]).toMatchObject({
+      name: '高等数学A',
+      teacher: '张明远',
+      location: '教三 302',
+      dayOfWeek: 1,
+      startSection: 1,
+      endSection: 2,
+    });
+    expect(courses[0].weeks).toHaveLength(16);
+
+    expect(courses[1]).toMatchObject({
+      name: '离散数学',
+      teacher: '李静雯',
+      location: '教四 201',
+      dayOfWeek: 1,
+      startSection: 1,
+      endSection: 2,
+    });
+    expect(courses[1].weeks).toEqual([1, 3, 5, 7, 9, 11, 13, 15]);
+  });
+
+  it('parses iframe JSON wrapper payload from portal extractor', () => {
+    const payload = JSON.stringify({
+      url: 'http://jwxt.hubu.edu.cn/jsxsd/framework/xsMain.jsp',
+      title: '教务系统',
+      htmlParts: [
+        '<html><body><iframe src="xskb_list.do"></iframe></body></html>',
+        `<table id="kbtable"><tr><td>第2大节</td><td></td><td>
+          <div class="kbcontent">操作系统<br/><font title="老师">王浩然</font><br/><font title="周次(节次)">2-16(双周)[03-04节]</font><br/><font title="教室">逸夫楼 B401</font></div>
+        </td><td></td><td></td><td></td><td></td><td></td></tr></table>`,
+      ],
+    });
+
+    const courses = parseHubuHtmlTimetable(payload, 'portal');
+    expect(courses).toHaveLength(1);
+    expect(courses[0].name).toBe('操作系统');
+    expect(courses[0].dayOfWeek).toBe(2);
+    expect(courses[0].startSection).toBe(3);
+    expect(courses[0].endSection).toBe(4);
+    expect(courses[0].weeks).toEqual([2, 4, 6, 8, 10, 12, 14, 16]);
+  });
+
+  it('parses WakeUp-compatible CSV in both UTF-8 and GB18030 buffers', () => {
+    const csvText = exportToCsv(DEMO_HUBU_COURSES.slice(0, 2));
+    const parsedUtf8 = parseCsvTimetable(csvText);
+    expect(parsedUtf8).toHaveLength(2);
+    expect(parsedUtf8[0].name).toBe('高等数学 A(上)');
+    expect(parsedUtf8[1].location).toBe('计科实验楼 504');
+
+    // 模拟 Windows Excel GBK 字节流（包含非 UTF-8 中文编码字节）
+    // "课程名称,星期,开始节数,结束节数,老师,地点,周数\n高数,1,1,2,张老师,教三,1-8"
+    // GBK for "高数": B8 DF CA FD
+    // GBK for "张": D5 C5
+    const asciiPrefix = 'name,day,start,end,teacher,loc,weeks\n';
+    const gbkBytes = new Uint8Array([
+      ...Array.from(asciiPrefix).map((ch) => ch.charCodeAt(0)),
+      0xb8, 0xdf, 0xca, 0xfd, // 高数
+      0x2c, 0x31, 0x2c, 0x31, 0x2c, 0x32, 0x2c, // ,1,1,2,
+      0xd5, 0xc5, // 张
+      0x2c, 0x33, 0x30, 0x32, // ,302
+      0x2c, 0x31, 0x2d, 0x38, // ,1-8
+    ]);
+    const parsedGbk = parseCsvTimetable(gbkBytes.buffer);
+    expect(parsedGbk).toHaveLength(1);
+    expect(parsedGbk[0].name).toBe('高数');
+    expect(parsedGbk[0].teacher).toBe('张');
+    expect(parsedGbk[0].weeks).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+  });
+
+  it('exports valid ICS calendar text with VALARM reminder', () => {
+    const ics = exportToIcs(
+      [DEMO_HUBU_COURSES[0]],
+      '2026-09-07',
+      BELL_SCHEDULE_PRESETS[0].periods,
+      20,
+    );
+    expect(ics).toContain('BEGIN:VCALENDAR');
+    expect(ics).toContain('SUMMARY:高等数学 A(上)');
+    expect(ics).toContain('LOCATION:教三 302');
+    expect(ics).toContain('DTSTART;TZID=Asia/Shanghai:20260907T080000');
+    expect(ics).toContain('BEGIN:VALARM');
+    expect(ics).toContain('TRIGGER:-PT20M');
+  });
+});
+
+describe('todayEngine', () => {
+  it('computes ongoing and upcoming courses accurately', () => {
+    const bells = BELL_SCHEDULE_PRESETS[0].periods;
+    // 周一 08:30（510 分钟）：高等数学 A(上) (1-2节 08:00-09:40) 正在上课，数据结构与算法 (5-6节 14:00-15:40) 下一节
+    const status = getTodayScheduleStatus(DEMO_HUBU_COURSES, 1, 1, bells, 8 * 60 + 30);
+    expect(status.todayCourses).toHaveLength(2);
+    expect(status.ongoingCourse?.course.name).toBe('高等数学 A(上)');
+    expect(status.ongoingCourse?.minutesLeft).toBe(70);
+    expect(status.nextCourse?.course.name).toBe('数据结构与算法');
+    expect(status.nextCourse?.minutesUntilStart).toBe(330);
+    expect(status.remainingCount).toBe(2);
+  });
+});

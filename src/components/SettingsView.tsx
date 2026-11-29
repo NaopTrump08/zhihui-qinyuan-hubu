@@ -1,0 +1,796 @@
+import React, { useRef, useState } from 'react';
+import {
+  ArrowDown,
+  ArrowUp,
+  BellRing,
+  Calendar,
+  Clock,
+  ExternalLink,
+  Image as ImageIcon,
+  LayoutPanelTop,
+  Palette,
+  Play,
+  SlidersHorizontal,
+  Smartphone,
+  Upload,
+} from 'lucide-react';
+import {
+  BELL_SCHEDULE_PRESETS,
+  THEME_PRESETS,
+  WALLPAPER_PRESETS,
+  WIDGET_SKIN_PRESETS,
+} from '../constants/hubuPresets';
+import { requestIslandNotificationPermission } from '../native/islandBridge';
+import type { AppSettings, CourseItem, TabKey } from '../types/schedule';
+import { DesktopWidgetCard } from './DesktopWidgetCard';
+import { NeumorphicSwitch } from './NeumorphicSwitch';
+
+interface SettingsViewProps {
+  courses: CourseItem[];
+  settings: AppSettings;
+  currentWeek: number;
+  onUpdateSettings: (patch: Partial<AppSettings>) => void;
+  onUpdateBellPeriod: (section: number, startTime: string, endTime: string) => void;
+  onTriggerIslandPreview: () => void;
+  onOpenImport: () => void;
+  onOpenStandaloneWidget: () => void;
+  onNotify: (msg: string) => void;
+}
+
+const ALL_TAB_META: Array<{ key: TabKey; label: string; locked?: boolean }> = [
+  { key: 'today', label: '今日' },
+  { key: 'week', label: '课表' },
+  { key: 'portal', label: '智慧琴园' },
+  { key: 'import', label: '导入' },
+  { key: 'settings', label: '设置', locked: true },
+];
+
+const LEAD_PRESETS = [5, 10, 15, 20, 30];
+
+function compressImageFile(
+  file: File,
+  maxSide: number,
+  onDone: (dataUrl: string, isDark: boolean) => void,
+) {
+  const reader = new FileReader();
+  reader.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+      canvas.width = Math.round(img.width * scale);
+      canvas.height = Math.round(img.height * scale);
+      const ctx = canvas.getContext('2d');
+      let isDark = false;
+      if (ctx) {
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        try {
+          const sample = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+          let sum = 0;
+          let count = 0;
+          for (let i = 0; i < sample.length; i += 16) {
+            sum += 0.2126 * sample[i] + 0.7152 * sample[i + 1] + 0.0722 * sample[i + 2];
+            count += 1;
+          }
+          isDark = count > 0 ? sum / count < 132 : false;
+        } catch {
+          isDark = false;
+        }
+      }
+      onDone(canvas.toDataURL('image/jpeg', 0.8), isDark);
+    };
+    img.src = String(reader.result);
+  };
+  reader.readAsDataURL(file);
+}
+
+export const SettingsView: React.FC<SettingsViewProps> = ({
+  courses,
+  settings,
+  currentWeek,
+  onUpdateSettings,
+  onUpdateBellPeriod,
+  onTriggerIslandPreview,
+  onOpenImport,
+  onOpenStandaloneWidget,
+  onNotify,
+}) => {
+  const bgFileRef = useRef<HTMLInputElement>(null);
+  const widgetBgRef = useRef<HTMLInputElement>(null);
+  const [showBellEditor, setShowBellEditor] = useState(false);
+
+  const island = settings.islandReminder;
+  const dockTabs = settings.dockTabs;
+  const widget = settings.widget;
+
+  const updateIsland = (patch: Partial<typeof island>) => {
+    onUpdateSettings({
+      islandReminder: {
+        ...island,
+        ...patch,
+      },
+    });
+  };
+
+  const updateWidget = (patch: Partial<typeof widget>) => {
+    onUpdateSettings({
+      widget: {
+        ...widget,
+        ...patch,
+      },
+    });
+  };
+
+  const toggleDockTab = (key: TabKey) => {
+    if (key === 'settings') return;
+    const exists = dockTabs.includes(key);
+    if (exists && dockTabs.length <= 2) {
+      onNotify('底部菜单栏至少保留 2 个功能入口');
+      return;
+    }
+    let next: TabKey[];
+    if (exists) {
+      next = dockTabs.filter((t) => t !== key);
+    } else {
+      const withoutSettings = dockTabs.filter((t) => t !== 'settings');
+      next = [...withoutSettings, key, 'settings'];
+    }
+    onUpdateSettings({ dockTabs: next });
+  };
+
+  const moveDockTab = (key: TabKey, dir: -1 | 1) => {
+    const idx = dockTabs.indexOf(key);
+    if (idx < 0) return;
+    const targetIdx = idx + dir;
+    if (targetIdx < 0 || targetIdx >= dockTabs.length) return;
+    const next = [...dockTabs];
+    [next[idx], next[targetIdx]] = [next[targetIdx], next[idx]];
+    onUpdateSettings({ dockTabs: next });
+  };
+
+  const handleCalibrateCurrentWeek = (targetWeek: number) => {
+    const clamped = Math.max(1, Math.min(settings.maxWeeks, targetWeek));
+    const now = new Date();
+    const day = now.getDay() === 0 ? 7 : now.getDay();
+    const thisMonday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (day - 1));
+    const startMonday = new Date(
+      thisMonday.getTime() - (clamped - 1) * 7 * 24 * 60 * 60 * 1000,
+    );
+    const yyyy = startMonday.getFullYear();
+    const mm = String(startMonday.getMonth() + 1).padStart(2, '0');
+    const dd = String(startMonday.getDate()).padStart(2, '0');
+    onUpdateSettings({ semesterStartMonday: `${yyyy}-${mm}-${dd}` });
+    onNotify(`已将本周校准为第 ${clamped} 周（开学周一：${yyyy}-${mm}-${dd}）`);
+  };
+
+  const handleBackgroundUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    compressImageFile(file, 1080, (compressed, isDark) => {
+      onUpdateSettings({
+        backgroundImage: compressed,
+        backgroundImageIsDark: isDark,
+        backgroundOpacity: 0.78,
+        backgroundBlur: 0,
+      });
+      onNotify('已应用自定义课表背景图');
+    });
+    e.target.value = '';
+  };
+
+  const handleWidgetBackgroundUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    compressImageFile(file, 720, (compressed, isDark) => {
+      updateWidget({ customBgImage: compressed, customBgIsDark: isDark });
+      onNotify('已更新桌面小组件自定义背景');
+    });
+    e.target.value = '';
+  };
+
+  return (
+    <div>
+      <div className="hero-header">
+        <div className="hero-top-row">
+          <h1 className="hero-title">个性化设置中心</h1>
+          <button
+            type="button"
+            className="pill-badge"
+            style={{ border: '1px solid rgba(255,255,255,0.45)', cursor: 'pointer' }}
+            onClick={onOpenImport}
+          >
+            <Upload size={13} /> 导入/备份
+          </button>
+        </div>
+      </div>
+
+      {/* 1. 桌面小组件工坊 */}
+      <div className="card">
+        <div className="card-title-row">
+          <h2 className="card-title">
+            <Smartphone size={16} color="var(--primary)" /> 桌面小组件
+          </h2>
+          <button
+            type="button"
+            className="btn btn-soft btn-sm"
+            onClick={onOpenStandaloneWidget}
+          >
+            <ExternalLink size={12} /> 独立小窗模式
+          </button>
+        </div>
+
+        {/* 实时交互预览 */}
+        <div style={{ marginBottom: 14 }}>
+          <DesktopWidgetCard
+            courses={courses}
+            currentWeek={currentWeek}
+            bellSchedule={settings.bellSchedule}
+            widget={widget}
+          />
+        </div>
+
+        <div className="widget-options-grid" style={{ marginBottom: 10 }}>
+          <div>
+            <label className="form-label">小组件尺寸</label>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className={`btn btn-sm ${widget.size === 'compact' ? 'btn-primary' : 'btn-outline'}`}
+                onClick={() => updateWidget({ size: 'compact' })}
+              >
+                2×2 紧凑速览
+              </button>
+              <button
+                type="button"
+                className={`btn btn-sm ${widget.size === 'medium' ? 'btn-primary' : 'btn-outline'}`}
+                onClick={() => updateWidget({ size: 'medium' })}
+              >
+                4×2 今日列表
+              </button>
+            </div>
+          </div>
+          <div>
+            <label className="form-label">文字色彩</label>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              {(
+                [
+                  { id: 'auto', label: '自动' },
+                  { id: 'light', label: '浅白' },
+                  { id: 'dark', label: '深黑' },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  className={`btn btn-sm ${
+                    widget.textTheme === opt.id ? 'btn-primary' : 'btn-outline'
+                  }`}
+                  onClick={() => updateWidget({ textTheme: opt.id })}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <div className="form-group">
+          <label className="form-label">小组件背景皮肤 / 自定义图片</label>
+          <div className="swatch-strip">
+            {WIDGET_SKIN_PRESETS.map((skin) => (
+              <button
+                key={skin.id}
+                type="button"
+                className={`swatch-btn ${
+                  !widget.customBgImage && widget.skinId === skin.id ? 'active' : ''
+                }`}
+                onClick={() => updateWidget({ skinId: skin.id, customBgImage: undefined })}
+              >
+                <span className="swatch-dot" style={{ background: skin.backgroundCss }} />
+                <span>{skin.name}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <input
+          ref={widgetBgRef}
+          type="file"
+          accept="image/*"
+          hidden
+          onChange={handleWidgetBackgroundUpload}
+        />
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          <button
+            type="button"
+            className="btn btn-soft btn-sm"
+            onClick={() => widgetBgRef.current?.click()}
+          >
+            <ImageIcon size={14} /> 上传自定义小组件背景
+          </button>
+          {widget.customBgImage && (
+            <button
+              type="button"
+              className="btn btn-outline btn-sm"
+              onClick={() => updateWidget({ customBgImage: undefined })}
+            >
+              恢复预设皮肤
+            </button>
+          )}
+        </div>
+
+        {widget.customBgImage && (
+          <div style={{ marginTop: 10 }}>
+            <label className="form-label">
+              小组件背景遮罩浓度 ({Math.round(widget.overlayOpacity * 100)}%)
+            </label>
+            <input
+              type="range"
+              min={0.1}
+              max={0.8}
+              step={0.05}
+              value={widget.overlayOpacity}
+              onChange={(e) => updateWidget({ overlayOpacity: Number(e.target.value) })}
+              style={{ width: '100%' }}
+            />
+          </div>
+        )}
+      </div>
+
+      {/* 2. 主题色与自定义课表背景画廊 */}
+      <div className="card">
+        <div className="card-title-row">
+          <h2 className="card-title">
+            <Palette size={16} color="var(--primary)" /> 主题色与自定义课表背景
+          </h2>
+        </div>
+
+        <div className="form-group">
+          <label className="form-label">全局主题配色</label>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            {THEME_PRESETS.map((theme) => (
+              <button
+                key={theme.id}
+                type="button"
+                className={`btn btn-sm ${
+                  settings.themeId === theme.id ? 'btn-primary' : 'btn-outline'
+                }`}
+                onClick={() => onUpdateSettings({ themeId: theme.id })}
+              >
+                <span
+                  style={{
+                    width: 10,
+                    height: 10,
+                    borderRadius: '50%',
+                    backgroundColor: theme.primary,
+                  }}
+                />
+                {theme.name}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="form-group">
+          <label className="form-label">课表背景预设画廊</label>
+          <div className="wallpaper-gallery">
+            {WALLPAPER_PRESETS.map((preset) => {
+              const isSelected =
+                !settings.backgroundImage && settings.wallpaperPresetId === preset.id;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  className={`wallpaper-tile ${isSelected ? 'active' : ''}`}
+                  onClick={() => {
+                    onUpdateSettings({
+                      wallpaperPresetId: preset.id,
+                      backgroundImage: undefined,
+                    });
+                    onNotify(`已切换课表背景：${preset.name}`);
+                  }}
+                >
+                  <div
+                    className="wallpaper-thumb"
+                    style={{ background: preset.previewColor }}
+                  />
+                  <span className="wallpaper-name">{preset.name}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <input
+          ref={bgFileRef}
+          type="file"
+          accept="image/*"
+          hidden
+          onChange={handleBackgroundUpload}
+        />
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            onClick={() => bgFileRef.current?.click()}
+          >
+            <ImageIcon size={14} /> 上传本地图片作课表背景
+          </button>
+          {settings.backgroundImage && (
+            <button
+              type="button"
+              className="btn btn-outline btn-sm"
+              onClick={() => onUpdateSettings({ backgroundImage: undefined })}
+            >
+              移除自定义图片
+            </button>
+          )}
+        </div>
+
+        {(settings.backgroundImage || settings.wallpaperPresetId !== 'default-lattice') && (
+          <div style={{ marginTop: 12 }}>
+            {settings.backgroundImage && (
+              <div className="wallpaper-preview-bar">
+                <img
+                  src={settings.backgroundImage}
+                  alt="当前课表壁纸缩略图"
+                  className="wallpaper-mini-img"
+                />
+                <div style={{ flex: 1 }}>
+                  <div className="form-row-2">
+                    <div>
+                      <label className="form-label">
+                        背景显色 ({Math.round(settings.backgroundOpacity * 100)}%)
+                      </label>
+                      <input
+                        type="range"
+                        min={0.15}
+                        max={0.95}
+                        step={0.05}
+                        value={settings.backgroundOpacity}
+                        onChange={(e) =>
+                          onUpdateSettings({ backgroundOpacity: Number(e.target.value) })
+                        }
+                        style={{ width: '100%' }}
+                      />
+                    </div>
+                    <div>
+                      <label className="form-label">模糊度 ({settings.backgroundBlur}px)</label>
+                      <input
+                        type="range"
+                        min={0}
+                        max={16}
+                        step={1}
+                        value={settings.backgroundBlur}
+                        onChange={(e) =>
+                          onUpdateSettings({ backgroundBlur: Number(e.target.value) })
+                        }
+                        style={{ width: '100%' }}
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <label className="neu-switch-row" style={{ marginTop: 8 }}>
+              <span>隐藏底层点阵网格</span>
+              <NeumorphicSwitch
+                size="sm"
+                checked={settings.hideLatticeOnWallpaper}
+                onChange={(checked) =>
+                  onUpdateSettings({ hideLatticeOnWallpaper: checked })
+                }
+              />
+            </label>
+          </div>
+        )}
+      </div>
+
+      {/* 3. 灵动岛与课前提醒 */}
+      <div className="card">
+        <div className="card-title-row">
+          <h2 className="card-title">
+            <BellRing size={16} color="var(--primary)" /> 手机灵动岛与课前提醒
+          </h2>
+          <label
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 8,
+              fontSize: 12.5,
+              fontWeight: 700,
+              cursor: 'pointer',
+            }}
+          >
+            <span>启用</span>
+            <NeumorphicSwitch
+              size="sm"
+              checked={island.enabled}
+              onChange={(checked) => updateIsland({ enabled: checked })}
+            />
+          </label>
+        </div>
+
+        <div className="form-group">
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              marginBottom: 6,
+            }}
+          >
+            <label className="form-label" style={{ marginBottom: 0 }}>
+              课前提醒时间
+            </label>
+            <span style={{ fontSize: 13, fontWeight: 800, color: 'var(--primary)' }}>
+              提前 {island.leadMinutes} 分钟
+            </span>
+          </div>
+
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
+            {LEAD_PRESETS.map((m) => (
+              <button
+                key={m}
+                type="button"
+                className={`btn btn-sm ${
+                  island.leadMinutes === m ? 'btn-primary' : 'btn-outline'
+                }`}
+                onClick={() => updateIsland({ leadMinutes: m })}
+              >
+                {m} 分钟
+              </button>
+            ))}
+          </div>
+
+          <input
+            type="range"
+            min={1}
+            max={60}
+            step={1}
+            value={island.leadMinutes}
+            onChange={(e) => updateIsland({ leadMinutes: Number(e.target.value) })}
+            style={{ width: '100%' }}
+          />
+        </div>
+
+        <div style={{ display: 'grid', gap: 4, marginBottom: 12 }}>
+          <label className="neu-switch-row">
+            <span>上课期间显示下课倒计时</span>
+            <NeumorphicSwitch
+              checked={island.showOngoingCountdown}
+              onChange={(checked) => updateIsland({ showOngoingCountdown: checked })}
+            />
+          </label>
+          <label className="neu-switch-row">
+            <span>联动系统通知实时提醒</span>
+            <NeumorphicSwitch
+              checked={island.enableSystemNotification}
+              onChange={async (checked) => {
+                if (checked) {
+                  const ok = await requestIslandNotificationPermission();
+                  if (!ok) {
+                    onNotify('通知权限未授予，当前仍可正常使用 App 内灵动岛预览');
+                  }
+                }
+                updateIsland({ enableSystemNotification: checked });
+              }}
+            />
+          </label>
+        </div>
+
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            onClick={async () => {
+              if (island.enableSystemNotification) {
+                await requestIslandNotificationPermission();
+              }
+              onTriggerIslandPreview();
+            }}
+          >
+            <Play size={13} /> 立即预览灵动岛提醒
+          </button>
+        </div>
+      </div>
+
+      {/* 4. 底部菜单栏功能数量与顺序定制 */}
+      <div className="card">
+        <div className="card-title-row">
+          <h2 className="card-title">
+            <LayoutPanelTop size={16} color="var(--primary)" /> 底部菜单栏定制
+          </h2>
+          <span className="muted-text">{dockTabs.length} 项</span>
+        </div>
+
+        <div style={{ display: 'grid', gap: 7 }}>
+          {ALL_TAB_META.map((item) => {
+            const enabled = dockTabs.includes(item.key);
+            const idx = dockTabs.indexOf(item.key);
+            return (
+              <div key={item.key} className="settings-dock-row">
+                <label
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 10,
+                    flex: 1,
+                    cursor: item.locked ? 'default' : 'pointer',
+                  }}
+                >
+                  <NeumorphicSwitch
+                    size="sm"
+                    checked={enabled}
+                    disabled={item.locked}
+                    ariaLabel={item.label}
+                    onChange={() => toggleDockTab(item.key)}
+                  />
+                  <div style={{ fontSize: 13.5, fontWeight: 700 }}>{item.label}</div>
+                </label>
+
+                {enabled && (
+                  <div style={{ display: 'flex', gap: 4 }}>
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-sm"
+                      disabled={idx <= 0}
+                      onClick={() => moveDockTab(item.key, -1)}
+                      aria-label={`上移${item.label}`}
+                    >
+                      <ArrowUp size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-sm"
+                      disabled={idx < 0 || idx >= dockTabs.length - 1}
+                      onClick={() => moveDockTab(item.key, 1)}
+                      aria-label={`下移${item.label}`}
+                    >
+                      <ArrowDown size={13} />
+                    </button>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="responsive-two-col" style={{ marginBottom: 13 }}>
+        {/* 5. 学期与校历 */}
+        <div className="card">
+          <div className="card-title-row">
+            <h2 className="card-title">
+              <Calendar size={16} color="var(--primary)" /> 学期与当前周次校准
+            </h2>
+          </div>
+          <div className="form-group">
+            <label className="form-label">学期名称</label>
+            <input
+              className="form-input"
+              value={settings.semesterName}
+              onChange={(e) => onUpdateSettings({ semesterName: e.target.value })}
+            />
+          </div>
+          <div className="form-row-2">
+            <div className="form-group">
+              <label className="form-label">第一周周一日期</label>
+              <input
+                type="date"
+                className="form-input"
+                value={settings.semesterStartMonday}
+                onChange={(e) => onUpdateSettings({ semesterStartMonday: e.target.value })}
+              />
+            </div>
+            <div className="form-group">
+              <label className="form-label">快速设定本周（第{currentWeek}周）</label>
+              <select
+                className="form-select"
+                value={currentWeek}
+                onChange={(e) => handleCalibrateCurrentWeek(Number(e.target.value))}
+              >
+                {Array.from({ length: settings.maxWeeks }, (_, i) => i + 1).map((w) => (
+                  <option key={w} value={w}>
+                    第 {w} 周
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <label className="neu-switch-row">
+            <span>在周课表中显示周六、周日</span>
+            <NeumorphicSwitch
+              checked={settings.showWeekend}
+              onChange={(checked) => onUpdateSettings({ showWeekend: checked })}
+            />
+          </label>
+        </div>
+
+        {/* 6. 湖大作息时间表 */}
+        <div className="card">
+          <div className="card-title-row">
+            <h2 className="card-title">
+              <Clock size={16} color="var(--primary)" /> 湖大作息时间表
+            </h2>
+            <button
+              type="button"
+              className="btn btn-soft btn-sm"
+              onClick={() => setShowBellEditor((v) => !v)}
+            >
+              <SlidersHorizontal size={13} /> {showBellEditor ? '收起修改' : '自定义每节时间'}
+            </button>
+          </div>
+
+          <div className="form-group">
+            <label className="form-label">作息预设</label>
+            <select
+              className="form-select"
+              value={settings.bellPresetId}
+              onChange={(e) => {
+                const found = BELL_SCHEDULE_PRESETS.find((p) => p.id === e.target.value);
+                if (found) {
+                  onUpdateSettings({
+                    bellPresetId: found.id,
+                    bellSchedule: found.periods,
+                  });
+                  onNotify(`已切换为：${found.name}`);
+                }
+              }}
+            >
+              {BELL_SCHEDULE_PRESETS.map((preset) => (
+                <option key={preset.id} value={preset.id}>
+                  {preset.name}
+                </option>
+              ))}
+              {settings.bellPresetId === 'custom' && (
+                <option value="custom">自定义作息时间表</option>
+              )}
+            </select>
+          </div>
+
+          {showBellEditor && (
+            <div style={{ display: 'grid', gap: 6 }}>
+              {settings.bellSchedule.map((bell) => (
+                <div
+                  key={bell.section}
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: '64px 1fr 20px 1fr',
+                    alignItems: 'center',
+                    gap: 6,
+                  }}
+                >
+                  <span style={{ fontSize: 12, fontWeight: 700 }}>第 {bell.section} 节</span>
+                  <input
+                    type="time"
+                    className="form-input"
+                    value={bell.startTime}
+                    onChange={(e) => onUpdateBellPeriod(bell.section, e.target.value, bell.endTime)}
+                  />
+                  <span style={{ textAlign: 'center' }}>-</span>
+                  <input
+                    type="time"
+                    className="form-input"
+                    value={bell.endTime}
+                    onChange={(e) => onUpdateBellPeriod(bell.section, bell.startTime, e.target.value)}
+                  />
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* 7. 软件信息与著作权声明 */}
+      <div className="card brand-copyright-card">
+        <img src="/logo.png" alt="智慧琴园" className="brand-copyright-logo" />
+        <div className="brand-copyright-body">
+          <div className="brand-copyright-name">智慧琴园 · v1.0.0</div>
+          <div className="brand-copyright-text">该软件著作权归@余奕铭(2556551772)所有</div>
+        </div>
+      </div>
+    </div>
+  );
+};

@@ -1,0 +1,493 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  CalendarDays,
+  Compass,
+  LayoutGrid,
+  SlidersHorizontal,
+  Upload,
+} from 'lucide-react';
+import { CourseModal } from './components/CourseModal';
+import { DesktopWidgetCard } from './components/DesktopWidgetCard';
+import { DynamicIsland, type IslandPreviewRequest } from './components/DynamicIsland';
+import { ImportView } from './components/ImportView';
+import { LiquidBottomDock } from './components/LiquidBottomDock';
+import { LiquidGlassDefs } from './components/LiquidGlassDefs';
+import { QinyuanHubView } from './components/QinyuanHubView';
+import { SettingsView } from './components/SettingsView';
+import { TodayView } from './components/TodayView';
+import { WeekGridView } from './components/WeekGridView';
+import {
+  COURSE_COLOR_PALETTE,
+  THEME_PRESETS,
+  WALLPAPER_PRESETS,
+} from './constants/hubuPresets';
+import { useScheduleStore } from './hooks/useScheduleStore';
+import { syncNativeDesktopWidget } from './native/widgetBridge';
+import type { CourseItem, DayOfWeek, TabKey } from './types/schedule';
+import { calculateCurrentWeek } from './utils/weekParser';
+
+interface ToastState {
+  id: number;
+  text: string;
+  undoLabel?: string;
+  onUndo?: () => void;
+}
+
+const TAB_CONFIG: Record<TabKey, { label: string; icon: React.ReactNode }> = {
+  today: { label: '今日', icon: <CalendarDays size={20} /> },
+  week: { label: '课表', icon: <LayoutGrid size={20} /> },
+  portal: { label: '智慧琴园', icon: <Compass size={20} /> },
+  import: { label: '导入', icon: <Upload size={20} /> },
+  settings: { label: '设置', icon: <SlidersHorizontal size={20} /> },
+};
+
+const TAB_ORDER_ALL: TabKey[] = ['today', 'week', 'portal', 'import', 'settings'];
+const DAY_NAMES = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+
+export function App() {
+  const {
+    state,
+    loadDemoSchedule,
+    replaceCourses,
+    mergeCourses,
+    upsertCourse,
+    deleteCourse,
+    clearAllCourses,
+    updateSettings,
+    updateBellPeriod,
+    addCustomShortcut,
+    removeCustomShortcut,
+  } = useScheduleStore();
+
+  const [standaloneWidgetMode, setStandaloneWidgetMode] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return new URLSearchParams(window.location.search).get('widget') === '1';
+  });
+
+  const [activeTab, setActiveTab] = useState<TabKey>('week');
+  const [pageDirection, setPageDirection] = useState<'left' | 'right' | 'none'>('none');
+  const prevTabRef = useRef<TabKey>('week');
+
+  const currentWeek = useMemo(
+    () =>
+      calculateCurrentWeek(
+        state.settings.semesterStartMonday,
+        new Date(),
+        state.settings.maxWeeks,
+      ),
+    [state.settings.semesterStartMonday, state.settings.maxWeeks],
+  );
+  const [selectedWeek, setSelectedWeek] = useState<number>(currentWeek);
+  const [modalCourse, setModalCourse] = useState<Partial<CourseItem> | null>(null);
+  const [modalSiblings, setModalSiblings] = useState<CourseItem[]>([]);
+  const [toast, setToast] = useState<ToastState | null>(null);
+  const [islandVisible, setIslandVisible] = useState(false);
+  const [islandPreviewReq, setIslandPreviewReq] = useState<IslandPreviewRequest | null>(null);
+
+  const [dockSize, setDockSize] = useState<{ width: number; height: number }>({
+    width: 480,
+    height: 60,
+  });
+
+  useEffect(() => {
+    setSelectedWeek(currentWeek);
+  }, [currentWeek]);
+
+  // 自动同步桌面小组件数据到安卓原生 AppWidget
+  useEffect(() => {
+    syncNativeDesktopWidget(
+      state.courses,
+      currentWeek,
+      state.settings.bellSchedule,
+      state.settings.widget,
+    );
+  }, [state.courses, currentWeek, state.settings.bellSchedule, state.settings.widget]);
+
+  const switchTab = useCallback(
+    (nextTab: TabKey) => {
+      if (nextTab === prevTabRef.current) return;
+      const dock = state.settings.dockTabs;
+      const prevIdx = dock.includes(prevTabRef.current)
+        ? dock.indexOf(prevTabRef.current)
+        : TAB_ORDER_ALL.indexOf(prevTabRef.current);
+      const nextIdx = dock.includes(nextTab)
+        ? dock.indexOf(nextTab)
+        : TAB_ORDER_ALL.indexOf(nextTab);
+      setPageDirection(nextIdx >= prevIdx ? 'right' : 'left');
+      prevTabRef.current = nextTab;
+      setActiveTab(nextTab);
+    },
+    [state.settings.dockTabs],
+  );
+
+  const notify = useCallback(
+    (text: string, options?: { undoLabel?: string; onUndo?: () => void; durationMs?: number }) => {
+      const id = Date.now();
+      setToast({ id, text, undoLabel: options?.undoLabel, onUndo: options?.onUndo });
+      window.setTimeout(() => {
+        setToast((prev) => (prev?.id === id ? null : prev));
+      }, options?.durationMs ?? 3600);
+    },
+    [],
+  );
+
+  const activeTheme = useMemo(
+    () => THEME_PRESETS.find((t) => t.id === state.settings.themeId) || THEME_PRESETS[0],
+    [state.settings.themeId],
+  );
+
+  const activeWallpaper = useMemo(
+    () =>
+      WALLPAPER_PRESETS.find((w) => w.id === state.settings.wallpaperPresetId) ||
+      WALLPAPER_PRESETS[0],
+    [state.settings.wallpaperPresetId],
+  );
+
+  const hasCustomBackground =
+    Boolean(state.settings.backgroundImage) ||
+    Boolean(activeWallpaper.cssBackground);
+
+  const isDarkSurface = (() => {
+    if (state.settings.backgroundImage && state.settings.backgroundOpacity >= 0.35) {
+      return state.settings.backgroundImageIsDark ?? Boolean(activeTheme.isDark);
+    }
+    if (activeWallpaper.id !== 'default-lattice') {
+      return Boolean(activeWallpaper.isDark);
+    }
+    return Boolean(activeTheme.isDark);
+  })();
+
+  const primarySoftCss = isDarkSurface
+    ? `color-mix(in srgb, ${activeTheme.accent} 22%, rgba(15, 23, 42, 0.58))`
+    : activeTheme.isDark
+      ? 'rgba(11, 112, 80, 0.13)'
+      : activeTheme.primarySoft;
+
+  const primaryTextCss = isDarkSurface
+    ? `color-mix(in srgb, ${activeTheme.accent} 72%, #ffffff)`
+    : activeTheme.isDark
+      ? '#0b7050'
+      : activeTheme.primary;
+
+  const bgPageCss = isDarkSurface
+    ? activeTheme.isDark
+      ? activeTheme.bgTint
+      : '#07101f'
+    : activeTheme.isDark
+      ? '#eef6f2'
+      : activeTheme.bgTint;
+
+  const themeVars = useMemo(
+    () =>
+      ({
+        '--primary': activeTheme.primary,
+        '--primary-dark': activeTheme.primaryDark,
+        '--primary-soft': primarySoftCss,
+        '--primary-text': primaryTextCss,
+        '--accent': activeTheme.accent,
+        '--bg-page': bgPageCss,
+      }) as React.CSSProperties,
+    [activeTheme, bgPageCss, primarySoftCss, primaryTextCss],
+  );
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.style.setProperty('--primary', activeTheme.primary);
+    root.style.setProperty('--primary-dark', activeTheme.primaryDark);
+    root.style.setProperty('--primary-soft', primarySoftCss);
+    root.style.setProperty('--primary-text', primaryTextCss);
+    root.style.setProperty('--accent', activeTheme.accent);
+    root.style.setProperty('--bg-page', bgPageCss);
+    if (isDarkSurface) {
+      root.classList.add('theme-dark');
+    } else {
+      root.classList.remove('theme-dark');
+    }
+  }, [activeTheme, bgPageCss, isDarkSurface, primarySoftCss, primaryTextCss]);
+
+  const handleSelectCourse = (course: CourseItem, siblings: CourseItem[] = []) => {
+    setModalCourse(course);
+    setModalSiblings(siblings);
+  };
+
+  const handleCreateAtSlot = (dayOfWeek: DayOfWeek, startSection: number) => {
+    setModalSiblings([]);
+    setModalCourse({
+      dayOfWeek,
+      startSection,
+      endSection: Math.min(12, startSection + 1),
+      weeks: Array.from({ length: 16 }, (_, i) => i + 1),
+      color: COURSE_COLOR_PALETTE[state.courses.length % COURSE_COLOR_PALETTE.length],
+    });
+  };
+
+  const handleMoveCourse = useCallback(
+    (
+      course: CourseItem,
+      targetDay: DayOfWeek,
+      targetStartSection: number,
+      targetEndSection: number,
+    ) => {
+      const previous = { ...course };
+      const updated: CourseItem = {
+        ...course,
+        dayOfWeek: targetDay,
+        startSection: targetStartSection,
+        endSection: targetEndSection,
+      };
+      upsertCourse(updated);
+      notify(
+        `已移动「${course.name}」至 ${DAY_NAMES[targetDay - 1]} 第${targetStartSection}-${targetEndSection}节`,
+        {
+          undoLabel: '撤销',
+          durationMs: 4800,
+          onUndo: () => {
+            upsertCourse(previous);
+            setToast(null);
+            notify(`已恢复「${previous.name}」原时间`);
+          },
+        },
+      );
+    },
+    [notify, upsertCourse],
+  );
+
+  if (standaloneWidgetMode) {
+    return (
+      <div
+        className={`app-shell widget-standalone-shell ${isDarkSurface ? 'theme-dark' : ''}`}
+        style={themeVars}
+      >
+        <div className="ambient-stage" aria-hidden="true">
+          <div className="lattice-grid" />
+        </div>
+        <div className="widget-standalone-wrap">
+          <DesktopWidgetCard
+            courses={state.courses}
+            currentWeek={currentWeek}
+            bellSchedule={state.settings.bellSchedule}
+            widget={state.settings.widget}
+            standalone
+            onSelectCourse={(c) => {
+              setStandaloneWidgetMode(false);
+              handleSelectCourse(c);
+            }}
+            onExitStandalone={() => {
+              setStandaloneWidgetMode(false);
+              if (window.location.search.includes('widget=1')) {
+                window.history.replaceState({}, '', window.location.pathname);
+              }
+            }}
+          />
+          <footer className="app-copyright-footer" style={{ marginTop: 14 }}>
+            该软件著作权归@余奕铭(2556551772)所有
+          </footer>
+        </div>
+      </div>
+    );
+  }
+
+  const dockTabs = state.settings.dockTabs;
+  const stageClass =
+    pageDirection === 'right'
+      ? 'page-stage dir-right'
+      : pageDirection === 'left'
+        ? 'page-stage dir-left'
+        : 'page-stage';
+
+  return (
+    <div
+      className={`app-shell ${isDarkSurface ? 'theme-dark' : ''} ${
+        islandVisible ? 'has-island' : ''
+      } ${hasCustomBackground ? 'has-rich-bg' : ''}`}
+      style={themeVars}
+    >
+      <LiquidGlassDefs dockWidth={dockSize.width} dockHeight={dockSize.height} />
+
+      {/* 光学背景舞台 + 课表预设画廊 / 自定义壁纸 */}
+      <div
+        className="ambient-stage"
+        aria-hidden="true"
+        style={
+          !state.settings.backgroundImage && activeWallpaper.cssBackground
+            ? { background: activeWallpaper.cssBackground }
+            : undefined
+        }
+      >
+        {!(hasCustomBackground && state.settings.hideLatticeOnWallpaper) && (
+          <div className="lattice-grid" />
+        )}
+      </div>
+
+      {state.settings.backgroundImage && (
+        <div
+          className="app-wallpaper"
+          style={{
+            backgroundImage: `url(${state.settings.backgroundImage})`,
+            opacity: state.settings.backgroundOpacity,
+            filter:
+              state.settings.backgroundBlur > 0
+                ? `blur(${state.settings.backgroundBlur}px)`
+                : undefined,
+          }}
+        />
+      )}
+
+      <DynamicIsland
+        courses={state.courses}
+        currentWeek={currentWeek}
+        bellSchedule={state.settings.bellSchedule}
+        settings={state.settings.islandReminder}
+        previewRequest={islandPreviewReq}
+        onSelectCourse={(c) => handleSelectCourse(c)}
+        onVisibilityChange={setIslandVisible}
+      />
+
+      {toast && (
+        <div className="toast-banner" role="status">
+          <span>{toast.text}</span>
+          {toast.onUndo && (
+            <button
+              type="button"
+              className="toast-undo-btn"
+              onClick={() => toast.onUndo?.()}
+            >
+              {toast.undoLabel || '撤销'}
+            </button>
+          )}
+        </div>
+      )}
+
+      <main className="app-content">
+        <div key={activeTab} className={stageClass}>
+          {activeTab === 'today' && (
+            <TodayView
+              courses={state.courses}
+              currentWeek={currentWeek}
+              bellSchedule={state.settings.bellSchedule}
+              onSelectCourse={(c) => handleSelectCourse(c)}
+              onGoToPortal={() => switchTab('portal')}
+              onLoadDemo={() => {
+                loadDemoSchedule();
+                notify('已载入湖北大学示例课表');
+              }}
+            />
+          )}
+
+          {activeTab === 'week' && (
+            <WeekGridView
+              courses={state.courses}
+              selectedWeek={selectedWeek}
+              currentWeek={currentWeek}
+              maxWeeks={state.settings.maxWeeks}
+              semesterStartMonday={state.settings.semesterStartMonday}
+              showNonCurrentWeek={state.settings.showNonCurrentWeek}
+              showWeekend={state.settings.showWeekend}
+              bellSchedule={state.settings.bellSchedule}
+              islandVisible={islandVisible}
+              onChangeWeek={setSelectedWeek}
+              onToggleNonCurrent={() =>
+                updateSettings({ showNonCurrentWeek: !state.settings.showNonCurrentWeek })
+              }
+              onSelectCourse={handleSelectCourse}
+              onCreateAtSlot={handleCreateAtSlot}
+              onOpenWallpaper={() => switchTab('settings')}
+              onOpenImport={
+                dockTabs.includes('import') ? undefined : () => switchTab('import')
+              }
+              onMoveCourse={handleMoveCourse}
+            />
+          )}
+
+          {activeTab === 'portal' && (
+            <QinyuanHubView
+              customShortcuts={state.customShortcuts}
+              onImportCourses={(parsed, replace) => {
+                if (replace) replaceCourses(parsed);
+                else mergeCourses(parsed);
+                switchTab('week');
+              }}
+              onAddCustomShortcut={addCustomShortcut}
+              onRemoveCustomShortcut={removeCustomShortcut}
+              onSwitchToImportTab={() => switchTab('import')}
+              onNotify={notify}
+            />
+          )}
+
+          {activeTab === 'import' && (
+            <ImportView
+              courses={state.courses}
+              settings={state.settings}
+              onReplaceCourses={(parsed) => {
+                replaceCourses(parsed);
+                switchTab('week');
+              }}
+              onMergeCourses={(parsed) => {
+                mergeCourses(parsed);
+                switchTab('week');
+              }}
+              onLoadDemo={() => {
+                loadDemoSchedule();
+                notify('已载入湖北大学示例课表');
+                switchTab('week');
+              }}
+              onClearAll={clearAllCourses}
+              onNotify={notify}
+            />
+          )}
+
+          {activeTab === 'settings' && (
+            <SettingsView
+              courses={state.courses}
+              settings={state.settings}
+              currentWeek={currentWeek}
+              onUpdateSettings={updateSettings}
+              onUpdateBellPeriod={updateBellPeriod}
+              onTriggerIslandPreview={() => {
+                setIslandPreviewReq({ nonce: Date.now(), course: state.courses[0] });
+              }}
+              onOpenImport={() => switchTab('import')}
+              onOpenStandaloneWidget={() => setStandaloneWidgetMode(true)}
+              onNotify={notify}
+            />
+          )}
+        </div>
+        {activeTab !== 'week' && (
+          <footer className="app-copyright-footer">
+            该软件著作权归@余奕铭(2556551772)所有
+          </footer>
+        )}
+      </main>
+
+      <LiquidBottomDock
+        dockTabs={dockTabs}
+        activeTab={activeTab}
+        tabConfig={TAB_CONFIG}
+        onSelectTab={switchTab}
+        onDockResize={setDockSize}
+      />
+
+      {modalCourse && (
+        <CourseModal
+          initialCourse={modalCourse}
+          slotSiblings={modalSiblings}
+          maxWeeks={state.settings.maxWeeks}
+          onSave={(saved) => {
+            upsertCourse(saved);
+            setModalCourse(null);
+            notify(`已保存课程：${saved.name}`);
+          }}
+          onDelete={(id) => {
+            deleteCourse(id);
+            setModalCourse(null);
+            notify('已删除课程');
+          }}
+          onSwitchCourse={(sib) => setModalCourse(sib)}
+          onClose={() => setModalCourse(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+export default App;
