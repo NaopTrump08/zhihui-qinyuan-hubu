@@ -161,7 +161,10 @@ function parseQiangzhiCellHtml(
 }
 
 function parseQiangzhiDocument(doc: Document, source: CourseItem['source']): CourseItem[] {
-  const table = doc.querySelector('#kbtable') || doc.querySelector('table.kbcontent_table');
+  const table =
+    doc.querySelector('#kbtable') ||
+    doc.querySelector('table.kbcontent_table') ||
+    doc.querySelector('table[id*="kb"]');
   if (!table) return [];
 
   const courses: CourseItem[] = [];
@@ -334,6 +337,67 @@ function deduplicateCourses(courses: CourseItem[]): CourseItem[] {
   return result;
 }
 
+const HEADER_DAY_REGEX = /(?:星期|周)([一二三四五六日天])/;
+
+/**
+ * 通用课表表格兜底解析（兼容改版强智/移动门户内嵌课表等无 #kbtable ID 的 HTML 表格）
+ */
+function parseGenericTableDocument(doc: Document, source: CourseItem['source']): CourseItem[] {
+  const tables = Array.from(doc.querySelectorAll('table'));
+  for (const table of tables) {
+    const rows = Array.from(table.querySelectorAll('tr'));
+    let dayColumnMap = new Map<number, DayOfWeek>();
+    let headerRowIdx = -1;
+
+    for (let r = 0; r < rows.length; r += 1) {
+      const cols = Array.from(rows[r].querySelectorAll('th, td'));
+      const candidate = new Map<number, DayOfWeek>();
+      cols.forEach((cell, cIdx) => {
+        const text = (cell.textContent || '').trim();
+        const m = text.match(HEADER_DAY_REGEX);
+        if (m && WEEKDAY_MAP[m[1]]) {
+          candidate.set(cIdx, WEEKDAY_MAP[m[1]]);
+        }
+      });
+      if (candidate.size >= 5) {
+        dayColumnMap = candidate;
+        headerRowIdx = r;
+        break;
+      }
+    }
+
+    if (dayColumnMap.size < 5 || headerRowIdx < 0) continue;
+
+    const courses: CourseItem[] = [];
+    let sectionRowIdx = 0;
+    for (let r = headerRowIdx + 1; r < rows.length; r += 1) {
+      const cells = Array.from(rows[r].querySelectorAll('td, th'));
+      if (cells.length === 0) continue;
+
+      let rowHasSlot = false;
+      dayColumnMap.forEach((dayOfWeek, colIdx) => {
+        const cell = cells[colIdx];
+        if (!cell) return;
+        const txt = (cell.textContent || '').replace(/\u00a0/g, ' ').trim();
+        if (!txt || txt.length < 2) return;
+        if (!HEADER_DAY_REGEX.test(txt)) {
+          rowHasSlot = true;
+          courses.push(...parseQiangzhiCellHtml(cell.innerHTML, dayOfWeek, sectionRowIdx, source));
+        }
+      });
+
+      if (rowHasSlot || /\d|第.*节|上午|下午|晚上/.test(cells[0]?.textContent || '')) {
+        sectionRowIdx += 1;
+      }
+    }
+
+    if (courses.length > 0) {
+      return courses;
+    }
+  }
+  return [];
+}
+
 /**
  * 解析湖大教务 HTML、内置浏览器提取 JSON ({ htmlParts }) 或复制的纯文本课表
  */
@@ -341,8 +405,20 @@ export function parseHubuHtmlTimetable(
   rawInput: string,
   source: CourseItem['source'] = 'html',
 ): CourseItem[] {
-  const trimmed = rawInput.trim();
+  let trimmed = rawInput.trim();
   if (!trimmed) return [];
+
+  // 解包被二次 JSON.stringify 转义的字符串（常见于 WebView evaluateJavascript 返回值）
+  if (trimmed.startsWith('"') && trimmed.endsWith('"')) {
+    try {
+      const unwrapped = JSON.parse(trimmed);
+      if (typeof unwrapped === 'string') {
+        trimmed = unwrapped.trim();
+      }
+    } catch {
+      // ignore
+    }
+  }
 
   let htmlParts: string[] = [trimmed];
   if (trimmed.startsWith('{')) {
@@ -369,6 +445,11 @@ export function parseHubuHtmlTimetable(
     const zfCourses = parseZhengfangDocument(doc, source);
     if (zfCourses.length > 0) {
       collected.push(...zfCourses);
+      continue;
+    }
+    const genericCourses = parseGenericTableDocument(doc, source);
+    if (genericCourses.length > 0) {
+      collected.push(...genericCourses);
     }
   }
 

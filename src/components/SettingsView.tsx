@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -18,7 +18,13 @@ import {
   WALLPAPER_PRESETS,
   WIDGET_SKIN_PRESETS,
 } from '../constants/hubuPresets';
-import { requestIslandNotificationPermission } from '../native/islandBridge';
+import {
+  getIslandPermissionStatus,
+  isAndroidNative,
+  openSystemOverlaySettings,
+  requestIslandNotificationPermission,
+  type IslandPermissionStatus,
+} from '../native/islandBridge';
 import type { AppSettings, CourseItem, TabKey } from '../types/schedule';
 import { BellScheduleEditor } from './BellScheduleEditor';
 import { DesktopWidgetCard } from './DesktopWidgetCard';
@@ -98,6 +104,23 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const island = settings.islandReminder;
   const dockTabs = settings.dockTabs;
   const widget = settings.widget;
+
+  const nativeAndroid = isAndroidNative();
+  const [permStatus, setPermStatus] = useState<IslandPermissionStatus>({
+    notificationsGranted: true,
+    overlayGranted: false,
+    canScheduleExact: true,
+  });
+
+  useEffect(() => {
+    if (!nativeAndroid) return;
+    const refresh = () => {
+      getIslandPermissionStatus().then(setPermStatus).catch(() => {});
+    };
+    refresh();
+    window.addEventListener('focus', refresh);
+    return () => window.removeEventListener('focus', refresh);
+  }, [nativeAndroid]);
 
   const updateIsland = (patch: Partial<typeof island>) => {
     onUpdateSettings({
@@ -576,7 +599,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </label>
         </div>
 
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
           <button
             type="button"
             className="btn btn-primary btn-sm"
@@ -585,10 +608,29 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 await requestIslandNotificationPermission();
               }
               onTriggerIslandPreview();
+              if (nativeAndroid) {
+                const st = await getIslandPermissionStatus();
+                setPermStatus(st);
+                if (!st.overlayGranted) {
+                  onNotify('已触发系统通知提醒；如需在手机桌面与其它应用顶部悬浮显示系统灵动岛，请授予「悬浮窗权限」。');
+                }
+              }
             }}
           >
             <Play size={13} /> 立即预览灵动岛提醒
           </button>
+
+          {nativeAndroid && (
+            <button
+              type="button"
+              className={`btn btn-sm ${permStatus.overlayGranted ? 'btn-outline' : 'btn-primary'}`}
+              onClick={async () => {
+                await openSystemOverlaySettings();
+              }}
+            >
+              {permStatus.overlayGranted ? '✓ 已开启系统悬浮灵动岛' : '授权系统级悬浮灵动岛'}
+            </button>
+          )}
         </div>
       </div>
 
@@ -730,7 +772,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       <div className="card brand-copyright-card">
         <img src="/logo.png" alt="智慧琴园" className="brand-copyright-logo" />
         <div className="brand-copyright-body">
-          <div className="brand-copyright-name">智慧琴园 · v1.0.0</div>
+          <div className="brand-copyright-name">智慧琴园 · v1.1.0</div>
           <div className="brand-copyright-text">该软件著作权归@余奕铭(2556551772)所有</div>
         </div>
       </div>

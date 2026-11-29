@@ -46,21 +46,26 @@ jobs:
           ./gradlew assembleDebug
 
       - name: Rename APK output
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk zhihui-qinyuan-v1.0.0.apk
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk zhihui-qinyuan-v1.1.0.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: zhihui-qinyuan-apk
-          path: zhihui-qinyuan-v1.0.0.apk
+          path: zhihui-qinyuan-v1.1.0.apk
 
       - name: Publish APK to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.0
-          name: 智慧琴园 v1.0.0
+          tag_name: v1.1.0
+          name: 智慧琴园 v1.1.0
           body: |
-            智慧琴园 Android 安装包与源码发布。
+            智慧琴园 Android v1.1.0 更新：
+            - 全面屏与挖孔屏无黑边沉浸适配
+            - 教务与学业服务升级「智慧后勤」「体育场馆预约」
+            - 系统级桌面悬浮灵动岛与多厂商实时活动提醒
+            - 修复教务课表一键提取与表格解析兼容
+            - 桌面小组件升级为 Canvas 高清实时同步渲染
 
             该软件著作权归@余奕铭(2556551772)所有
-          files: zhihui-qinyuan-v1.0.0.apk
+          files: zhihui-qinyuan-v1.1.0.apk

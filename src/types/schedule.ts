@@ -90,6 +90,7 @@ export interface PortalShortcut {
   category: 'academic' | 'campus' | 'custom';
   badge?: string;
   isCourseEntry?: boolean;
+  targetKeyword?: string;
 }
 
 export interface AppSettings {

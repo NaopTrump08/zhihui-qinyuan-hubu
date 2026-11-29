@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { BellRing, ChevronDown, Clock, MapPin, User, X } from 'lucide-react';
 import {
   clearSystemIslandNotification,
+  getIslandPermissionStatus,
+  isAndroidNative,
   syncNativeDayReminders,
   triggerSystemIslandNotification,
 } from '../native/islandBridge';
@@ -49,7 +51,20 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({
   const [dismissedKeys, setDismissedKeys] = useState<string[]>([]);
   const [previewActiveUntil, setPreviewActiveUntil] = useState<number>(0);
   const [previewCourse, setPreviewCourse] = useState<CourseItem | null>(null);
+  const [hasSystemOverlay, setHasSystemOverlay] = useState<boolean>(false);
   const notifiedKeyRef = useRef<string>('');
+
+  useEffect(() => {
+    if (!isAndroidNative()) return;
+    const refreshOverlay = () => {
+      getIslandPermissionStatus()
+        .then((st) => setHasSystemOverlay(Boolean(st.overlayGranted)))
+        .catch(() => {});
+    };
+    refreshOverlay();
+    window.addEventListener('focus', refreshOverlay);
+    return () => window.removeEventListener('focus', refreshOverlay);
+  }, []);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 15_000);
@@ -178,7 +193,7 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({
     settings.showOngoingCountdown,
   ]);
 
-  const isVisible = Boolean(activeIsland);
+  const isVisible = Boolean(activeIsland) && !(isAndroidNative() && hasSystemOverlay);
 
   useEffect(() => {
     onVisibilityChange?.(isVisible);
@@ -216,7 +231,7 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({
     });
   }, [activeIsland, now, settings.enableSystemNotification]);
 
-  if (!activeIsland) return null;
+  if (!activeIsland || !isVisible) return null;
 
   const handleDismiss = (e: React.MouseEvent) => {
     e.stopPropagation();

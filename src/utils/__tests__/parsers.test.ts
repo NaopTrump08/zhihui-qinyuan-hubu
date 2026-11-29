@@ -225,4 +225,30 @@ describe('bellMath', () => {
     expect(batch[4]).toMatchObject({ section: 5, startTime: '14:00', endTime: '14:50' });
     expect(batch[8]).toMatchObject({ section: 9, startTime: '19:00', endTime: '19:50' });
   });
+
+  it('parses double-quoted JSON payloads and generic weekday-header tables', () => {
+    const genericHtml = `
+      <html><body>
+        <table>
+          <tr><th>节次</th><th>星期一</th><th>星期二</th><th>星期三</th><th>星期四</th><th>星期五</th></tr>
+          <tr>
+            <td>第1-2节</td>
+            <td>线性代数<br/>李教授<br/>1-16周[01-02节]<br/>教二 105</td>
+            <td></td><td></td><td></td><td></td>
+          </tr>
+        </table>
+      </body></html>
+    `;
+    const wrapped = JSON.stringify(JSON.stringify({ url: 'http://jwxt.hubu.edu.cn', htmlParts: [genericHtml] }));
+    const parsed = parseHubuHtmlTimetable(wrapped, 'portal');
+    expect(parsed).toHaveLength(1);
+    expect(parsed[0]).toMatchObject({
+      name: '线性代数',
+      teacher: '李教授',
+      location: '教二 105',
+      dayOfWeek: 1,
+      startSection: 1,
+      endSection: 2,
+    });
+  });
 });

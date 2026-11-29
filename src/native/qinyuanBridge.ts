@@ -3,6 +3,8 @@ import { Capacitor, registerPlugin } from '@capacitor/core';
 export interface OpenPortalOptions {
   url: string;
   title?: string;
+  isCourseEntry?: boolean;
+  targetKeyword?: string;
 }
 
 export interface OpenPortalResult {

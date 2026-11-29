@@ -47,6 +47,8 @@ export const QinyuanHubView: React.FC<QinyuanHubViewProps> = ({
         const res = await openQinyuanNativePortal({
           url: item.url,
           title: item.title,
+          isCourseEntry: Boolean(item.isCourseEntry || item.id === 'sso-portal'),
+          targetKeyword: item.targetKeyword,
         });
         if (res.extractedPayload) {
           const parsed = parseHubuHtmlTimetable(res.extractedPayload, 'portal');

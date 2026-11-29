@@ -14,8 +14,21 @@ export interface IslandTriggerPayload {
   colorHex: string;
 }
 
+export interface IslandPermissionStatus {
+  notificationsGranted: boolean;
+  overlayGranted: boolean;
+  canScheduleExact: boolean;
+}
+
 export interface IslandReminderPlugin {
-  requestPermission(): Promise<{ granted: boolean }>;
+  requestPermission(): Promise<{
+    granted: boolean;
+    notificationsGranted?: boolean;
+    overlayGranted?: boolean;
+  }>;
+  checkPermissionsStatus(): Promise<IslandPermissionStatus>;
+  openOverlaySettings(): Promise<{ opened: boolean }>;
+  setStatusBarAppearance(options: { isDarkSurface: boolean }): Promise<void>;
   showLiveNotification(payload: IslandTriggerPayload): Promise<{ shown: boolean }>;
   scheduleDayReminders(options: {
     items: Array<IslandTriggerPayload & { triggerAtMillis: number }>;
@@ -27,6 +40,37 @@ const IslandReminder = registerPlugin<IslandReminderPlugin>('IslandReminder');
 
 export function isAndroidNative(): boolean {
   return Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
+}
+
+export async function getIslandPermissionStatus(): Promise<IslandPermissionStatus> {
+  if (isAndroidNative()) {
+    try {
+      return await IslandReminder.checkPermissionsStatus();
+    } catch {
+      return { notificationsGranted: false, overlayGranted: false, canScheduleExact: false };
+    }
+  }
+  const webOk = typeof Notification !== 'undefined' && Notification.permission === 'granted';
+  return { notificationsGranted: webOk, overlayGranted: false, canScheduleExact: true };
+}
+
+export async function openSystemOverlaySettings(): Promise<boolean> {
+  if (!isAndroidNative()) return false;
+  try {
+    const res = await IslandReminder.openOverlaySettings();
+    return Boolean(res.opened);
+  } catch {
+    return false;
+  }
+}
+
+export async function syncSystemStatusBarAppearance(isDarkSurface: boolean): Promise<void> {
+  if (!isAndroidNative()) return;
+  try {
+    await IslandReminder.setStatusBarAppearance({ isDarkSurface });
+  } catch {
+    // ignore
+  }
 }
 
 export async function requestIslandNotificationPermission(): Promise<boolean> {

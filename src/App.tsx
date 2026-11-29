@@ -103,8 +103,17 @@ export function App() {
       currentWeek,
       state.settings.bellSchedule,
       state.settings.widget,
+      state.settings.semesterStartMonday,
+      state.settings.maxWeeks,
     );
-  }, [state.courses, currentWeek, state.settings.bellSchedule, state.settings.widget]);
+  }, [
+    state.courses,
+    currentWeek,
+    state.settings.bellSchedule,
+    state.settings.widget,
+    state.settings.semesterStartMonday,
+    state.settings.maxWeeks,
+  ]);
 
   const switchTab = useCallback(
     (nextTab: TabKey) => {
@@ -205,6 +214,28 @@ export function App() {
       root.classList.add('theme-dark');
     } else {
       root.classList.remove('theme-dark');
+    }
+    import('./native/islandBridge').then(({ syncSystemStatusBarAppearance }) => {
+      syncSystemStatusBarAppearance(isDarkSurface);
+    });
+    const safeBridge = (window as unknown as {
+      HubuSafeInsets?: { getInsetsJson?: () => string };
+    }).HubuSafeInsets;
+    if (safeBridge?.getInsetsJson) {
+      try {
+        const parsed = JSON.parse(safeBridge.getInsetsJson()) as {
+          top?: number;
+          bottom?: number;
+        };
+        if (typeof parsed.top === 'number') {
+          root.style.setProperty('--safe-top', `${parsed.top}px`);
+        }
+        if (typeof parsed.bottom === 'number') {
+          root.style.setProperty('--safe-bottom', `${parsed.bottom}px`);
+        }
+      } catch {
+        // ignore
+      }
     }
   }, [activeTheme, bgPageCss, isDarkSurface, primarySoftCss, primaryTextCss]);
 
