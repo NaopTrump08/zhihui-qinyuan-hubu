@@ -1,13 +1,15 @@
 import React, { useState } from 'react';
 import { Trash2, X } from 'lucide-react';
 import { COURSE_COLOR_PALETTE } from '../constants/hubuPresets';
-import type { CourseItem, DayOfWeek } from '../types/schedule';
+import type { BellPeriod, CourseItem, DayOfWeek } from '../types/schedule';
 import { formatWeeksCompact } from '../utils/weekParser';
 
 interface CourseModalProps {
   initialCourse: Partial<CourseItem> | null;
   slotSiblings?: CourseItem[];
   maxWeeks: number;
+  bellSchedule: BellPeriod[];
+  onOpenBellModal?: () => void;
   onSave: (course: CourseItem) => void;
   onDelete: (id: string) => void;
   onSwitchCourse?: (course: CourseItem) => void;
@@ -28,6 +30,8 @@ export const CourseModal: React.FC<CourseModalProps> = ({
   initialCourse,
   slotSiblings = [],
   maxWeeks,
+  bellSchedule,
+  onOpenBellModal,
   onSave,
   onDelete,
   onSwitchCourse,
@@ -50,6 +54,13 @@ export const CourseModal: React.FC<CourseModalProps> = ({
   );
   const [color, setColor] = useState(initialCourse?.color || COURSE_COLOR_PALETTE[0]);
   const [note, setNote] = useState(initialCourse?.note || '');
+
+  const normStart = Math.max(1, Math.min(12, startSection));
+  const normEnd = Math.max(normStart, Math.min(12, endSection));
+  const startBell = bellSchedule.find((b) => b.section === normStart);
+  const endBell = bellSchedule.find((b) => b.section === normEnd);
+  const clockSpanText =
+    startBell && endBell ? `${startBell.startTime}-${endBell.endTime}` : '';
 
   const toggleWeek = (w: number) => {
     setWeeks((prev) =>
@@ -170,7 +181,28 @@ export const CourseModal: React.FC<CourseModalProps> = ({
               </select>
             </div>
             <div className="form-group">
-              <label className="form-label">节次范围</label>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 4,
+                  marginBottom: 5,
+                }}
+              >
+                <label className="form-label" style={{ marginBottom: 0 }}>
+                  节次{clockSpanText ? ` (${clockSpanText})` : '范围'}
+                </label>
+                {onOpenBellModal && (
+                  <button
+                    type="button"
+                    className="btn-link-compact"
+                    onClick={onOpenBellModal}
+                  >
+                    改课时
+                  </button>
+                )}
+              </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                 <input
                   type="number"

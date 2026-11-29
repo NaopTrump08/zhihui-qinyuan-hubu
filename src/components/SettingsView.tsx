@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useRef } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -10,18 +10,17 @@ import {
   LayoutPanelTop,
   Palette,
   Play,
-  SlidersHorizontal,
   Smartphone,
   Upload,
 } from 'lucide-react';
 import {
-  BELL_SCHEDULE_PRESETS,
   THEME_PRESETS,
   WALLPAPER_PRESETS,
   WIDGET_SKIN_PRESETS,
 } from '../constants/hubuPresets';
 import { requestIslandNotificationPermission } from '../native/islandBridge';
 import type { AppSettings, CourseItem, TabKey } from '../types/schedule';
+import { BellScheduleEditor } from './BellScheduleEditor';
 import { DesktopWidgetCard } from './DesktopWidgetCard';
 import { NeumorphicSwitch } from './NeumorphicSwitch';
 
@@ -30,7 +29,6 @@ interface SettingsViewProps {
   settings: AppSettings;
   currentWeek: number;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
-  onUpdateBellPeriod: (section: number, startTime: string, endTime: string) => void;
   onTriggerIslandPreview: () => void;
   onOpenImport: () => void;
   onOpenStandaloneWidget: () => void;
@@ -89,7 +87,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   settings,
   currentWeek,
   onUpdateSettings,
-  onUpdateBellPeriod,
   onTriggerIslandPreview,
   onOpenImport,
   onOpenStandaloneWidget,
@@ -97,7 +94,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 }) => {
   const bgFileRef = useRef<HTMLInputElement>(null);
   const widgetBgRef = useRef<HTMLInputElement>(null);
-  const [showBellEditor, setShowBellEditor] = useState(false);
 
   const island = settings.islandReminder;
   const dockTabs = settings.dockTabs;
@@ -708,78 +704,25 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </label>
         </div>
 
-        {/* 6. 湖大作息时间表 */}
+        {/* 6. 湖大作息与课时长度 */}
         <div className="card">
           <div className="card-title-row">
             <h2 className="card-title">
-              <Clock size={16} color="var(--primary)" /> 湖大作息时间表
+              <Clock size={16} color="var(--primary)" /> 作息与课时长度
             </h2>
-            <button
-              type="button"
-              className="btn btn-soft btn-sm"
-              onClick={() => setShowBellEditor((v) => !v)}
-            >
-              <SlidersHorizontal size={13} /> {showBellEditor ? '收起修改' : '自定义每节时间'}
-            </button>
           </div>
 
-          <div className="form-group">
-            <label className="form-label">作息预设</label>
-            <select
-              className="form-select"
-              value={settings.bellPresetId}
-              onChange={(e) => {
-                const found = BELL_SCHEDULE_PRESETS.find((p) => p.id === e.target.value);
-                if (found) {
-                  onUpdateSettings({
-                    bellPresetId: found.id,
-                    bellSchedule: found.periods,
-                  });
-                  onNotify(`已切换为：${found.name}`);
-                }
-              }}
-            >
-              {BELL_SCHEDULE_PRESETS.map((preset) => (
-                <option key={preset.id} value={preset.id}>
-                  {preset.name}
-                </option>
-              ))}
-              {settings.bellPresetId === 'custom' && (
-                <option value="custom">自定义作息时间表</option>
-              )}
-            </select>
-          </div>
-
-          {showBellEditor && (
-            <div style={{ display: 'grid', gap: 6 }}>
-              {settings.bellSchedule.map((bell) => (
-                <div
-                  key={bell.section}
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: '64px 1fr 20px 1fr',
-                    alignItems: 'center',
-                    gap: 6,
-                  }}
-                >
-                  <span style={{ fontSize: 12, fontWeight: 700 }}>第 {bell.section} 节</span>
-                  <input
-                    type="time"
-                    className="form-input"
-                    value={bell.startTime}
-                    onChange={(e) => onUpdateBellPeriod(bell.section, e.target.value, bell.endTime)}
-                  />
-                  <span style={{ textAlign: 'center' }}>-</span>
-                  <input
-                    type="time"
-                    className="form-input"
-                    value={bell.endTime}
-                    onChange={(e) => onUpdateBellPeriod(bell.section, bell.startTime, e.target.value)}
-                  />
-                </div>
-              ))}
-            </div>
-          )}
+          <BellScheduleEditor
+            bellPresetId={settings.bellPresetId}
+            bellSchedule={settings.bellSchedule}
+            onApplySchedule={(nextSchedule, presetId = 'custom') =>
+              onUpdateSettings({
+                bellPresetId: presetId,
+                bellSchedule: nextSchedule,
+              })
+            }
+            onNotify={onNotify}
+          />
         </div>
       </div>
 

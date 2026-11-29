@@ -1,11 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CalendarDays,
+  Clock,
   Compass,
   LayoutGrid,
   SlidersHorizontal,
   Upload,
+  X,
 } from 'lucide-react';
+import { BellScheduleEditor } from './components/BellScheduleEditor';
 import { CourseModal } from './components/CourseModal';
 import { DesktopWidgetCard } from './components/DesktopWidgetCard';
 import { DynamicIsland, type IslandPreviewRequest } from './components/DynamicIsland';
@@ -54,7 +57,6 @@ export function App() {
     deleteCourse,
     clearAllCourses,
     updateSettings,
-    updateBellPeriod,
     addCustomShortcut,
     removeCustomShortcut,
   } = useScheduleStore();
@@ -80,6 +82,7 @@ export function App() {
   const [selectedWeek, setSelectedWeek] = useState<number>(currentWeek);
   const [modalCourse, setModalCourse] = useState<Partial<CourseItem> | null>(null);
   const [modalSiblings, setModalSiblings] = useState<CourseItem[]>([]);
+  const [bellModalOpen, setBellModalOpen] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
   const [islandVisible, setIslandVisible] = useState(false);
   const [islandPreviewReq, setIslandPreviewReq] = useState<IslandPreviewRequest | null>(null);
@@ -391,6 +394,7 @@ export function App() {
               }
               onSelectCourse={handleSelectCourse}
               onCreateAtSlot={handleCreateAtSlot}
+              onEditBellSchedule={() => setBellModalOpen(true)}
               onOpenWallpaper={() => switchTab('settings')}
               onOpenImport={
                 dockTabs.includes('import') ? undefined : () => switchTab('import')
@@ -442,7 +446,6 @@ export function App() {
               settings={state.settings}
               currentWeek={currentWeek}
               onUpdateSettings={updateSettings}
-              onUpdateBellPeriod={updateBellPeriod}
               onTriggerIslandPreview={() => {
                 setIslandPreviewReq({ nonce: Date.now(), course: state.courses[0] });
               }}
@@ -472,6 +475,11 @@ export function App() {
           initialCourse={modalCourse}
           slotSiblings={modalSiblings}
           maxWeeks={state.settings.maxWeeks}
+          bellSchedule={state.settings.bellSchedule}
+          onOpenBellModal={() => {
+            setModalCourse(null);
+            setBellModalOpen(true);
+          }}
           onSave={(saved) => {
             upsertCourse(saved);
             setModalCourse(null);
@@ -485,6 +493,37 @@ export function App() {
           onSwitchCourse={(sib) => setModalCourse(sib)}
           onClose={() => setModalCourse(null)}
         />
+      )}
+
+      {bellModalOpen && (
+        <div className="modal-backdrop" onClick={() => setBellModalOpen(false)}>
+          <div className="modal-sheet" onClick={(e) => e.stopPropagation()}>
+            <div className="card-title-row" style={{ marginBottom: 12 }}>
+              <h3 className="card-title">
+                <Clock size={16} color="var(--primary)" /> 作息与课时长度设置
+              </h3>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                onClick={() => setBellModalOpen(false)}
+              >
+                <X size={15} />
+              </button>
+            </div>
+            <BellScheduleEditor
+              bellPresetId={state.settings.bellPresetId}
+              bellSchedule={state.settings.bellSchedule}
+              defaultExpanded
+              onApplySchedule={(nextSchedule, presetId = 'custom') =>
+                updateSettings({
+                  bellPresetId: presetId,
+                  bellSchedule: nextSchedule,
+                })
+              }
+              onNotify={notify}
+            />
+          </div>
+        </div>
       )}
     </div>
   );

@@ -28,6 +28,7 @@ interface WeekGridViewProps {
   onToggleNonCurrent: () => void;
   onSelectCourse: (course: CourseItem, slotCourses: CourseItem[]) => void;
   onCreateAtSlot: (dayOfWeek: DayOfWeek, startSection: number) => void;
+  onEditBellSchedule?: () => void;
   onOpenImport?: () => void;
   onOpenWallpaper?: () => void;
   onMoveCourse: (
@@ -90,6 +91,7 @@ export const WeekGridView: React.FC<WeekGridViewProps> = ({
   onToggleNonCurrent,
   onSelectCourse,
   onCreateAtSlot,
+  onEditBellSchedule,
   onOpenImport,
   onOpenWallpaper,
   onMoveCourse,
@@ -511,9 +513,15 @@ export const WeekGridView: React.FC<WeekGridViewProps> = ({
         >
           <div className="time-axis-col">
             {bellSchedule.map((bell) => (
-              <div key={bell.section} className="time-axis-cell">
+              <div
+                key={bell.section}
+                className="time-axis-cell"
+                title="点击设置课时长度与时间"
+                onClick={() => onEditBellSchedule?.()}
+              >
                 <span className="time-axis-num">{bell.section}</span>
                 <span className="time-axis-clock">{bell.startTime}</span>
+                <span className="time-axis-clock end">{bell.endTime}</span>
               </div>
             ))}
           </div>

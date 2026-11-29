@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { BELL_SCHEDULE_PRESETS, DEMO_HUBU_COURSES } from '../../constants/hubuPresets';
+import {
+  generateBatchBellSchedule,
+  getBreakAfterPeriod,
+  getPeriodDuration,
+  updateBreakDuration,
+  updatePeriodDuration,
+} from '../bellMath';
 import { getTodayScheduleStatus } from '../todayEngine';
 import {
   exportToCsv,
@@ -171,5 +178,51 @@ describe('todayEngine', () => {
     expect(status.nextCourse?.course.name).toBe('数据结构与算法');
     expect(status.nextCourse?.minutesUntilStart).toBe(330);
     expect(status.remainingCount).toBe(2);
+  });
+});
+
+describe('bellMath', () => {
+  it('supports custom 50-min period 1 + 10-min break + 40-min period 2 without shifting afternoon', () => {
+    const base = BELL_SCHEDULE_PRESETS[0].periods;
+    const step1 = updatePeriodDuration(base, 1, 50, true);
+    expect(step1[0].startTime).toBe('08:00');
+    expect(step1[0].endTime).toBe('08:50');
+    expect(getPeriodDuration(step1[0])).toBe(50);
+    expect(getBreakAfterPeriod(step1, 1)).toBe(10);
+    expect(step1[1].startTime).toBe('09:00');
+    expect(step1[4].startTime).toBe('14:00');
+
+    const step2 = updatePeriodDuration(step1, 2, 40, true);
+    expect(step2[1].startTime).toBe('09:00');
+    expect(step2[1].endTime).toBe('09:40');
+    expect(getPeriodDuration(step2[1])).toBe(40);
+    expect(step2[2].startTime).toBe('10:00');
+    expect(step2[2].endTime).toBe('10:45');
+  });
+
+  it('cascades break duration changes within the same period group only', () => {
+    const base = BELL_SCHEDULE_PRESETS[0].periods;
+    const updated = updateBreakDuration(base, 1, 15, true);
+    expect(getBreakAfterPeriod(updated, 1)).toBe(15);
+    expect(updated[1].startTime).toBe('09:00');
+    expect(updated[1].endTime).toBe('09:45');
+    expect(updated[4].startTime).toBe('14:00');
+  });
+
+  it('generates full-day batch schedule with custom period and break durations', () => {
+    const batch = generateBatchBellSchedule({
+      periodMinutes: 50,
+      shortBreakMinutes: 10,
+      longBreakMinutes: 20,
+      morningStart: '08:00',
+      afternoonStart: '14:00',
+      eveningStart: '19:00',
+    });
+    expect(batch).toHaveLength(12);
+    expect(batch[0]).toMatchObject({ section: 1, startTime: '08:00', endTime: '08:50' });
+    expect(batch[1]).toMatchObject({ section: 2, startTime: '09:00', endTime: '09:50' });
+    expect(batch[2]).toMatchObject({ section: 3, startTime: '10:10', endTime: '11:00' });
+    expect(batch[4]).toMatchObject({ section: 5, startTime: '14:00', endTime: '14:50' });
+    expect(batch[8]).toMatchObject({ section: 9, startTime: '19:00', endTime: '19:50' });
   });
 });
