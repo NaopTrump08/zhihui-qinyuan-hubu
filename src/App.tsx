@@ -15,6 +15,7 @@ import { DynamicIsland, type IslandPreviewRequest } from './components/DynamicIs
 import { ImportView } from './components/ImportView';
 import { LiquidBottomDock } from './components/LiquidBottomDock';
 import { LiquidGlassDefs } from './components/LiquidGlassDefs';
+import { PlatformInstallBanner } from './components/PlatformInstallBanner';
 import { QinyuanHubView } from './components/QinyuanHubView';
 import { SettingsView } from './components/SettingsView';
 import { TodayView } from './components/TodayView';
@@ -401,6 +402,7 @@ export function App() {
       )}
 
       <main className="app-content">
+        <PlatformInstallBanner onNotify={notify} />
         <div key={activeTab} className={stageClass}>
           {activeTab === 'today' && (
             <TodayView

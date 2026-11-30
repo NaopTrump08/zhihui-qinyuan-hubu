@@ -5,11 +5,13 @@ import {
   BellRing,
   Calendar,
   Clock,
+  Copy,
   ExternalLink,
   Image as ImageIcon,
   LayoutPanelTop,
   Palette,
   Play,
+  Share2,
   Smartphone,
   Upload,
 } from 'lucide-react';
@@ -768,11 +770,76 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
       </div>
 
-      {/* 7. 软件信息与著作权声明 */}
+      {/* 7. 全平台安装与分享（苹果 / 华为 / 安卓） */}
+      <div className="card">
+        <div className="card-title-row">
+          <h2 className="card-title">
+            <Share2 size={16} color="var(--primary)" /> 全平台安装与分享（苹果 / 华为 / 安卓）
+          </h2>
+        </div>
+
+        <div style={{ display: 'grid', gap: 8, marginBottom: 12 }}>
+          <div className="settings-dock-row">
+            <div>
+              <div style={{ fontSize: 13, fontWeight: 700 }}>苹果 iPhone / iPad</div>
+              <div className="muted-text" style={{ fontSize: 11.5 }}>
+                Safari 打开在线版点击底部「分享 → 添加到主屏幕」免签直装，或下载 `.ipa` 自签 / TestFlight
+              </div>
+            </div>
+          </div>
+          <div className="settings-dock-row">
+            <div>
+              <div style={{ fontSize: 13, fontWeight: 700 }}>华为鸿蒙 HarmonyOS</div>
+              <div className="muted-text" style={{ fontSize: 11.5 }}>
+                鸿蒙 4.2 及以下直装 `.apk`；纯血鸿蒙 5.0+ 用华为浏览器添加到桌面离线运行，或使用鸿蒙工程编译 `.hap` 万能卡片
+              </div>
+            </div>
+          </div>
+          <div className="settings-dock-row">
+            <div>
+              <div style={{ fontSize: 13, fontWeight: 700 }}>Android 全机型</div>
+              <div className="muted-text" style={{ fontSize: 11.5 }}>
+                永久签名版 `.apk`，支持后续版本直接覆盖升级保留课表；跨端切换可用「导入页 → 复制全量备份码」
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            onClick={async () => {
+              const shareText =
+                '【智慧琴园 · 湖北大学课表助手】支持苹果 iPhone、华为鸿蒙、安卓全平台！\n' +
+                '👉 苹果 iOS / 纯血鸿蒙免签直装在线版：https://naoptrump08.github.io/zhihui-qinyuan-hubu/\n' +
+                '📦 安卓永久签名 APK / iOS IPA / 鸿蒙工程下载：https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/latest';
+              try {
+                await navigator.clipboard.writeText(shareText);
+                onNotify('已复制全平台安装与分享口令！可直接发到 QQ / 微信群。');
+              } catch {
+                onNotify('在线安装地址：https://naoptrump08.github.io/zhihui-qinyuan-hubu/');
+              }
+            }}
+          >
+            <Copy size={13} /> 复制全平台分享口令
+          </button>
+          <a
+            href="https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/latest"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn btn-outline btn-sm"
+          >
+            <ExternalLink size={13} /> 下载各端安装包 (GitHub)
+          </a>
+        </div>
+      </div>
+
+      {/* 8. 软件信息与著作权声明 */}
       <div className="card brand-copyright-card">
-        <img src="/logo.png" alt="智慧琴园" className="brand-copyright-logo" />
+        <img src="./logo.png" alt="智慧琴园" className="brand-copyright-logo" />
         <div className="brand-copyright-body">
-          <div className="brand-copyright-name">智慧琴园 · v1.2.1</div>
+          <div className="brand-copyright-name">智慧琴园 · v1.3.0</div>
           <div className="brand-copyright-text">该软件著作权归@余奕铭(2556551772)所有</div>
         </div>
       </div>

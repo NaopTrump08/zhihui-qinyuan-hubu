@@ -106,7 +106,7 @@ export const QinyuanHubView: React.FC<QinyuanHubViewProps> = ({
       <div className="hero-header">
         <div className="hero-top-row">
           <div className="hero-brand-row">
-            <img src="/logo.png" alt="智慧琴园" className="hero-app-logo" />
+            <img src="./logo.png" alt="智慧琴园" className="hero-app-logo" />
             <h1 className="hero-title">智慧琴园</h1>
           </div>
           <span className="pill-badge">
