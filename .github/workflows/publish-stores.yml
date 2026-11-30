@@ -1,0 +1,257 @@
+name: Push to Huawei AppGallery & Apple TestFlight
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: '发布目标商店'
+        required: true
+        default: 'both'
+        type: choice
+        options:
+          - both
+          - huawei
+          - apple
+      huawei_release_type:
+        description: '华为发布类型（open_testing=开放式测试 / draft=正式草稿）'
+        required: true
+        default: 'open_testing'
+        type: choice
+        options:
+          - open_testing
+          - draft
+
+jobs:
+  push-huawei-appgallery:
+    if: ${{ inputs.target == 'both' || inputs.target == 'huawei' }}
+    runs-on: ubuntu-latest
+    env:
+      HUAWEI_CLIENT_ID: ${{ secrets.HUAWEI_CLIENT_ID }}
+      HUAWEI_CLIENT_SECRET: ${{ secrets.HUAWEI_CLIENT_SECRET }}
+      HUAWEI_APP_ID: ${{ secrets.HUAWEI_APP_ID }}
+      HUAWEI_RELEASE_TYPE: ${{ inputs.huawei_release_type }}
+    steps:
+      - name: Check Huawei AppGallery Connect secrets
+        id: check
+        run: |
+          if [ -z "$HUAWEI_CLIENT_ID" ] || [ -z "$HUAWEI_CLIENT_SECRET" ] || [ -z "$HUAWEI_APP_ID" ]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "### 华为应用市场（AppGallery Connect）自动推送未触发"
+              echo "请在仓库 **Settings -> Secrets and variables -> Actions** 添加以下 Secrets 后重新运行本工作流："
+              echo "- \`HUAWEI_CLIENT_ID\`：AppGallery Connect -> 用户与访问 -> API 密钥（项目级 Connect API）"
+              echo "- \`HUAWEI_CLIENT_SECRET\`：对应 Client Secret"
+              echo "- \`HUAWEI_APP_ID\`：应用信息页的 App ID（纯数字）"
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout repository
+        if: steps.check.outputs.configured == 'true'
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        if: steps.check.outputs.configured == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Setup JDK 21
+        if: steps.check.outputs.configured == 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Build signed Android Release APK
+        if: steps.check.outputs.configured == 'true'
+        run: |
+          npm ci
+          npm run build
+          npx cap sync android
+          chmod +x android/gradlew
+          cd android && ./gradlew assembleRelease
+
+      - name: Upload APK to Huawei AppGallery Connect
+        if: steps.check.outputs.configured == 'true'
+        run: |
+          node -e '
+          const fs = require("fs");
+          const path = require("path");
+          (async () => {
+            const clientId = process.env.HUAWEI_CLIENT_ID;
+            const clientSecret = process.env.HUAWEI_CLIENT_SECRET;
+            const appId = process.env.HUAWEI_APP_ID;
+            const releaseType = process.env.HUAWEI_RELEASE_TYPE === "open_testing" ? 3 : 1;
+            const apkPath = path.resolve("android/app/build/outputs/apk/release/app-release.apk");
+
+            const tokResp = await fetch("https://connect-api.cloud.huawei.com/api/oauth2/v1/token", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ grant_type: "client_credentials", client_id: clientId, client_secret: clientSecret })
+            });
+            const tokJson = await tokResp.json();
+            if (!tokJson.access_token) throw new Error("Token error: " + JSON.stringify(tokJson));
+
+            const authHeaders = {
+              "Authorization": "Bearer " + tokJson.access_token,
+              "client_id": clientId
+            };
+
+            const urlResp = await fetch(
+              `https://connect-api.cloud.huawei.com/api/publish/v2/upload-url?appId=${encodeURIComponent(appId)}&suffix=apk&releaseType=${releaseType}`,
+              { headers: authHeaders }
+            );
+            const urlJson = await urlResp.json();
+            if (!urlJson.uploadUrl) throw new Error("Upload URL error: " + JSON.stringify(urlJson));
+
+            const form = new FormData();
+            form.append("authCode", urlJson.authCode);
+            form.append("fileCount", "1");
+            form.append("file", new Blob([fs.readFileSync(apkPath)]), "zhihui-qinyuan-release.apk");
+
+            const upResp = await fetch(urlJson.uploadUrl, { method: "POST", body: form });
+            const upJson = await upResp.json();
+            const fileInfo = upJson?.result?.UploadFileRsp?.fileInfoList?.[0];
+            if (!fileInfo?.fileDestUlr) throw new Error("File upload error: " + JSON.stringify(upJson));
+
+            const bindResp = await fetch(
+              `https://connect-api.cloud.huawei.com/api/publish/v2/app-file-info?appId=${encodeURIComponent(appId)}&releaseType=${releaseType}`,
+              {
+                method: "PUT",
+                headers: { ...authHeaders, "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  fileType: 5,
+                  files: [{ fileName: "zhihui-qinyuan-release.apk", fileDestUrl: fileInfo.fileDestUlr, size: fileInfo.size }]
+                })
+              }
+            );
+            const bindJson = await bindResp.json();
+            console.log("Huawei AGC bind result:", JSON.stringify(bindJson));
+          })().catch((err) => { console.error(err); process.exit(1); });
+          '
+
+  push-apple-testflight:
+    if: ${{ inputs.target == 'both' || inputs.target == 'apple' }}
+    runs-on: macos-latest
+    env:
+      LANG: en_US.UTF-8
+      LC_ALL: en_US.UTF-8
+      APPLE_CERT_P12_BASE64: ${{ secrets.APPLE_CERT_P12_BASE64 }}
+      APPLE_CERT_PASSWORD: ${{ secrets.APPLE_CERT_PASSWORD }}
+      APPLE_PROVISIONING_PROFILE_BASE64: ${{ secrets.APPLE_PROVISIONING_PROFILE_BASE64 }}
+      APPSTORE_API_KEY_ID: ${{ secrets.APPSTORE_API_KEY_ID }}
+      APPSTORE_API_ISSUER_ID: ${{ secrets.APPSTORE_API_ISSUER_ID }}
+      APPSTORE_API_PRIVATE_KEY: ${{ secrets.APPSTORE_API_PRIVATE_KEY }}
+    steps:
+      - name: Check Apple App Store Connect secrets
+        id: check
+        run: |
+          if [ -z "$APPLE_CERT_P12_BASE64" ] || [ -z "$APPLE_PROVISIONING_PROFILE_BASE64" ] || [ -z "$APPSTORE_API_KEY_ID" ] || [ -z "$APPSTORE_API_ISSUER_ID" ] || [ -z "$APPSTORE_API_PRIVATE_KEY" ]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "### 苹果 App Store / TestFlight 自动推送未触发"
+              echo "请在仓库 **Settings -> Secrets and variables -> Actions** 添加以下 Secrets 后重新运行本工作流："
+              echo "- \`APPLE_CERT_P12_BASE64\`：Apple Distribution 证书导出 `.p12` 的 Base64 内容"
+              echo "- \`APPLE_CERT_PASSWORD\`：`.p12` 密码"
+              echo "- \`APPLE_PROVISIONING_PROFILE_BASE64\`：App Store Distribution 描述文件（`.mobileprovision`）的 Base64 内容"
+              echo "- \`APPSTORE_API_KEY_ID\`：App Store Connect API Key ID"
+              echo "- \`APPSTORE_API_ISSUER_ID\`：App Store Connect Issuer ID"
+              echo "- \`APPSTORE_API_PRIVATE_KEY\`：`.p8` 私钥全文"
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout repository
+        if: steps.check.outputs.configured == 'true'
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js & Capacitor iOS
+        if: steps.check.outputs.configured == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Build web & pods
+        if: steps.check.outputs.configured == 'true'
+        run: |
+          npm ci
+          npm run build
+          npx cap sync ios
+          cd ios/App && pod install
+
+      - name: Install Apple signing cert & provisioning profile
+        if: steps.check.outputs.configured == 'true'
+        run: |
+          KEYCHAIN_PATH="$RUNNER_TEMP/app-signing.keychain-db"
+          CERT_PATH="$RUNNER_TEMP/dist.p12"
+          PROFILE_PATH="$RUNNER_TEMP/dist.mobileprovision"
+          echo "$APPLE_CERT_P12_BASE64" | base64 --decode > "$CERT_PATH"
+          echo "$APPLE_PROVISIONING_PROFILE_BASE64" | base64 --decode > "$PROFILE_PATH"
+
+          security create-keychain -p "tempkeychain123" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "tempkeychain123" "$KEYCHAIN_PATH"
+          security import "$CERT_PATH" -P "$APPLE_CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+          security list-keychain -d user -s "$KEYCHAIN_PATH"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "tempkeychain123" "$KEYCHAIN_PATH"
+
+          security cms -D -i "$PROFILE_PATH" > "$RUNNER_TEMP/profile.plist"
+          UUID=$(/usr/libexec/PlistBuddy -c "Print UUID" "$RUNNER_TEMP/profile.plist")
+          TEAM_ID=$(/usr/libexec/PlistBuddy -c "Print TeamIdentifier:0" "$RUNNER_TEMP/profile.plist")
+          PROFILE_NAME=$(/usr/libexec/PlistBuddy -c "Print Name" "$RUNNER_TEMP/profile.plist")
+          mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
+          cp "$PROFILE_PATH" "$HOME/Library/MobileDevice/Provisioning Profiles/$UUID.mobileprovision"
+
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key>
+            <string>app-store-connect</string>
+            <key>teamID</key>
+            <string>$TEAM_ID</string>
+            <key>signingStyle</key>
+            <string>manual</string>
+            <key>provisioningProfiles</key>
+            <dict>
+              <key>edu.hubu.qinyuan</key>
+              <string>$PROFILE_NAME</string>
+            </dict>
+          </dict>
+          </plist>
+          EOF
+          echo "TEAM_ID=$TEAM_ID" >> "$GITHUB_ENV"
+          echo "PROFILE_NAME=$PROFILE_NAME" >> "$GITHUB_ENV"
+
+      - name: Archive & Upload to Apple TestFlight
+        if: steps.check.outputs.configured == 'true'
+        run: |
+          cd ios/App
+          xcodebuild \
+            -workspace App.xcworkspace \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            CODE_SIGN_STYLE=Manual \
+            DEVELOPMENT_TEAM="$TEAM_ID" \
+            CODE_SIGN_IDENTITY="Apple Distribution" \
+            PROVISIONING_PROFILE_SPECIFIER="$PROFILE_NAME" \
+            archive
+
+          xcodebuild \
+            -exportArchive \
+            -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            -exportPath "$RUNNER_TEMP/ipa" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist"
+
+          mkdir -p ~/.appstoreconnect/private_keys
+          echo "$APPSTORE_API_PRIVATE_KEY" > ~/.appstoreconnect/private_keys/AuthKey_${APPSTORE_API_KEY_ID}.p8
+          IPA_FILE=$(ls "$RUNNER_TEMP/ipa/"*.ipa | head -n 1)
+          xcrun altool --upload-app --type ios -f "$IPA_FILE" --apiKey "$APPSTORE_API_KEY_ID" --apiIssuer "$APPSTORE_API_ISSUER_ID"

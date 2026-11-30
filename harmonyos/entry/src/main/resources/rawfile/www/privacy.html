@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>隐私政策与用户服务协议 - 智慧琴园</title>
+    <style>
+      :root {
+        --primary: #0b7050;
+        --bg: #f3f7f5;
+        --card: #ffffff;
+        --text: #0f172a;
+        --sub: #475569;
+        --border: rgba(15, 23, 42, 0.1);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        line-height: 1.72;
+        padding: 24px 16px 48px;
+      }
+      .wrap {
+        max-width: 780px;
+        margin: 0 auto;
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 20px;
+        padding: 28px 24px;
+        box-shadow: 0 10px 30px rgba(15, 23, 42, 0.06);
+      }
+      h1 {
+        margin: 0 0 8px;
+        font-size: 22px;
+        color: var(--primary);
+      }
+      .meta {
+        font-size: 13px;
+        color: var(--sub);
+        margin-bottom: 22px;
+        padding-bottom: 14px;
+        border-bottom: 1px solid var(--border);
+      }
+      h2 {
+        margin: 22px 0 8px;
+        font-size: 16px;
+        color: var(--primary);
+      }
+      p,
+      li {
+        font-size: 14px;
+        color: #1e293b;
+      }
+      ul {
+        padding-left: 20px;
+        margin: 6px 0 12px;
+      }
+      .badge {
+        display: inline-block;
+        padding: 2px 10px;
+        border-radius: 999px;
+        background: #e6f4ef;
+        color: var(--primary);
+        font-size: 12px;
+        font-weight: 700;
+        margin-bottom: 10px;
+      }
+      .footer {
+        margin-top: 28px;
+        padding-top: 14px;
+        border-top: 1px solid var(--border);
+        font-size: 12.5px;
+        color: var(--sub);
+      }
+    </style>
+  </head>
+  <body>
+    <main class="wrap">
+      <span class="badge">Privacy Policy &amp; Terms of Service</span>
+      <h1>《智慧琴园》隐私政策与用户服务协议</h1>
+      <div class="meta">
+        更新与生效日期：2026年11月30日 · 开发者：余奕铭 · 联系邮箱：2556551772@qq.com<br />
+        适用包名：Android (`edu.hubu.qinyuan`) / iOS (`edu.hubu.qinyuan`) / HarmonyOS (`edu.hubu.qinyuan.hm`)
+      </div>
+
+      <h2>一、核心隐私承诺（纯本地存储、零第三方数据收集）</h2>
+      <p>
+        《智慧琴园》（以下简称“本应用”）是一款面向湖北大学师生的纯工具型课程表与校园服务助手。我们高度重视您的个人隐私安全，严格遵循“最小必要”和“数据本地化”原则：
+      </p>
+      <ul>
+        <li><strong>无任何开发者后台服务器</strong>：您导入的课程信息、自定义作息时间、学期周次、课表背景及个性化设置，均<strong>仅保存在您的手机本地存储（LocalStorage / 应用沙盒）中</strong>，不会上传至开发者或任何第三方服务器。</li>
+        <li><strong>零广告 SDK 与零行为追踪</strong>：本应用未接入任何第三方广告联盟、行为埋点统计、设备指纹采集或社交分享追踪 SDK。</li>
+        <li><strong>教务账号直连机制</strong>：您在「智慧琴园」内置浏览器中进行的统一身份认证（`auth.hubu.edu.cn`）与强智教务访问（`jwxt.hubu.edu.cn`），均由设备系统 WebView 直接与湖北大学官方服务器通信，本应用不截留、不存储、不上传您的学号与登录密码。</li>
+      </ul>
+
+      <h2>二、系统权限使用说明（按需触发、可随时关闭）</h2>
+      <ul>
+        <li><strong>网络访问权限（INTERNET）</strong>：仅用于您在「智慧琴园」页面手动打开湖北大学官方门户、教务课表查询、智慧后勤与体育场馆预约等网页入口，不作后台静默联网上报。</li>
+        <li><strong>通知权限（POST_NOTIFICATIONS / 本地通知）</strong>：仅当您主动开启「课前提醒」并预览或同步当日课程闹钟时，用于向您发送本地“即将上课 / 正在上课”通知提醒。</li>
+        <li><strong>悬浮窗与前台服务权限（SYSTEM_ALERT_WINDOW / FOREGROUND_SERVICE_SPECIAL_USE，仅 Android）</strong>：仅用于用户在设置页主动点击授权后，在手机顶部展示跨应用的课前灵动岛胶囊倒计时；拒绝或关闭该权限不影响课表浏览与本地导入导出功能。</li>
+        <li><strong>图片 / 文件选择读取权限</strong>：仅在您主动点击导入 `.html`/`.csv`/`.json` 备份文件，或自主选择照片设为课表壁纸/桌面小组件背景时临时读取所选文件并在本地压缩保存，不扫描相册，不上传图片。</li>
+      </ul>
+
+      <h2>三、数据备份、修改与彻底删除（您的权利）</h2>
+      <ul>
+        <li><strong>随时修改与清除</strong>：您可随时在「周课表」点击任意课程进行修改或删除，或进入「导入 -> 清空课表」一键抹除全部本地课程记录。</li>
+        <li><strong>迁移与导出</strong>：您可通过「导入 -> 复制全量备份码 / 导出全量备份 (.json) / 导出 CSV / 导出 .ics 日历」自主备份或跨手机迁移数据。</li>
+        <li><strong>卸载即彻底清除</strong>：卸载本应用时，系统会自动清空全部本地沙盒数据库与壁纸缓存。</li>
+      </ul>
+
+      <h2>四、免责声明与未成年人保护</h2>
+      <p>
+        1. 本应用提供的湖北大学教务、智慧后勤、体育场馆等快捷入口均跳转至学校官方站点，具体教学安排以湖北大学本科生院及强智教务系统正式公告为准。<br />
+        2. 本应用不向未满 14 周岁儿童提供专门服务。如您对本隐私政策有任何疑问、建议或合规反馈，请发送邮件至 <strong>2556551772@qq.com</strong>，我们将在 7 个工作日内处理答复。
+      </p>
+
+      <div class="footer">
+        智慧琴园 · 湖北大学课程表与智慧琴园助手 · 该软件著作权归@余奕铭(2556551772)所有
+      </div>
+    </main>
+  </body>
+</html>

@@ -60,20 +60,20 @@ jobs:
 
       - name: Package Android APK and HarmonyOS project zip
         run: |
-          cp android/app/build/outputs/apk/release/app-release.apk zhihui-qinyuan-v1.3.0.apk
-          zip -qr zhihui-qinyuan-harmonyos-v1.3.0.zip harmonyos
+          cp android/app/build/outputs/apk/release/app-release.apk zhihui-qinyuan-v1.3.1.apk
+          zip -qr zhihui-qinyuan-harmonyos-v1.3.1.zip harmonyos
 
       - name: Upload Android APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: zhihui-qinyuan-apk
-          path: zhihui-qinyuan-v1.3.0.apk
+          path: zhihui-qinyuan-v1.3.1.apk
 
       - name: Upload HarmonyOS project artifact
         uses: actions/upload-artifact@v4
         with:
           name: zhihui-qinyuan-harmonyos
-          path: zhihui-qinyuan-harmonyos-v1.3.0.zip
+          path: zhihui-qinyuan-harmonyos-v1.3.1.zip
 
   build-ios:
     runs-on: macos-latest
@@ -118,13 +118,13 @@ jobs:
           cd ios/App
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/App.app Payload/
-          zip -qry ../../zhihui-qinyuan-ios-v1.3.0.ipa Payload
+          zip -qry ../../zhihui-qinyuan-ios-v1.3.1.ipa Payload
 
       - name: Upload iOS IPA artifact
         uses: actions/upload-artifact@v4
         with:
           name: zhihui-qinyuan-ios
-          path: zhihui-qinyuan-ios-v1.3.0.ipa
+          path: zhihui-qinyuan-ios-v1.3.1.ipa
 
   publish-release:
     needs: [build-android, build-ios]
@@ -138,20 +138,19 @@ jobs:
         with:
           merge-multiple: true
 
-      - name: Publish GitHub Release v1.3.0
+      - name: Publish GitHub Release v1.3.1
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.3.0
-          name: 智慧琴园 v1.3.0（苹果 / 华为 / 安卓全平台可用版）
+          tag_name: v1.3.1
+          name: 智慧琴园 v1.3.1（商店上架材料齐全版）
           body: |
-            智慧琴园 v1.3.0 全平台发布：
-            - **苹果 iPhone / iPad + 纯血鸿蒙 5.0+ 免签离线直装版（GitHub Pages PWA）**：https://naoptrump08.github.io/zhihui-qinyuan-hubu/ （支持 Safari / 华为浏览器添加到桌面独立全屏运行，内建离线 Service Worker 与全平台安装分享引导）
-            - **Android 永久签名 APK**：修复桌面小组件文字比例拉伸变形，永久签名可直接覆盖升级保留课表
-            - **iOS 原生 `.ipa` 与 WidgetKit / 灵动岛源码**：可用爱思助手/SideStore 自签或 Xcode TestFlight 分发
-            - **华为 HarmonyOS NEXT 原生 Stage 工程**：含 ArkWeb 桥接与 2x2 / 2x4 桌面万能卡片
+            智慧琴园 v1.3.1 发布：
+            - 新增公开合规隐私政策与权限清单页：https://naoptrump08.github.io/zhihui-qinyuan-hubu/privacy.html
+            - 新增华为 AppGallery Connect 与苹果 TestFlight 一键自动推送工作流（`.github/workflows/publish-stores.yml`）
+            - 本地随附全尺寸商店图标、24-bit RGB 华为（1080x1920）与苹果（1290x2796）商店宣传截图及填报手册
 
             该软件著作权归@余奕铭(2556551772)所有
           files: |
-            zhihui-qinyuan-v1.3.0.apk
-            zhihui-qinyuan-ios-v1.3.0.ipa
-            zhihui-qinyuan-harmonyos-v1.3.0.zip
+            zhihui-qinyuan-v1.3.1.apk
+            zhihui-qinyuan-ios-v1.3.1.ipa
+            zhihui-qinyuan-harmonyos-v1.3.1.zip

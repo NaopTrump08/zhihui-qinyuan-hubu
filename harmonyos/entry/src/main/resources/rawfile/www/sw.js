@@ -1,7 +1,8 @@
-const CACHE_NAME = 'zhihui-qinyuan-v1.3.0';
+const CACHE_NAME = 'zhihui-qinyuan-v1.3.1';
 const CORE_ASSETS = [
   './',
   './index.html',
+  './privacy.html',
   './manifest.webmanifest',
   './logo.png',
   './icon-192.png',
