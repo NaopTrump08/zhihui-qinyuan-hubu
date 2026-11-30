@@ -1,6 +1,6 @@
 # 智慧琴园 — iOS 安装与扩展指南
 
-GitHub Actions 会自动在云端 `macos-latest` 使用 Xcode 编译并产出未签名的 **`zhihui-qinyuan-ios-v1.2.0.ipa`**。
+v1.3.3 的 GitHub Release 不编译、不上传 IPA。上一版安装包仍在 v1.3.2 Release 里，文件名是 **`zhihui-qinyuan-ios-v1.3.2.ipa`**。
 
 ## 已内置的 iOS 原生能力
 - **全屏沉浸与安全区避让**：禁用自动冗余内边距（`contentInset: 'never'`），状态栏亮度跟随主题/壁纸自动切换。
@@ -11,7 +11,7 @@ GitHub Actions 会自动在云端 `macos-latest` 使用 Xcode 编译并产出未
 ## 如何安装 `.ipa` 到 iPhone
 
 1. **个人免费自签安装（适合自己或小范围使用）**
-   - 在电脑安装 **爱思助手 / Sideloadly / AltStore**（或 iPhone 上使用 **SideStore**），登录个人 Apple ID 将 `zhihui-qinyuan-ios-v1.2.0.ipa` 签名后直接安装到 iPhone（免费个人证书需每 7 天续签一次）。
+   - 在电脑安装 **爱思助手 / Sideloadly / AltStore**（或 iPhone 上使用 **SideStore**），登录个人 Apple ID 将 `zhihui-qinyuan-ios-v1.3.2.ipa` 签名后直接安装到 iPhone（免费个人证书需每 7 天续签一次）。
 2. **正式全校分发 + 启用桌面小组件/原厂灵动岛（推荐 Apple Developer 账号）**
    - 在 Mac 上用 Xcode 打开 `ios/App/App.xcworkspace`；
    - 点击 `File -> New -> Target -> Widget Extension`，勾选 `Include Live Activity`，替换为 `ios/WidgetExtension/QinyuanWidgetBundle.swift`；
