@@ -201,8 +201,9 @@ describe('bellMath', () => {
     expect(step2[1].startTime).toBe('09:00');
     expect(step2[1].endTime).toBe('09:40');
     expect(getPeriodDuration(step2[1])).toBe(40);
-    expect(step2[2].startTime).toBe('10:00');
-    expect(step2[2].endTime).toBe('10:45');
+    // 第 2 节后保留秋令大课间 15 分钟，第 3 节回到 09:55-10:40
+    expect(step2[2].startTime).toBe('09:55');
+    expect(step2[2].endTime).toBe('10:40');
   });
 
   it('cascades break duration changes within the same period group only', () => {
@@ -223,12 +224,14 @@ describe('bellMath', () => {
       afternoonStart: '14:00',
       eveningStart: '19:00',
     });
-    expect(batch).toHaveLength(12);
+    expect(batch).toHaveLength(11);
+    expect(batch.find((period) => period.section === 12)).toBeUndefined();
     expect(batch[0]).toMatchObject({ section: 1, startTime: '08:00', endTime: '08:50' });
     expect(batch[1]).toMatchObject({ section: 2, startTime: '09:00', endTime: '09:50' });
     expect(batch[2]).toMatchObject({ section: 3, startTime: '10:10', endTime: '11:00' });
     expect(batch[4]).toMatchObject({ section: 5, startTime: '14:00', endTime: '14:50' });
     expect(batch[8]).toMatchObject({ section: 9, startTime: '19:00', endTime: '19:50' });
+    expect(batch[10]).toMatchObject({ section: 11, periodGroup: 'evening' });
   });
 
   it('parses double-quoted JSON payloads and generic weekday-header tables', () => {

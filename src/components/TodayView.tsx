@@ -9,7 +9,7 @@ import {
   ArrowRight,
 } from 'lucide-react';
 import type { BellPeriod, CourseItem } from '../types/schedule';
-import { formatDurationText, getTodayScheduleStatus } from '../utils/todayEngine';
+import { formatDurationText, formatRemainUntil, getTodayScheduleStatus } from '../utils/todayEngine';
 import { getIsoDayOfWeek } from '../utils/weekParser';
 
 interface TodayViewProps {
@@ -87,7 +87,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
           ) : summary.nextCourse ? (
             <div>
               <div style={{ fontSize: 12, opacity: 0.9 }}>
-                下一节 · {formatDurationText(summary.nextCourse.minutesUntilStart || 0)}后
+                下一节 · {formatRemainUntil(summary.nextCourse.minutesUntilStart || 0, summary.nextCourse.dayOffset)}
               </div>
               <div style={{ fontSize: 17, fontWeight: 700, marginTop: 4 }}>
                 {summary.nextCourse.course.name}

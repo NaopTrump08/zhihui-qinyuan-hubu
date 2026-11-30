@@ -163,7 +163,9 @@ export function updatePeriodClockTime(
 }
 
 /**
- * 批量生成全天 12 节作息时间表（第 2、6 节后使用大课间，其余同段内使用常规课间）
+ * 按湖大作息结构生成全天节次：上午 4 节、下午 4 节、晚间 3 节。
+ * 第 2 节与第 6 节后使用大课间，同段其余课间使用常规课间。
+ * 晚间只有 3 节，与本科生院公告一致，不推算第 12 节。
  */
 export function generateBatchBellSchedule(opts: {
   periodMinutes: number;
@@ -180,19 +182,19 @@ export function generateBatchBellSchedule(opts: {
   const result: BellPeriod[] = [];
   const groups: Array<{
     group: BellPeriod['periodGroup'];
-    startSection: number;
+    count: number;
     anchorTime: string;
     longBreakAfter?: number;
   }> = [
-    { group: 'morning', startSection: 1, anchorTime: opts.morningStart, longBreakAfter: 2 },
-    { group: 'afternoon', startSection: 5, anchorTime: opts.afternoonStart, longBreakAfter: 6 },
-    { group: 'evening', startSection: 9, anchorTime: opts.eveningStart },
+    { group: 'morning', count: 4, anchorTime: opts.morningStart, longBreakAfter: 2 },
+    { group: 'afternoon', count: 4, anchorTime: opts.afternoonStart, longBreakAfter: 6 },
+    { group: 'evening', count: 3, anchorTime: opts.eveningStart },
   ];
 
+  let section = 1;
   for (const g of groups) {
     let cursor = hhmmToMinutes(g.anchorTime);
-    for (let offset = 0; offset < 4; offset += 1) {
-      const section = g.startSection + offset;
+    for (let offset = 0; offset < g.count; offset += 1) {
       const startTime = minutesToHhmm(cursor);
       const endTime = minutesToHhmm(cursor + periodLen);
       result.push({
@@ -203,6 +205,7 @@ export function generateBatchBellSchedule(opts: {
       });
       const brk = section === g.longBreakAfter ? longBreak : shortBreak;
       cursor += periodLen + brk;
+      section += 1;
     }
   }
 

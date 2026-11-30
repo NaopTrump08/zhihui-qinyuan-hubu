@@ -23,9 +23,9 @@ interface BellScheduleEditorProps {
 const DURATION_QUICK_PRESETS = [40, 45, 50, 60];
 
 const GROUP_LABELS: Array<{ group: BellPeriod['periodGroup']; title: string }> = [
-  { group: 'morning', title: '上午（第 1-4 节）' },
-  { group: 'afternoon', title: '下午（第 5-8 节）' },
-  { group: 'evening', title: '晚间（第 9-12 节）' },
+  { group: 'morning', title: '上午' },
+  { group: 'afternoon', title: '下午' },
+  { group: 'evening', title: '晚间' },
 ];
 
 interface NumberDraftInputProps {
@@ -107,7 +107,7 @@ export const BellScheduleEditor: React.FC<BellScheduleEditorProps> = ({
     getBreakAfterPeriod(bellSchedule, 1) ?? 10,
   );
   const [batchLongBreak, setBatchLongBreak] = useState<number>(() =>
-    getBreakAfterPeriod(bellSchedule, 2) ?? 20,
+    getBreakAfterPeriod(bellSchedule, 2) ?? 15,
   );
   const [morningStart, setMorningStart] = useState<string>(firstPeriod?.startTime || '08:00');
   const [afternoonStart, setAfternoonStart] = useState<string>(fifthPeriod?.startTime || '14:00');
@@ -123,7 +123,7 @@ export const BellScheduleEditor: React.FC<BellScheduleEditorProps> = ({
       eveningStart,
     });
     onApplySchedule(next, 'custom');
-    onNotify?.(`已按每节 ${batchPeriodMins} 分钟生成全天作息`);
+    onNotify?.(`已按每节 ${batchPeriodMins} 分钟生成全天作息（上午 4 节、下午 4 节、晚间 3 节）`);
   };
 
   return (
@@ -294,9 +294,13 @@ export const BellScheduleEditor: React.FC<BellScheduleEditorProps> = ({
             {GROUP_LABELS.map(({ group, title }) => {
               const items = bellSchedule.filter((b) => b.periodGroup === group);
               if (items.length === 0) return null;
+              const first = items[0].section;
+              const last = items[items.length - 1].section;
               return (
                 <div key={group} className="bell-group-block">
-                  <div className="bell-group-title">{title}</div>
+                  <div className="bell-group-title">
+                    {title}（第 {first}-{last} 节）
+                  </div>
                   {items.map((bell) => {
                     const dur = getPeriodDuration(bell);
                     const breakAfter = getBreakAfterPeriod(bellSchedule, bell.section);

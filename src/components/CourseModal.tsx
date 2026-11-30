@@ -44,8 +44,14 @@ export const CourseModal: React.FC<CourseModalProps> = ({
   const [location, setLocation] = useState(initialCourse?.location || '');
   const [dayOfWeek, setDayOfWeek] = useState<DayOfWeek>(initialCourse?.dayOfWeek || 1);
   const [startSection, setStartSection] = useState(initialCourse?.startSection || 1);
+  const scheduleMax = bellSchedule.reduce((max, bell) => Math.max(max, bell.section), 1);
+  const maxSection = Math.max(
+    scheduleMax,
+    initialCourse?.startSection || 1,
+    initialCourse?.endSection || 1,
+  );
   const [endSection, setEndSection] = useState(
-    initialCourse?.endSection || Math.min(12, (initialCourse?.startSection || 1) + 1),
+    initialCourse?.endSection || Math.min(maxSection, (initialCourse?.startSection || 1) + 1),
   );
   const [weeks, setWeeks] = useState<number[]>(
     initialCourse?.weeks && initialCourse.weeks.length > 0
@@ -55,8 +61,8 @@ export const CourseModal: React.FC<CourseModalProps> = ({
   const [color, setColor] = useState(initialCourse?.color || COURSE_COLOR_PALETTE[0]);
   const [note, setNote] = useState(initialCourse?.note || '');
 
-  const normStart = Math.max(1, Math.min(12, startSection));
-  const normEnd = Math.max(normStart, Math.min(12, endSection));
+  const normStart = Math.max(1, Math.min(maxSection, startSection));
+  const normEnd = Math.max(normStart, Math.min(maxSection, endSection));
   const startBell = bellSchedule.find((b) => b.section === normStart);
   const endBell = bellSchedule.find((b) => b.section === normEnd);
   const clockSpanText =
@@ -82,8 +88,8 @@ export const CourseModal: React.FC<CourseModalProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
-    const finalStart = Math.max(1, Math.min(12, startSection));
-    const finalEnd = Math.max(finalStart, Math.min(12, endSection));
+    const finalStart = Math.max(1, Math.min(maxSection, startSection));
+    const finalEnd = Math.max(finalStart, Math.min(maxSection, endSection));
     const finalWeeks = weeks.length > 0 ? weeks : [1];
 
     onSave({
@@ -207,7 +213,7 @@ export const CourseModal: React.FC<CourseModalProps> = ({
                 <input
                   type="number"
                   min={1}
-                  max={12}
+                  max={maxSection}
                   className="form-input"
                   value={startSection}
                   onChange={(e) => setStartSection(Number(e.target.value))}
@@ -216,7 +222,7 @@ export const CourseModal: React.FC<CourseModalProps> = ({
                 <input
                   type="number"
                   min={1}
-                  max={12}
+                  max={maxSection}
                   className="form-input"
                   value={endSection}
                   onChange={(e) => setEndSection(Number(e.target.value))}

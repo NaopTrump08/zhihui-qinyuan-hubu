@@ -1,7 +1,7 @@
 import { registerPlugin } from '@capacitor/core';
 import { WIDGET_SKIN_PRESETS } from '../constants/hubuPresets';
 import type { BellPeriod, CourseItem, WidgetSettings } from '../types/schedule';
-import { formatDurationText, getTodayScheduleStatus } from '../utils/todayEngine';
+import { formatDurationText, formatRemainUntil, getTodayScheduleStatus } from '../utils/todayEngine';
 import { getIsoDayOfWeek } from '../utils/weekParser';
 import { getHarmonyBridge, getRuntimePlatform } from './platform';
 
@@ -141,10 +141,10 @@ export async function syncNativeDesktopWidget(
     scrimAlpha = isLightText ? 0.76 : 0.84;
   }
 
-  const isTomorrowMode =
-    summary.todayCourses.length === 0 && summary.tomorrowCourses.length > 0;
+  const todayHasRemaining = summary.remainingCount > 0;
+  const isTomorrowMode = !todayHasRemaining && summary.tomorrowCourses.length > 0;
   const list = isTomorrowMode ? summary.tomorrowCourses : summary.todayCourses;
-  const spotlightItem = summary.ongoingCourse || summary.nextCourse || list[0] || null;
+  const spotlightItem = summary.ongoingCourse || summary.nextCourse || null;
 
   const dateStr = `${now.getMonth() + 1}/${now.getDate()} ${WEEKDAY_NAMES[day - 1]}`;
   const datePillText = `第${currentWeek}周 · ${dateStr}`;
@@ -164,7 +164,7 @@ export async function syncNativeDesktopWidget(
       summary.ongoingCourse
         ? `上课中 · 剩${summary.ongoingCourse.minutesLeft}分钟`
         : summary.nextCourse
-          ? `下节 ${summary.nextCourse.startTime} @ ${summary.nextCourse.course.location}`
+          ? `${formatRemainUntil(summary.nextCourse.minutesUntilStart || 0, summary.nextCourse.dayOffset)} @ ${summary.nextCourse.course.location}`
           : isTomorrowMode
             ? `明日共有 ${summary.tomorrowCourses.length} 门课`
             : '今日无排课',
@@ -203,11 +203,7 @@ export async function syncNativeDesktopWidget(
           statusText:
             spotlightItem.status === 'ongoing'
               ? `上课中 · 距下课 ${formatDurationText(spotlightItem.minutesLeft || 0)}`
-              : isTomorrowMode
-                ? `明日 ${spotlightItem.startTime}-${spotlightItem.endTime}`
-                : spotlightItem.status === 'finished'
-                  ? `已结束 · ${spotlightItem.startTime}-${spotlightItem.endTime}`
-                  : `${formatDurationText(spotlightItem.minutesUntilStart || 0)}后 · ${spotlightItem.startTime}`,
+              : `${formatRemainUntil(spotlightItem.minutesUntilStart || 0, spotlightItem.dayOffset)} · ${spotlightItem.startTime}`,
           name: spotlightItem.course.name,
           locationText: `${spotlightItem.course.location} · 第${spotlightItem.course.startSection}-${spotlightItem.course.endSection}节`,
         }

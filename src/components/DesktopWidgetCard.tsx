@@ -2,7 +2,7 @@ import React, { useMemo } from 'react';
 import { Calendar, Clock, MapPin, Sparkles } from 'lucide-react';
 import { WIDGET_SKIN_PRESETS } from '../constants/hubuPresets';
 import type { BellPeriod, CourseItem, WidgetSettings } from '../types/schedule';
-import { formatDurationText, getTodayScheduleStatus } from '../utils/todayEngine';
+import { formatDurationText, formatRemainUntil, getTodayScheduleStatus } from '../utils/todayEngine';
 import { getIsoDayOfWeek } from '../utils/weekParser';
 
 interface DesktopWidgetCardProps {
@@ -88,10 +88,9 @@ export const DesktopWidgetCard: React.FC<DesktopWidgetCardProps> = ({
     return undefined;
   })();
 
-  const isTomorrowMode =
-    summary.todayCourses.length === 0 && summary.tomorrowCourses.length > 0;
+  const isTomorrowMode = summary.remainingCount === 0 && summary.tomorrowCourses.length > 0;
   const activeList = isTomorrowMode ? summary.tomorrowCourses : summary.todayCourses;
-  const spotlight = summary.ongoingCourse || summary.nextCourse || activeList[0] || null;
+  const spotlight = summary.ongoingCourse || summary.nextCourse || null;
 
   const dateStr = `${now.getMonth() + 1}/${now.getDate()} ${WEEKDAY_NAMES[day - 1]}`;
   const statusPillText = isTomorrowMode
@@ -150,11 +149,7 @@ export const DesktopWidgetCard: React.FC<DesktopWidgetCardProps> = ({
                   <Clock size={12} />
                   {spotlight.status === 'ongoing'
                     ? `上课中 · 距下课 ${formatDurationText(spotlight.minutesLeft || 0)}`
-                    : isTomorrowMode
-                      ? `明日 ${spotlight.startTime}-${spotlight.endTime}`
-                      : spotlight.status === 'finished'
-                        ? `已结束 · ${spotlight.startTime}-${spotlight.endTime}`
-                        : `${formatDurationText(spotlight.minutesUntilStart || 0)}后 · ${spotlight.startTime}`}
+                    : `${formatRemainUntil(spotlight.minutesUntilStart || 0, spotlight.dayOffset)} · ${spotlight.startTime}`}
                 </div>
                 <div className="widget-compact-course">{spotlight.course.name}</div>
                 <div className="widget-compact-loc">
