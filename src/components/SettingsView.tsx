@@ -839,7 +839,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       <div className="card brand-copyright-card">
         <img src="./logo.png" alt="智慧琴园" className="brand-copyright-logo" />
         <div className="brand-copyright-body">
-          <div className="brand-copyright-name">智慧琴园 · v1.3.1</div>
+          <div className="brand-copyright-name">智慧琴园 · v1.3.2</div>
           <div className="brand-copyright-text">该软件著作权归@余奕铭(2556551772)所有</div>
           <a
             href="./privacy.html"

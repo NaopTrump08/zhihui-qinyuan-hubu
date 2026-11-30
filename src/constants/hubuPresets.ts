@@ -141,10 +141,9 @@ export const HUBU_OFFICIAL_SHORTCUTS: PortalShortcut[] = [
     id: 'smart-logistics',
     title: '智慧后勤',
     subtitle: '报修、水电缴费与宿舍校园生活',
-    url: 'https://one.hubu.edu.cn',
+    url: 'https://zhhq.hubu.edu.cn/wap/#/index',
     category: 'academic',
-    badge: '智慧琴园',
-    targetKeyword: '后勤',
+    badge: '直连',
   },
   {
     id: 'sports-venue',
@@ -152,7 +151,7 @@ export const HUBU_OFFICIAL_SHORTCUTS: PortalShortcut[] = [
     subtitle: '羽毛球、乒乓球及体育馆场地预约',
     url: 'https://one.hubu.edu.cn',
     category: 'academic',
-    badge: '智慧琴园',
+    badge: '预约',
     targetKeyword: '场馆',
   },
   {
@@ -171,7 +170,7 @@ export const HUBU_OFFICIAL_SHORTCUTS: PortalShortcut[] = [
   },
   {
     id: 'hubu-home',
-    title: '智慧琴园网上办事大厅',
+    title: '智慧琴园办事大厅',
     subtitle: 'one.hubu.edu.cn · 湖大一站式门户',
     url: 'https://one.hubu.edu.cn',
     category: 'campus',
