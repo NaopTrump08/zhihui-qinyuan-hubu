@@ -76,7 +76,7 @@ export function normalizeScheduleState(
 export function buildFullBackupPayload(state: ScheduleStoreState): string {
   const payload = {
     app: 'zhihui-qinyuan',
-    version: '1.2.0',
+    version: '1.2.1',
     exportedAt: new Date().toISOString(),
     courses: state.courses,
     settings: {

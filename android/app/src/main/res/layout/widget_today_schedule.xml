@@ -3,12 +3,19 @@
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@android:color/transparent">
+    android:background="@drawable/widget_round_mask">
+
+    <ImageView
+        android:id="@+id/widget_bg_view"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        android:scaleType="centerCrop" />
 
     <ImageView
         android:id="@+id/widget_canvas_view"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:contentDescription="智慧琴园今日课表小组件"
-        android:scaleType="fitXY" />
+        android:scaleType="fitCenter" />
 </FrameLayout>

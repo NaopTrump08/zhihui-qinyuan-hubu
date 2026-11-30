@@ -52,20 +52,20 @@ jobs:
 
       - name: Package Android APK and HarmonyOS project zip
         run: |
-          cp android/app/build/outputs/apk/release/app-release.apk zhihui-qinyuan-v1.2.0.apk
-          zip -qr zhihui-qinyuan-harmonyos-v1.2.0.zip harmonyos
+          cp android/app/build/outputs/apk/release/app-release.apk zhihui-qinyuan-v1.2.1.apk
+          zip -qr zhihui-qinyuan-harmonyos-v1.2.1.zip harmonyos
 
       - name: Upload Android APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: zhihui-qinyuan-apk
-          path: zhihui-qinyuan-v1.2.0.apk
+          path: zhihui-qinyuan-v1.2.1.apk
 
       - name: Upload HarmonyOS project artifact
         uses: actions/upload-artifact@v4
         with:
           name: zhihui-qinyuan-harmonyos
-          path: zhihui-qinyuan-harmonyos-v1.2.0.zip
+          path: zhihui-qinyuan-harmonyos-v1.2.1.zip
 
   build-ios:
     runs-on: macos-latest
@@ -110,13 +110,13 @@ jobs:
           cd ios/App
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/App.app Payload/
-          zip -qry ../../zhihui-qinyuan-ios-v1.2.0.ipa Payload
+          zip -qry ../../zhihui-qinyuan-ios-v1.2.1.ipa Payload
 
       - name: Upload iOS IPA artifact
         uses: actions/upload-artifact@v4
         with:
           name: zhihui-qinyuan-ios
-          path: zhihui-qinyuan-ios-v1.2.0.ipa
+          path: zhihui-qinyuan-ios-v1.2.1.ipa
 
   publish-release:
     needs: [build-android, build-ios]
@@ -130,20 +130,18 @@ jobs:
         with:
           merge-multiple: true
 
-      - name: Publish GitHub Release v1.2.0
+      - name: Publish GitHub Release v1.2.1
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.2.0
-          name: 智慧琴园 v1.2.0（Android 永久签名 / iOS / 鸿蒙 NEXT）
+          tag_name: v1.2.1
+          name: 智慧琴园 v1.2.1（修复桌面小组件拉伸 · 全平台发布）
           body: |
-            智慧琴园 v1.2.0 全平台发布：
-            - Android：启用永久签名密钥（v1.2.0 起后续版本均可直接覆盖安装保留课表数据），优化 vivo OriginOS 权限跳转兜底
-            - 跨端迁移：新增「一键复制全量备份码」与 `.json` 全量备份恢复，支持在 Android / iOS / 鸿蒙 / Web 间完整迁移课表、自定义课时与全部设置
-            - iOS：新增 Capacitor iOS 原生工程、Safari/WKWebView 内置教务提取插件、系统提醒与 WidgetKit / ActivityKit 灵动岛源码，产出 `.ipa` 安装包
-            - 鸿蒙 HarmonyOS NEXT：新增 ArkWeb + JavaScriptProxy 原生 Stage 工程及 2x2 / 2x4 桌面万能卡片（可直接导入 DevEco Studio 编译）
+            智慧琴园 v1.2.1 更新说明：
+            - 修复 Android 桌面小组件字体拉伸变形问题：改用竖屏高度 `OPTION_APPWIDGET_MAX_HEIGHT` + Android 12+ `OPTION_APPWIDGET_SIZES` 精准尺寸映射，并将背景（`centerCrop`）与文字层（`fitCenter` 等比锁定）分离渲染，彻底杜绝字符和圆点拉长
+            - 延续 v1.2.0 永久签名密钥（已安装 v1.2.0 可直接覆盖升级保留课表），内置跨端「一键复制全量备份码 / .json 恢复」，同时提供 iOS `.ipa` 与鸿蒙 HarmonyOS NEXT Stage 工程
 
             该软件著作权归@余奕铭(2556551772)所有
           files: |
-            zhihui-qinyuan-v1.2.0.apk
-            zhihui-qinyuan-ios-v1.2.0.ipa
-            zhihui-qinyuan-harmonyos-v1.2.0.zip
+            zhihui-qinyuan-v1.2.1.apk
+            zhihui-qinyuan-ios-v1.2.1.ipa
+            zhihui-qinyuan-harmonyos-v1.2.1.zip
