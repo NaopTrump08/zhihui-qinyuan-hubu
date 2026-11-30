@@ -59,6 +59,8 @@ export function App() {
     updateSettings,
     addCustomShortcut,
     removeCustomShortcut,
+    exportFullBackupCode,
+    restoreFullBackup,
   } = useScheduleStore();
 
   const [standaloneWidgetMode, setStandaloneWidgetMode] = useState<boolean>(() => {
@@ -220,10 +222,16 @@ export function App() {
     });
     const safeBridge = (window as unknown as {
       HubuSafeInsets?: { getInsetsJson?: () => string };
+      HarmonyQinyuanBridge?: { getSafeInsets?: () => string };
     }).HubuSafeInsets;
-    if (safeBridge?.getInsetsJson) {
+    const rawInsetsJson =
+      safeBridge?.getInsetsJson?.() ||
+      (window as unknown as {
+        HarmonyQinyuanBridge?: { getSafeInsets?: () => string };
+      }).HarmonyQinyuanBridge?.getSafeInsets?.();
+    if (rawInsetsJson) {
       try {
-        const parsed = JSON.parse(safeBridge.getInsetsJson()) as {
+        const parsed = JSON.parse(rawInsetsJson) as {
           top?: number;
           bottom?: number;
         };
@@ -467,6 +475,8 @@ export function App() {
                 switchTab('week');
               }}
               onClearAll={clearAllCourses}
+              onExportBackup={exportFullBackupCode}
+              onRestoreBackup={restoreFullBackup}
               onNotify={notify}
             />
           )}

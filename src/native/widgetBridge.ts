@@ -1,8 +1,9 @@
-import { Capacitor, registerPlugin } from '@capacitor/core';
+import { registerPlugin } from '@capacitor/core';
 import { WIDGET_SKIN_PRESETS } from '../constants/hubuPresets';
 import type { BellPeriod, CourseItem, WidgetSettings } from '../types/schedule';
 import { formatDurationText, getTodayScheduleStatus } from '../utils/todayEngine';
 import { getIsoDayOfWeek } from '../utils/weekParser';
+import { getHarmonyBridge, getRuntimePlatform } from './platform';
 
 const SKIN_GRADIENT_COLORS: Record<string, [string, string, string]> = {
   'obsidian-glass': ['#090F1E', '#13223D', '#0C2D27'],
@@ -98,7 +99,8 @@ export async function syncNativeDesktopWidget(
   semesterStartMonday = '2026-09-07',
   maxWeeks = 20,
 ): Promise<void> {
-  if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== 'android') return;
+  const platform = getRuntimePlatform();
+  if (platform === 'web') return;
 
   const now = new Date();
   const day = getIsoDayOfWeek(now);
@@ -229,6 +231,15 @@ export async function syncNativeDesktopWidget(
       accentHex: item.course.color,
     })),
   };
+
+  if (platform === 'harmony') {
+    try {
+      getHarmonyBridge()?.syncWidgetData?.(JSON.stringify(payload));
+    } catch {
+      // ignore
+    }
+    return;
+  }
 
   try {
     await ScheduleWidget.syncWidgetData(payload);

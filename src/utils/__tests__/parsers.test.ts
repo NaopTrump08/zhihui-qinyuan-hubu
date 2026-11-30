@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { BELL_SCHEDULE_PRESETS, DEMO_HUBU_COURSES } from '../../constants/hubuPresets';
+import {
+  BELL_SCHEDULE_PRESETS,
+  DEFAULT_SETTINGS,
+  DEMO_HUBU_COURSES,
+} from '../../constants/hubuPresets';
+import { buildFullBackupPayload, parseFullBackupPayload } from '../../hooks/useScheduleStore';
 import {
   generateBatchBellSchedule,
   getBreakAfterPeriod,
@@ -250,5 +255,30 @@ describe('bellMath', () => {
       startSection: 1,
       endSection: 2,
     });
+  });
+
+  it('exports and restores full backup JSON payloads cleanly', () => {
+    const raw = buildFullBackupPayload({
+      courses: DEMO_HUBU_COURSES.slice(0, 2),
+      settings: {
+        ...DEFAULT_SETTINGS,
+        themeId: 'shahu-azure',
+      },
+      customShortcuts: [
+        {
+          id: 'c1',
+          title: '自定义',
+          subtitle: 'sub',
+          url: 'https://one.hubu.edu.cn',
+          category: 'custom',
+        },
+      ],
+      initialized: true,
+    });
+    const restored = parseFullBackupPayload(raw);
+    expect(restored).not.toBeNull();
+    expect(restored?.courses).toHaveLength(2);
+    expect(restored?.settings?.themeId).toBe('shahu-azure');
+    expect(restored?.customShortcuts).toHaveLength(1);
   });
 });

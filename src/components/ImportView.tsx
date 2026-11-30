@@ -26,10 +26,31 @@ interface ImportViewProps {
   onMergeCourses: (courses: CourseItem[]) => void;
   onLoadDemo: () => void;
   onClearAll: () => void;
+  onExportBackup: () => string;
+  onRestoreBackup: (rawText: string) => { ok: boolean; count: number; message: string };
   onNotify: (msg: string) => void;
 }
 
-function downloadBlob(content: string, filename: string, mimeType: string) {
+async function exportOrShareFile(
+  content: string,
+  filename: string,
+  mimeType: string,
+): Promise<'shared' | 'downloaded'> {
+  try {
+    const file = new File([content], filename, { type: mimeType });
+    const nav = navigator as Navigator & {
+      canShare?: (data: ShareData) => boolean;
+      share?: (data: ShareData) => Promise<void>;
+    };
+    if (nav.share && nav.canShare?.({ files: [file] })) {
+      await nav.share({ files: [file], title: filename });
+      return 'shared';
+    }
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      return 'shared';
+    }
+  }
   const blob = new Blob([content], { type: mimeType });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -37,6 +58,7 @@ function downloadBlob(content: string, filename: string, mimeType: string) {
   a.download = filename;
   a.click();
   URL.revokeObjectURL(url);
+  return 'downloaded';
 }
 
 export const ImportView: React.FC<ImportViewProps> = ({
@@ -46,6 +68,8 @@ export const ImportView: React.FC<ImportViewProps> = ({
   onMergeCourses,
   onLoadDemo,
   onClearAll,
+  onExportBackup,
+  onRestoreBackup,
   onNotify,
 }) => {
   const htmlFileRef = useRef<HTMLInputElement>(null);
@@ -71,6 +95,12 @@ export const ImportView: React.FC<ImportViewProps> = ({
     const file = e.target.files?.[0];
     if (!file) return;
     const text = await file.text();
+    const restored = onRestoreBackup(text);
+    if (restored.ok) {
+      onNotify(restored.message);
+      e.target.value = '';
+      return;
+    }
     const parsed = parseHubuHtmlTimetable(text, 'html');
     applyImportedCourses(parsed, 'HTML 网页文件');
     e.target.value = '';
@@ -86,12 +116,29 @@ export const ImportView: React.FC<ImportViewProps> = ({
   };
 
   const handlePasteParse = () => {
+    const restored = onRestoreBackup(pasteContent);
+    if (restored.ok) {
+      onNotify(restored.message);
+      setPasteContent('');
+      return;
+    }
     const parsed = parseHubuHtmlTimetable(pasteContent, 'html');
     if (parsed.length > 0) {
       applyImportedCourses(parsed, '粘贴的网页/脚本提取数据');
       setPasteContent('');
     } else {
-      onNotify('未能解析到课程，请确保粘贴的是教务课表完整 HTML 或提取脚本生成的 JSON。');
+      onNotify('未能解析到课程，请确保粘贴的是教务课表 HTML、提取 JSON 或全量备份数据。');
+    }
+  };
+
+  const handleCopyFullBackup = async () => {
+    const code = onExportBackup();
+    try {
+      await navigator.clipboard.writeText(code);
+      onNotify('已复制全量备份码到剪贴板！重装或换手机后粘贴即可完整恢复。');
+    } catch {
+      setPasteContent(code);
+      onNotify('剪贴板写入受限，已将全量备份码填入下方输入框供全选复制。');
     }
   };
 
@@ -170,13 +217,13 @@ export const ImportView: React.FC<ImportViewProps> = ({
           <button
             type="button"
             className="btn btn-outline btn-sm"
-            onClick={() =>
-              downloadBlob(
+            onClick={() => {
+              void exportOrShareFile(
                 CSV_TEMPLATE_CONTENT,
                 '湖北大学课表模板(WakeUp兼容).csv',
                 'text/csv;charset=utf-8',
-              )
-            }
+              );
+            }}
           >
             <Download size={13} /> 下载 CSV 模板
           </button>
@@ -258,15 +305,40 @@ export const ImportView: React.FC<ImportViewProps> = ({
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <button
             type="button"
+            className="btn btn-primary"
+            onClick={handleCopyFullBackup}
+          >
+            <Copy size={14} /> 复制全量备份码
+          </button>
+          <button
+            type="button"
+            className="btn btn-soft"
+            onClick={async () => {
+              const mode = await exportOrShareFile(
+                onExportBackup(),
+                '智慧琴园全量备份.json',
+                'application/json;charset=utf-8',
+              );
+              if (mode === 'downloaded') {
+                onNotify('已导出智慧琴园全量备份 (.json)');
+              }
+            }}
+          >
+            导出全量备份 (.json)
+          </button>
+          <button
+            type="button"
             className="btn btn-soft"
             disabled={courses.length === 0}
-            onClick={() => {
-              downloadBlob(
+            onClick={async () => {
+              const mode = await exportOrShareFile(
                 exportToCsv(courses),
                 '智慧琴园课表导出.csv',
                 'text/csv;charset=utf-8',
               );
-              onNotify('已导出 CSV（兼容 WakeUp 导入）');
+              if (mode === 'downloaded') {
+                onNotify('已导出 CSV（兼容 WakeUp 导入）');
+              }
             }}
           >
             导出 CSV (WakeUp 兼容)
@@ -275,8 +347,8 @@ export const ImportView: React.FC<ImportViewProps> = ({
             type="button"
             className="btn btn-outline"
             disabled={courses.length === 0}
-            onClick={() => {
-              downloadBlob(
+            onClick={async () => {
+              const mode = await exportOrShareFile(
                 exportToIcs(
                   courses,
                   settings.semesterStartMonday,
@@ -288,7 +360,9 @@ export const ImportView: React.FC<ImportViewProps> = ({
                 '智慧琴园课表.ics',
                 'text/calendar;charset=utf-8',
               );
-              onNotify('已导出含课前提醒的 .ics 日历文件！');
+              if (mode === 'downloaded') {
+                onNotify('已导出含课前提醒的 .ics 日历文件！');
+              }
             }}
           >
             导出系统日历 (.ics)

@@ -24,6 +24,7 @@ function normalizeDockTabs(tabs: unknown): TabKey[] {
 }
 
 const STORAGE_KEY = 'hubu_qinyuan_schedule_v1';
+const BACKUP_PREFIX = 'QINYUAN_BACKUP_V1:';
 
 const INITIAL_STATE: ScheduleStoreState = {
   courses: [],
@@ -32,42 +33,112 @@ const INITIAL_STATE: ScheduleStoreState = {
   initialized: false,
 };
 
+export function normalizeScheduleState(
+  parsed: Partial<ScheduleStoreState>,
+  fallbackBg?: { appBg?: string; widgetBg?: string },
+): ScheduleStoreState {
+  return {
+    courses: Array.isArray(parsed.courses) ? parsed.courses : [],
+    settings: {
+      ...DEFAULT_SETTINGS,
+      ...(parsed.settings || {}),
+      bellSchedule:
+        Array.isArray(parsed.settings?.bellSchedule) &&
+        parsed.settings.bellSchedule.length === 12
+          ? parsed.settings.bellSchedule
+          : BELL_SCHEDULE_PRESETS[0].periods,
+      dockTabs: normalizeDockTabs(parsed.settings?.dockTabs),
+      islandReminder: {
+        ...DEFAULT_SETTINGS.islandReminder,
+        ...(parsed.settings?.islandReminder || {}),
+      },
+      widget: {
+        ...DEFAULT_SETTINGS.widget,
+        ...(parsed.settings?.widget || {}),
+        customBgImage: parsed.settings?.widget?.customBgImage ?? fallbackBg?.widgetBg,
+      },
+      backgroundImage: parsed.settings?.backgroundImage ?? fallbackBg?.appBg,
+      wallpaperPresetId:
+        parsed.settings?.wallpaperPresetId || DEFAULT_SETTINGS.wallpaperPresetId,
+      hideLatticeOnWallpaper:
+        typeof parsed.settings?.hideLatticeOnWallpaper === 'boolean'
+          ? parsed.settings.hideLatticeOnWallpaper
+          : DEFAULT_SETTINGS.hideLatticeOnWallpaper,
+    },
+    customShortcuts: Array.isArray(parsed.customShortcuts)
+      ? parsed.customShortcuts
+      : [],
+    lastImportedAt: parsed.lastImportedAt,
+    initialized: Boolean(parsed.initialized),
+  };
+}
+
+export function buildFullBackupPayload(state: ScheduleStoreState): string {
+  const payload = {
+    app: 'zhihui-qinyuan',
+    version: '1.2.0',
+    exportedAt: new Date().toISOString(),
+    courses: state.courses,
+    settings: {
+      ...state.settings,
+      backgroundImage: undefined,
+      widget: {
+        ...state.settings.widget,
+        customBgImage: undefined,
+      },
+    },
+    customShortcuts: state.customShortcuts,
+  };
+  return JSON.stringify(payload);
+}
+
+export function parseFullBackupPayload(
+  rawText: string,
+): Partial<ScheduleStoreState> | null {
+  let trimmed = rawText.trim();
+  if (!trimmed) return null;
+
+  if (trimmed.startsWith(BACKUP_PREFIX)) {
+    try {
+      const b64 = trimmed.slice(BACKUP_PREFIX.length);
+      const binStr = atob(b64);
+      const bytes = Uint8Array.from(binStr, (ch) => ch.charCodeAt(0));
+      trimmed = new TextDecoder().decode(bytes);
+    } catch {
+      return null;
+    }
+  }
+
+  if (!trimmed.startsWith('{')) return null;
+  try {
+    const parsed = JSON.parse(trimmed) as {
+      app?: string;
+      courses?: unknown;
+      settings?: AppSettings;
+      customShortcuts?: PortalShortcut[];
+    };
+    if (!Array.isArray(parsed.courses) && parsed.app !== 'zhihui-qinyuan') {
+      return null;
+    }
+    if (!Array.isArray(parsed.courses)) return null;
+    return {
+      courses: parsed.courses as CourseItem[],
+      settings: parsed.settings,
+      customShortcuts: parsed.customShortcuts,
+      initialized: true,
+      lastImportedAt: new Date().toISOString(),
+    };
+  } catch {
+    return null;
+  }
+}
+
 function loadInitialState(): ScheduleStoreState {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return INITIAL_STATE;
     const parsed = JSON.parse(raw) as Partial<ScheduleStoreState>;
-    return {
-      courses: Array.isArray(parsed.courses) ? parsed.courses : [],
-      settings: {
-        ...DEFAULT_SETTINGS,
-        ...(parsed.settings || {}),
-        bellSchedule:
-          Array.isArray(parsed.settings?.bellSchedule) &&
-          parsed.settings.bellSchedule.length === 12
-            ? parsed.settings.bellSchedule
-            : BELL_SCHEDULE_PRESETS[0].periods,
-        dockTabs: normalizeDockTabs(parsed.settings?.dockTabs),
-        islandReminder: {
-          ...DEFAULT_SETTINGS.islandReminder,
-          ...(parsed.settings?.islandReminder || {}),
-        },
-        widget: {
-          ...DEFAULT_SETTINGS.widget,
-          ...(parsed.settings?.widget || {}),
-        },
-        wallpaperPresetId: parsed.settings?.wallpaperPresetId || DEFAULT_SETTINGS.wallpaperPresetId,
-        hideLatticeOnWallpaper:
-          typeof parsed.settings?.hideLatticeOnWallpaper === 'boolean'
-            ? parsed.settings.hideLatticeOnWallpaper
-            : DEFAULT_SETTINGS.hideLatticeOnWallpaper,
-      },
-      customShortcuts: Array.isArray(parsed.customShortcuts)
-        ? parsed.customShortcuts
-        : [],
-      lastImportedAt: parsed.lastImportedAt,
-      initialized: Boolean(parsed.initialized),
-    };
+    return normalizeScheduleState(parsed);
   } catch {
     return INITIAL_STATE;
   }
@@ -200,6 +271,40 @@ export function useScheduleStore() {
     setState((prev) => ({ ...prev, initialized: true }));
   }, []);
 
+  const exportFullBackupCode = useCallback(() => buildFullBackupPayload(state), [state]);
+
+  const restoreFullBackup = useCallback(
+    (rawText: string): { ok: boolean; count: number; message: string } => {
+      const parsed = parseFullBackupPayload(rawText);
+      if (!parsed) {
+        return {
+          ok: false,
+          count: 0,
+          message: '未识别到有效的智慧琴园全量备份数据，请确认复制完整。',
+        };
+      }
+      const count = parsed.courses?.length ?? 0;
+      setState((prev) => {
+        const next = normalizeScheduleState(parsed, {
+          appBg: prev.settings.backgroundImage,
+          widgetBg: prev.settings.widget.customBgImage,
+        });
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+        } catch {
+          // ignore
+        }
+        return next;
+      });
+      return {
+        ok: true,
+        count,
+        message: `已成功恢复 ${count} 门课程及个人设置与作息配置！`,
+      };
+    },
+    [],
+  );
+
   return {
     state,
     loadDemoSchedule,
@@ -213,5 +318,7 @@ export function useScheduleStore() {
     addCustomShortcut,
     removeCustomShortcut,
     dismissOnboarding,
+    exportFullBackupCode,
+    restoreFullBackup,
   };
 }

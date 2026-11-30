@@ -11,6 +11,10 @@ const config: CapacitorConfig = {
   android: {
     allowMixedContent: true,
   },
+  ios: {
+    contentInset: 'never',
+    allowsLinkPreview: false,
+  },
 };
 
 export default config;

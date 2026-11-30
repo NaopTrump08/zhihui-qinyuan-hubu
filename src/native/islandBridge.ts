@@ -1,6 +1,7 @@
-import { Capacitor, registerPlugin } from '@capacitor/core';
+import { registerPlugin } from '@capacitor/core';
 import type { BellPeriod, CourseItem } from '../types/schedule';
 import { getIsoDayOfWeek } from '../utils/weekParser';
+import { getHarmonyBridge, getRuntimePlatform, isAndroidApp, isNativeApp } from './platform';
 
 export interface IslandTriggerPayload {
   id: number;
@@ -39,23 +40,32 @@ export interface IslandReminderPlugin {
 const IslandReminder = registerPlugin<IslandReminderPlugin>('IslandReminder');
 
 export function isAndroidNative(): boolean {
-  return Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
+  return isAndroidApp();
+}
+
+export function isNativeRemindCapable(): boolean {
+  return isNativeApp();
 }
 
 export async function getIslandPermissionStatus(): Promise<IslandPermissionStatus> {
-  if (isAndroidNative()) {
+  const platform = getRuntimePlatform();
+  if (platform === 'android' || platform === 'ios') {
     try {
       return await IslandReminder.checkPermissionsStatus();
     } catch {
       return { notificationsGranted: false, overlayGranted: false, canScheduleExact: false };
     }
   }
+  if (platform === 'harmony') {
+    const ok = Boolean(getHarmonyBridge()?.requestNotificationPermission?.() ?? true);
+    return { notificationsGranted: ok, overlayGranted: false, canScheduleExact: true };
+  }
   const webOk = typeof Notification !== 'undefined' && Notification.permission === 'granted';
   return { notificationsGranted: webOk, overlayGranted: false, canScheduleExact: true };
 }
 
 export async function openSystemOverlaySettings(): Promise<boolean> {
-  if (!isAndroidNative()) return false;
+  if (!isAndroidApp()) return false;
   try {
     const res = await IslandReminder.openOverlaySettings();
     return Boolean(res.opened);
@@ -65,16 +75,26 @@ export async function openSystemOverlaySettings(): Promise<boolean> {
 }
 
 export async function syncSystemStatusBarAppearance(isDarkSurface: boolean): Promise<void> {
-  if (!isAndroidNative()) return;
-  try {
-    await IslandReminder.setStatusBarAppearance({ isDarkSurface });
-  } catch {
-    // ignore
+  const platform = getRuntimePlatform();
+  if (platform === 'harmony') {
+    getHarmonyBridge()?.setStatusBarAppearance?.(isDarkSurface);
+    return;
+  }
+  if (platform === 'android' || platform === 'ios') {
+    try {
+      await IslandReminder.setStatusBarAppearance({ isDarkSurface });
+    } catch {
+      // ignore
+    }
   }
 }
 
 export async function requestIslandNotificationPermission(): Promise<boolean> {
-  if (isAndroidNative()) {
+  const platform = getRuntimePlatform();
+  if (platform === 'harmony') {
+    return Boolean(getHarmonyBridge()?.requestNotificationPermission?.() ?? true);
+  }
+  if (platform === 'android' || platform === 'ios') {
     try {
       const res = await IslandReminder.requestPermission();
       return Boolean(res.granted);
@@ -92,7 +112,12 @@ export async function requestIslandNotificationPermission(): Promise<boolean> {
 export async function triggerSystemIslandNotification(
   payload: IslandTriggerPayload,
 ): Promise<boolean> {
-  if (isAndroidNative()) {
+  const platform = getRuntimePlatform();
+  if (platform === 'harmony') {
+    getHarmonyBridge()?.triggerIslandReminder?.(JSON.stringify(payload));
+    return true;
+  }
+  if (platform === 'android' || platform === 'ios') {
     try {
       const res = await IslandReminder.showLiveNotification(payload);
       return Boolean(res.shown);
@@ -123,7 +148,12 @@ export async function triggerSystemIslandNotification(
 }
 
 export async function clearSystemIslandNotification(): Promise<void> {
-  if (isAndroidNative()) {
+  const platform = getRuntimePlatform();
+  if (platform === 'harmony') {
+    getHarmonyBridge()?.clearIslandReminder?.();
+    return;
+  }
+  if (platform === 'android' || platform === 'ios') {
     try {
       await IslandReminder.clearLiveNotification();
     } catch {
@@ -138,7 +168,8 @@ export async function syncNativeDayReminders(
   bellSchedule: BellPeriod[],
   leadMinutes: number,
 ): Promise<number> {
-  if (!isAndroidNative()) return 0;
+  const platform = getRuntimePlatform();
+  if (platform === 'web') return 0;
 
   const now = new Date();
   const todayDay = getIsoDayOfWeek(now);
@@ -179,6 +210,14 @@ export async function syncNativeDayReminders(
         });
       }
     });
+
+  if (platform === 'harmony') {
+    try {
+      return Number(getHarmonyBridge()?.scheduleDayReminders?.(JSON.stringify(items)) ?? items.length);
+    } catch {
+      return 0;
+    }
+  }
 
   try {
     const res = await IslandReminder.scheduleDayReminders({ items });

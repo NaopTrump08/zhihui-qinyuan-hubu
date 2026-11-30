@@ -1,0 +1,32 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "智慧琴园主模块"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "智慧琴园 - 湖北大学课表与智慧琴园助手"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "智慧琴园"
+    },
+    {
+      "name": "EntryFormAbility_label",
+      "value": "智慧琴园课表卡片"
+    },
+    {
+      "name": "EntryFormAbility_desc",
+      "value": "在鸿蒙桌面实时查看今日课程与时间地点"
+    },
+    {
+      "name": "widget_display_name",
+      "value": "智慧琴园今日课表"
+    },
+    {
+      "name": "widget_desc",
+      "value": "支持 2x2 焦点课与 2x4 今日列表的实时桌面万能卡片"
+    }
+  ]
+}
