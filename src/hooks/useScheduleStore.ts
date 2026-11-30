@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
-  BELL_SCHEDULE_PRESETS,
   DEFAULT_SETTINGS,
   DEMO_HUBU_COURSES,
 } from '../constants/hubuPresets';
@@ -12,6 +11,7 @@ import type {
   ScheduleStoreState,
   TabKey,
 } from '../types/schedule';
+import { resolveStoredBellSchedule } from '../utils/bellScheduleMigrate';
 
 const VALID_TABS: TabKey[] = ['today', 'week', 'portal', 'import', 'settings'];
 
@@ -37,16 +37,17 @@ export function normalizeScheduleState(
   parsed: Partial<ScheduleStoreState>,
   fallbackBg?: { appBg?: string; widgetBg?: string },
 ): ScheduleStoreState {
+  const resolvedBells = resolveStoredBellSchedule(
+    parsed.settings?.bellPresetId,
+    parsed.settings?.bellSchedule,
+  );
   return {
     courses: Array.isArray(parsed.courses) ? parsed.courses : [],
     settings: {
       ...DEFAULT_SETTINGS,
       ...(parsed.settings || {}),
-      bellSchedule:
-        Array.isArray(parsed.settings?.bellSchedule) &&
-        parsed.settings.bellSchedule.length === 12
-          ? parsed.settings.bellSchedule
-          : BELL_SCHEDULE_PRESETS[0].periods,
+      bellPresetId: resolvedBells.bellPresetId,
+      bellSchedule: resolvedBells.bellSchedule,
       dockTabs: normalizeDockTabs(parsed.settings?.dockTabs),
       islandReminder: {
         ...DEFAULT_SETTINGS.islandReminder,

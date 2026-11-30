@@ -62,11 +62,10 @@ public class IslandReminderPlugin extends Plugin {
     private void resolvePermissionResult(PluginCall call) {
         Context ctx = getContext();
         boolean notifGranted = hasNotificationPermission(ctx);
-        boolean overlayGranted = SystemIslandService.canDrawOverlay(ctx);
         JSObject ret = new JSObject();
-        ret.put("granted", notifGranted || overlayGranted);
+        ret.put("granted", notifGranted);
         ret.put("notificationsGranted", notifGranted);
-        ret.put("overlayGranted", overlayGranted);
+        ret.put("overlayGranted", false);
         call.resolve(ret);
     }
 
@@ -74,7 +73,6 @@ public class IslandReminderPlugin extends Plugin {
     public void checkPermissionsStatus(PluginCall call) {
         Context ctx = getContext();
         boolean notifGranted = hasNotificationPermission(ctx);
-        boolean overlayGranted = SystemIslandService.canDrawOverlay(ctx);
         boolean exactAlarm = true;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
@@ -82,7 +80,7 @@ public class IslandReminderPlugin extends Plugin {
         }
         JSObject ret = new JSObject();
         ret.put("notificationsGranted", notifGranted);
-        ret.put("overlayGranted", overlayGranted);
+        ret.put("overlayGranted", false);
         ret.put("canScheduleExact", exactAlarm);
         call.resolve(ret);
     }
@@ -90,25 +88,18 @@ public class IslandReminderPlugin extends Plugin {
     @PluginMethod
     public void openOverlaySettings(PluginCall call) {
         Context ctx = getContext();
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            try {
-                Intent intent = new Intent(
-                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                    Uri.parse("package:" + ctx.getPackageName())
-                );
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                ctx.startActivity(intent);
-            } catch (Exception e) {
-                try {
-                    Intent fallback = new Intent(
-                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                        Uri.parse("package:" + ctx.getPackageName())
-                    );
-                    fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    ctx.startActivity(fallback);
-                } catch (Exception ignored) {}
+        try {
+            Intent intent = new Intent();
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                intent.setAction(Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+                intent.putExtra(Settings.EXTRA_APP_PACKAGE, ctx.getPackageName());
+            } else {
+                intent.setAction(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                intent.setData(Uri.parse("package:" + ctx.getPackageName()));
             }
-        }
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            ctx.startActivity(intent);
+        } catch (Exception ignored) {}
         JSObject ret = new JSObject();
         ret.put("opened", true);
         call.resolve(ret);
@@ -284,13 +275,17 @@ public class IslandReminderPlugin extends Plugin {
         if (existing == null) {
             NotificationChannel ch = new NotificationChannel(
                 CHANNEL_ID,
-                "智慧琴园系统灵动岛提醒",
+                "智慧琴园课程实时提醒",
                 NotificationManager.IMPORTANCE_HIGH
             );
-            ch.setDescription("课前系统级灵动岛胶囊、通知实时活动与下课倒计时");
+            ch.setDescription("课前系统通知、状态栏倒计时与下课提醒");
             ch.setShowBadge(false);
             ch.enableVibration(true);
             nm.createNotificationChannel(ch);
+        } else {
+            existing.setName("智慧琴园课程实时提醒");
+            existing.setDescription("课前系统通知、状态栏倒计时与下课提醒");
+            nm.createNotificationChannel(existing);
         }
     }
 
@@ -304,7 +299,7 @@ public class IslandReminderPlugin extends Plugin {
     ) {
         ensureChannel(ctx);
 
-        // 优先尝试拉起 SystemIslandService（挂载系统级桌面悬浮胶囊 + Promoted 前台通知）
+        // 前台服务只负责系统常驻通知，不绘制悬浮窗。
         Intent svc = new Intent(ctx, SystemIslandService.class);
         svc.setAction(SystemIslandService.ACTION_SHOW);
         svc.putExtra("title", title);
@@ -404,7 +399,7 @@ public class IslandReminderPlugin extends Plugin {
             .setOnlyAlertOnce(true)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setContentIntent(contentPending)
-            .addAction(0, "收起灵动岛", dismissPending)
+            .addAction(0, "关闭提醒", dismissPending)
             .addExtras(oemExtras);
 
         if (targetEpochMs > System.currentTimeMillis()) {

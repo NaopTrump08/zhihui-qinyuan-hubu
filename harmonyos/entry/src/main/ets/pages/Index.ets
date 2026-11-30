@@ -25,6 +25,8 @@ interface IslandPayload {
   startTime?: string;
   endTime?: string;
   isOngoing?: boolean;
+  badge?: string;
+  countdownText?: string;
 }
 
 interface ReminderScheduleItem extends IslandPayload {
@@ -150,8 +152,8 @@ struct Index {
           content: {
             notificationContentType: notificationManager.ContentType.NOTIFICATION_CONTENT_BASIC_TEXT,
             normal: {
-              title: `${p.isOngoing ? '[正在上课]' : '[即将上课]'} ${p.courseName || '课程提醒'}`,
-              text: `${p.location || ''} · ${p.startTime || ''}-${p.endTime || ''}`,
+              title: `${p.badge ? `[${p.badge}] ` : (p.isOngoing ? '[正在上课] ' : '[下节课] ')}${p.courseName || '课程提醒'}`,
+              text: `${p.location || ''} · ${p.startTime || ''}-${p.endTime || ''}${p.countdownText ? ` · ${p.countdownText}` : ''}`,
               additionalText: p.teacher || '智慧琴园',
             },
           },

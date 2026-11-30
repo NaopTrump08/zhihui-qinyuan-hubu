@@ -70,43 +70,47 @@ export const THEME_PRESETS: ThemePreset[] = [
   },
 ];
 
+/**
+ * 湖北大学本科生院作息（2026-04-30 发布）。
+ * https://jwc.hubei-university.com/info/1050/4011.htm
+ * 秋令自 2026-10-08 起，夏令自 2026-05-06 起。官方表只有 11 节。
+ * 第 2 节、第 6 节后为大课间 15 分钟，其余同段课间为 10 分钟。
+ */
 export const BELL_SCHEDULE_PRESETS: BellSchedulePreset[] = [
   {
     id: 'hubu-standard',
-    name: '武昌校本部常规作息 (8:00 / 14:00 / 19:00)',
-    description: '上午 08:00 起，下午 14:00 起，晚间 19:00 起，共 12 节',
+    name: '湖大秋令作息（2026-10-08 起）',
+    description: '本科生院秋令：08:00 / 14:00 / 19:00 起，共 11 节。第 2、6 节后大课间 15 分钟',
     periods: [
       { section: 1, startTime: '08:00', endTime: '08:45', periodGroup: 'morning' },
       { section: 2, startTime: '08:55', endTime: '09:40', periodGroup: 'morning' },
-      { section: 3, startTime: '10:00', endTime: '10:45', periodGroup: 'morning' },
-      { section: 4, startTime: '10:55', endTime: '11:40', periodGroup: 'morning' },
+      { section: 3, startTime: '09:55', endTime: '10:40', periodGroup: 'morning' },
+      { section: 4, startTime: '10:50', endTime: '11:35', periodGroup: 'morning' },
       { section: 5, startTime: '14:00', endTime: '14:45', periodGroup: 'afternoon' },
       { section: 6, startTime: '14:55', endTime: '15:40', periodGroup: 'afternoon' },
-      { section: 7, startTime: '16:00', endTime: '16:45', periodGroup: 'afternoon' },
-      { section: 8, startTime: '16:55', endTime: '17:40', periodGroup: 'afternoon' },
+      { section: 7, startTime: '15:55', endTime: '16:40', periodGroup: 'afternoon' },
+      { section: 8, startTime: '16:50', endTime: '17:35', periodGroup: 'afternoon' },
       { section: 9, startTime: '19:00', endTime: '19:45', periodGroup: 'evening' },
-      { section: 10, startTime: '19:50', endTime: '20:35', periodGroup: 'evening' },
-      { section: 11, startTime: '20:45', endTime: '21:30', periodGroup: 'evening' },
-      { section: 12, startTime: '21:35', endTime: '22:20', periodGroup: 'evening' },
+      { section: 10, startTime: '19:55', endTime: '20:40', periodGroup: 'evening' },
+      { section: 11, startTime: '20:50', endTime: '21:35', periodGroup: 'evening' },
     ],
   },
   {
     id: 'hubu-summer-1430',
-    name: '夏令 / 14:30 午后作息 (8:00 / 14:30 / 19:00)',
-    description: '下午 14:30 开始上课，可在设置中逐节微调',
+    name: '湖大夏令作息（2026-05-06 起）',
+    description: '上午、晚间与秋令相同，下午 14:30 起，共 11 节。第 2、6 节后大课间 15 分钟',
     periods: [
       { section: 1, startTime: '08:00', endTime: '08:45', periodGroup: 'morning' },
       { section: 2, startTime: '08:55', endTime: '09:40', periodGroup: 'morning' },
-      { section: 3, startTime: '10:00', endTime: '10:45', periodGroup: 'morning' },
-      { section: 4, startTime: '10:55', endTime: '11:40', periodGroup: 'morning' },
+      { section: 3, startTime: '09:55', endTime: '10:40', periodGroup: 'morning' },
+      { section: 4, startTime: '10:50', endTime: '11:35', periodGroup: 'morning' },
       { section: 5, startTime: '14:30', endTime: '15:15', periodGroup: 'afternoon' },
       { section: 6, startTime: '15:25', endTime: '16:10', periodGroup: 'afternoon' },
-      { section: 7, startTime: '16:30', endTime: '17:15', periodGroup: 'afternoon' },
-      { section: 8, startTime: '17:25', endTime: '18:10', periodGroup: 'afternoon' },
+      { section: 7, startTime: '16:25', endTime: '17:10', periodGroup: 'afternoon' },
+      { section: 8, startTime: '17:20', endTime: '18:05', periodGroup: 'afternoon' },
       { section: 9, startTime: '19:00', endTime: '19:45', periodGroup: 'evening' },
-      { section: 10, startTime: '19:50', endTime: '20:35', periodGroup: 'evening' },
-      { section: 11, startTime: '20:45', endTime: '21:30', periodGroup: 'evening' },
-      { section: 12, startTime: '21:35', endTime: '22:20', periodGroup: 'evening' },
+      { section: 10, startTime: '19:55', endTime: '20:40', periodGroup: 'evening' },
+      { section: 11, startTime: '20:50', endTime: '21:35', periodGroup: 'evening' },
     ],
   },
 ];

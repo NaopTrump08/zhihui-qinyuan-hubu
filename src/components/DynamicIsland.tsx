@@ -2,13 +2,16 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { BellRing, ChevronDown, Clock, MapPin, User, X } from 'lucide-react';
 import {
   clearSystemIslandNotification,
-  getIslandPermissionStatus,
-  isAndroidNative,
   syncNativeDayReminders,
   triggerSystemIslandNotification,
 } from '../native/islandBridge';
 import type { BellPeriod, CourseItem, IslandReminderSettings } from '../types/schedule';
-import { getTodayScheduleStatus } from '../utils/todayEngine';
+import {
+  formatCompactRemain,
+  getTodayScheduleStatus,
+  projectCourseStart,
+  resolveReminderCountdown,
+} from '../utils/todayEngine';
 import { getIsoDayOfWeek } from '../utils/weekParser';
 
 export interface IslandPreviewRequest {
@@ -32,9 +35,23 @@ interface ActiveIslandState {
   endTime: string;
   isOngoing: boolean;
   minutesLeft: number;
+  dayOffset: number;
   progressPercent: number;
   isPreview: boolean;
   key: string;
+}
+
+function clockOnDay(base: Date, dayOffset: number, hhmm: string): number {
+  const [hh, mm] = hhmm.split(':').map(Number);
+  return new Date(
+    base.getFullYear(),
+    base.getMonth(),
+    base.getDate() + dayOffset,
+    hh || 0,
+    mm || 0,
+    0,
+    0,
+  ).getTime();
 }
 
 export const DynamicIsland: React.FC<DynamicIslandProps> = ({
@@ -51,20 +68,7 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({
   const [dismissedKeys, setDismissedKeys] = useState<string[]>([]);
   const [previewActiveUntil, setPreviewActiveUntil] = useState<number>(0);
   const [previewCourse, setPreviewCourse] = useState<CourseItem | null>(null);
-  const [hasSystemOverlay, setHasSystemOverlay] = useState<boolean>(false);
   const notifiedKeyRef = useRef<string>('');
-
-  useEffect(() => {
-    if (!isAndroidNative()) return;
-    const refreshOverlay = () => {
-      getIslandPermissionStatus()
-        .then((st) => setHasSystemOverlay(Boolean(st.overlayGranted)))
-        .catch(() => {});
-    };
-    refreshOverlay();
-    window.addEventListener('focus', refreshOverlay);
-    return () => window.removeEventListener('focus', refreshOverlay);
-  }, []);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 15_000);
@@ -98,33 +102,70 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({
     setExpanded(false);
 
     if (settings.enableSystemNotification) {
+      const day = getIsoDayOfWeek(new Date());
+      const nowMinutes = new Date().getHours() * 60 + new Date().getMinutes();
+      const projected = projectCourseStart(
+        fallbackCourse,
+        bellSchedule,
+        currentWeek,
+        day,
+        nowMinutes,
+      );
+      const minutesLeft = projected?.minutesUntilStart ?? 0;
+      const startTime = projected?.startTime || '08:00';
+      const endTime = projected?.endTime || '';
+      const dayOffset = projected?.dayOffset ?? 0;
+      const countdownText = formatCompactRemain(minutesLeft);
       triggerSystemIslandNotification({
         id: 8888,
         courseName: fallbackCourse.name,
         location: fallbackCourse.location,
         teacher: fallbackCourse.teacher,
-        startTime: '即将上课',
-        endTime: '',
-        targetTimestamp: Date.now() + settings.leadMinutes * 60_000,
+        startTime,
+        endTime,
+        targetTimestamp: clockOnDay(new Date(), dayOffset, startTime),
         isOngoing: false,
         colorHex: fallbackCourse.color,
+        badge: minutesLeft <= settings.leadMinutes ? '即将上课' : '下节课',
+        countdownText,
+        subtitle: `${fallbackCourse.location} · ${startTime}-${endTime} · ${countdownText}后上课`,
       });
     }
-  }, [previewRequest, courses, settings.enableSystemNotification, settings.leadMinutes]);
+  }, [
+    previewRequest,
+    courses,
+    bellSchedule,
+    currentWeek,
+    settings.enableSystemNotification,
+    settings.leadMinutes,
+  ]);
 
   const activeIsland = useMemo<ActiveIslandState | null>(() => {
+    const day = getIsoDayOfWeek(now);
+    const nowMinutes = now.getHours() * 60 + now.getMinutes();
+
     if (previewCourse && Date.now() < previewActiveUntil) {
       const key = `preview-${previewCourse.id}`;
       if (!dismissedKeys.includes(key)) {
-        const secMap = new Map(bellSchedule.map((p) => [p.section, p]));
-        const startTime = secMap.get(previewCourse.startSection)?.startTime || '08:00';
-        const endTime = secMap.get(previewCourse.endSection)?.endTime || '09:40';
+        const projected = projectCourseStart(
+          previewCourse,
+          bellSchedule,
+          currentWeek,
+          day,
+          nowMinutes,
+        );
+        const countdown = resolveReminderCountdown({
+          actualMinutesUntilStart: projected?.minutesUntilStart ?? 0,
+          leadMinutes: settings.leadMinutes,
+          isPreview: true,
+        });
         return {
           course: previewCourse,
-          startTime,
-          endTime,
+          startTime: projected?.startTime || '08:00',
+          endTime: projected?.endTime || '',
           isOngoing: false,
-          minutesLeft: settings.leadMinutes,
+          minutesLeft: countdown.minutesRemaining,
+          dayOffset: projected?.dayOffset ?? 0,
           progressPercent: 28,
           isPreview: true,
           key,
@@ -134,8 +175,6 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({
 
     if (!settings.enabled) return null;
 
-    const day = getIsoDayOfWeek(now);
-    const nowMinutes = now.getHours() * 60 + now.getMinutes();
     const summary = getTodayScheduleStatus(courses, currentWeek, day, bellSchedule, nowMinutes);
 
     if (summary.ongoingCourse && settings.showOngoingCountdown) {
@@ -148,6 +187,7 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({
           endTime: item.endTime,
           isOngoing: true,
           minutesLeft: item.minutesLeft || 1,
+          dayOffset: 0,
           progressPercent: item.progressPercent || 0,
           isPreview: false,
           key,
@@ -157,20 +197,32 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({
 
     if (summary.nextCourse) {
       const item = summary.nextCourse;
-      const mins = item.minutesUntilStart ?? 999;
-      if (mins <= settings.leadMinutes) {
-        const key = `upcoming-${item.course.id}-${currentWeek}-${day}`;
+      const countdown = resolveReminderCountdown({
+        actualMinutesUntilStart: item.minutesUntilStart ?? 0,
+        leadMinutes: settings.leadMinutes,
+        isPreview: false,
+      });
+      if (countdown.showLive) {
+        const key = `upcoming-${item.course.id}-${currentWeek}-${day}-${item.dayOffset}`;
         if (!dismissedKeys.includes(key)) {
           const pct = Math.max(
             6,
-            Math.min(100, Math.round(((settings.leadMinutes - mins) / Math.max(1, settings.leadMinutes)) * 100)),
+            Math.min(
+              100,
+              Math.round(
+                ((settings.leadMinutes - countdown.minutesRemaining) /
+                  Math.max(1, settings.leadMinutes)) *
+                  100,
+              ),
+            ),
           );
           return {
             course: item.course,
             startTime: item.startTime,
             endTime: item.endTime,
             isOngoing: false,
-            minutesLeft: mins,
+            minutesLeft: countdown.minutesRemaining,
+            dayOffset: item.dayOffset,
             progressPercent: pct,
             isPreview: false,
             key,
@@ -193,7 +245,7 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({
     settings.showOngoingCountdown,
   ]);
 
-  const isVisible = Boolean(activeIsland) && !(isAndroidNative() && hasSystemOverlay);
+  const isVisible = Boolean(activeIsland);
 
   useEffect(() => {
     onVisibilityChange?.(isVisible);
@@ -205,18 +257,9 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({
     if (notifiedKeyRef.current === activeIsland.key) return;
     notifiedKeyRef.current = activeIsland.key;
 
-    const [hh, mm] = (activeIsland.isOngoing ? activeIsland.endTime : activeIsland.startTime)
-      .split(':')
-      .map(Number);
-    const targetDate = new Date(
-      now.getFullYear(),
-      now.getMonth(),
-      now.getDate(),
-      hh || 8,
-      mm || 0,
-      0,
-      0,
-    );
+    const anchor = activeIsland.isOngoing ? activeIsland.endTime : activeIsland.startTime;
+    const targetTimestamp = clockOnDay(now, activeIsland.dayOffset, anchor);
+    const countdownText = formatCompactRemain(activeIsland.minutesLeft);
 
     triggerSystemIslandNotification({
       id: 9001,
@@ -225,11 +268,20 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({
       teacher: activeIsland.course.teacher,
       startTime: activeIsland.startTime,
       endTime: activeIsland.endTime,
-      targetTimestamp: targetDate.getTime(),
+      targetTimestamp,
       isOngoing: activeIsland.isOngoing,
       colorHex: activeIsland.course.color,
+      badge: activeIsland.isOngoing
+        ? '正在上课'
+        : activeIsland.minutesLeft <= settings.leadMinutes
+          ? '即将上课'
+          : '下节课',
+      countdownText,
+      subtitle: `${activeIsland.course.location} · ${activeIsland.startTime}-${activeIsland.endTime} · ${
+        activeIsland.isOngoing ? `距下课 ${countdownText}` : `${countdownText}后上课`
+      }`,
     });
-  }, [activeIsland, now, settings.enableSystemNotification]);
+  }, [activeIsland, now, settings.enableSystemNotification, settings.leadMinutes]);
 
   if (!activeIsland || !isVisible) return null;
 
@@ -267,8 +319,8 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({
               style={{ color: activeIsland.isOngoing ? '#6EE7B7' : '#FCD34D' }}
             >
               {activeIsland.isOngoing
-                ? `下课 ${activeIsland.minutesLeft}m`
-                : `${activeIsland.minutesLeft}m 后上课`}
+                ? `下课 ${formatCompactRemain(activeIsland.minutesLeft)}`
+                : `${formatCompactRemain(activeIsland.minutesLeft)}后上课`}
             </span>
           </div>
         ) : (
@@ -283,10 +335,10 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({
                   <div className="island-exp-badge">
                     <BellRing size={11} />
                     {activeIsland.isPreview
-                      ? `灵动岛预览 · 提前 ${settings.leadMinutes} 分钟`
+                      ? '课前提醒预览'
                       : activeIsland.isOngoing
                         ? '正在上课'
-                        : `课前 ${settings.leadMinutes} 分钟提醒`}
+                        : '即将上课'}
                   </div>
                   <div className="island-exp-title">{activeIsland.course.name}</div>
                 </div>
@@ -325,8 +377,8 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({
               </div>
               <span className="island-exp-timer">
                 {activeIsland.isOngoing
-                  ? `距下课 ${activeIsland.minutesLeft} 分钟`
-                  : `距上课 ${activeIsland.minutesLeft} 分钟`}
+                  ? `距下课 ${formatCompactRemain(activeIsland.minutesLeft)}`
+                  : `距上课 ${formatCompactRemain(activeIsland.minutesLeft)}`}
               </span>
             </div>
 

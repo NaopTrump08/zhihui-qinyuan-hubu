@@ -421,9 +421,14 @@ public class IslandReminderPlugin: CAPPlugin, CAPBridgedPlugin {
         let endTime = call.getString("endTime") ?? ""
         let isOngoing = call.getBool("isOngoing") ?? false
 
+        let targetMs = call.getDouble("targetTimestamp") ?? 0
+        let remainMin = targetMs > 0
+            ? Int(ceil((targetMs / 1000.0 - Date().timeIntervalSince1970) / 60.0))
+            : 0
+        let remainText = Self.reminderRemainText(remainMin, ongoing: isOngoing)
         let content = UNMutableNotificationContent()
-        content.title = isOngoing ? "正在上课：\(courseName)" : "即将上课：\(courseName)"
-        content.body = "\(location) · \(startTime)-\(endTime)"
+        content.title = isOngoing ? "正在上课：\(courseName)" : "\(remainText)：\(courseName)"
+        content.body = "\(location) · \(startTime)-\(endTime) · \(remainText)"
         content.sound = .default
         if #available(iOS 15.0, *) {
             content.interruptionLevel = .timeSensitive
@@ -477,6 +482,20 @@ public class IslandReminderPlugin: CAPPlugin, CAPBridgedPlugin {
         center.removeDeliveredNotifications(withIdentifiers: ["hubu-island-live"])
         center.removePendingNotificationRequests(withIdentifiers: ["hubu-island-live"])
         call.resolve()
+    }
+
+    private static func reminderRemainText(_ minutes: Int, ongoing: Bool) -> String {
+        if minutes <= 0 { return ongoing ? "进行中" : "即将开始" }
+        if minutes < 60 { return ongoing ? "距下课 \(minutes) 分钟" : "\(minutes) 分钟后" }
+        let days = minutes / 1440
+        let hours = (minutes % 1440) / 60
+        let mins = minutes % 60
+        var parts: [String] = []
+        if days > 0 { parts.append("\(days) 天") }
+        if hours > 0 { parts.append("\(hours) 小时") }
+        if mins > 0 { parts.append("\(mins) 分钟") }
+        let text = parts.joined(separator: " ")
+        return ongoing ? "距下课 \(text)" : "\(text)后"
     }
 }
 

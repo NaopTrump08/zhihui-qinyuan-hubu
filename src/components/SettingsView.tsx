@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -23,9 +23,7 @@ import {
 import {
   getIslandPermissionStatus,
   isAndroidNative,
-  openSystemOverlaySettings,
   requestIslandNotificationPermission,
-  type IslandPermissionStatus,
 } from '../native/islandBridge';
 import type { AppSettings, CourseItem, TabKey } from '../types/schedule';
 import { BellScheduleEditor } from './BellScheduleEditor';
@@ -108,21 +106,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const widget = settings.widget;
 
   const nativeAndroid = isAndroidNative();
-  const [permStatus, setPermStatus] = useState<IslandPermissionStatus>({
-    notificationsGranted: true,
-    overlayGranted: false,
-    canScheduleExact: true,
-  });
-
-  useEffect(() => {
-    if (!nativeAndroid) return;
-    const refresh = () => {
-      getIslandPermissionStatus().then(setPermStatus).catch(() => {});
-    };
-    refresh();
-    window.addEventListener('focus', refresh);
-    return () => window.removeEventListener('focus', refresh);
-  }, [nativeAndroid]);
 
   const updateIsland = (patch: Partial<typeof island>) => {
     onUpdateSettings({
@@ -512,7 +495,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       <div className="card">
         <div className="card-title-row">
           <h2 className="card-title">
-            <BellRing size={16} color="var(--primary)" /> 手机灵动岛与课前提醒
+            <BellRing size={16} color="var(--primary)" /> 课前提醒与系统实时活动
           </h2>
           <label
             style={{
@@ -576,6 +559,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           />
         </div>
 
+        <p className="muted-text" style={{ margin: '0 0 10px', lineHeight: 1.55 }}>
+          倒计时按实际上课时间计算。安卓用系统常驻通知：状态栏倒计时、Android 16
+          实时活动、小米焦点通知和 OPPO 流体云。iPhone 用系统时敏通知；装上 Live Activity
+          扩展后由系统灵动岛显示。
+        </p>
+
         <div style={{ display: 'grid', gap: 4, marginBottom: 12 }}>
           <label className="neu-switch-row">
             <span>上课期间显示下课倒计时</span>
@@ -592,7 +581,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 if (checked) {
                   const ok = await requestIslandNotificationPermission();
                   if (!ok) {
-                    onNotify('通知权限未授予，当前仍可正常使用 App 内灵动岛预览');
+                    onNotify('通知权限未授予，打开应用时仍可看到课内提醒条');
                   }
                 }
                 updateIsland({ enableSystemNotification: checked });
@@ -607,32 +596,22 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             className="btn btn-primary btn-sm"
             onClick={async () => {
               if (island.enableSystemNotification) {
-                await requestIslandNotificationPermission();
+                const ok = await requestIslandNotificationPermission();
+                if (!ok) {
+                  onNotify('通知权限未授予，预览只显示在应用内');
+                }
               }
               onTriggerIslandPreview();
-              if (nativeAndroid) {
+              if (nativeAndroid && island.enableSystemNotification) {
                 const st = await getIslandPermissionStatus();
-                setPermStatus(st);
-                if (!st.overlayGranted) {
-                  onNotify('已触发系统通知提醒；如需在手机桌面与其它应用顶部悬浮显示系统灵动岛，请授予「悬浮窗权限」。');
+                if (st.notificationsGranted) {
+                  onNotify('已发送系统实时通知，倒计时对准实际的上课时间');
                 }
               }
             }}
           >
-            <Play size={13} /> 立即预览灵动岛提醒
+            <Play size={13} /> 预览课前提醒
           </button>
-
-          {nativeAndroid && (
-            <button
-              type="button"
-              className={`btn btn-sm ${permStatus.overlayGranted ? 'btn-outline' : 'btn-primary'}`}
-              onClick={async () => {
-                await openSystemOverlaySettings();
-              }}
-            >
-              {permStatus.overlayGranted ? '✓ 已开启系统悬浮灵动岛' : '授权系统级悬浮灵动岛'}
-            </button>
-          )}
         </div>
       </div>
 

@@ -633,18 +633,13 @@ public class TodayScheduleWidgetProvider extends AppWidgetProvider {
         Collections.sort(todayList, secSort);
         Collections.sort(tomorrowList, secSort);
 
-        out.isTomorrowMode = todayList.isEmpty() && !tomorrowList.isEmpty();
-        List<WidgetItemModel> active = out.isTomorrowMode ? tomorrowList : todayList;
-        out.items = active.size() > 4 ? active.subList(0, 4) : active;
-
         int remainingCount = 0;
-        WidgetItemModel ongoing = null;
-        WidgetItemModel next = null;
         for (WidgetItemModel m : todayList) {
             if (!m.isFinished) remainingCount++;
-            if (ongoing == null && m.isOngoing) ongoing = m;
-            if (next == null && !m.isFinished && !m.isOngoing) next = m;
         }
+        out.isTomorrowMode = remainingCount == 0 && !tomorrowList.isEmpty();
+        List<WidgetItemModel> active = out.isTomorrowMode ? tomorrowList : todayList;
+        out.items = active.size() > 4 ? active.subList(0, 4) : active;
 
         if (out.isTomorrowMode) {
             out.statusPillText = "明日 " + tomorrowList.size() + " 节";
@@ -656,21 +651,103 @@ public class TodayScheduleWidgetProvider extends AppWidgetProvider {
             out.statusPillText = "待上 " + remainingCount + " 节";
         }
 
-        WidgetItemModel spot = ongoing != null ? ongoing : (next != null ? next : (!active.isEmpty() ? active.get(0) : null));
+        NextSpot spot = findNextSpot(courses, bellMap, isoToday, week, nowMins, maxWeeks);
         if (spot != null) {
             out.spotlightName = spot.name;
             out.spotlightLoc = spot.location + " · " + spot.sectionText;
-            if (spot.isOngoing) {
+            if (spot.ongoing) {
                 out.spotlightStatus = "上课中 · 距下课 " + formatDur(spot.minutesLeft);
-            } else if (out.isTomorrowMode) {
-                out.spotlightStatus = "明日 " + spot.startTime + "-" + spot.endTime;
-            } else if (spot.isFinished) {
-                out.spotlightStatus = "已结束 · " + spot.startTime + "-" + spot.endTime;
             } else {
-                out.spotlightStatus = formatDur(spot.minutesUntilStart) + "后 · " + spot.startTime;
+                String prefix = spot.dayOffset == 1 ? "明天 " : "";
+                out.spotlightStatus = prefix + formatDur(spot.minutesUntilStart) + "后 · " + spot.startTime;
             }
         }
         return out;
+    }
+
+    private static class NextSpot {
+        String name;
+        String location;
+        String startTime;
+        String sectionText;
+        boolean ongoing;
+        int minutesLeft;
+        int minutesUntilStart;
+        int dayOffset;
+    }
+
+    /**
+     * 向后最多 7 天找正在上或下一节课。剩余分钟按实际上课时刻计算，跨过午夜时加上整天。
+     */
+    private static NextSpot findNextSpot(
+        JSONArray courses,
+        Map<Integer, String[]> bellMap,
+        int isoToday,
+        int week,
+        int nowMins,
+        int maxWeeks
+    ) {
+        if (courses == null) return null;
+        NextSpot ongoing = null;
+        int ongoingStart = Integer.MAX_VALUE;
+        NextSpot upcoming = null;
+        for (int offset = 0; offset < 7; offset++) {
+            int day = ((isoToday - 1 + offset) % 7) + 1;
+            int courseWeek = week + (isoToday - 1 + offset) / 7;
+            if (courseWeek < 1 || courseWeek > Math.max(1, maxWeeks)) continue;
+            for (int i = 0; i < courses.length(); i++) {
+                JSONObject c = courses.optJSONObject(i);
+                if (c == null || c.optInt("dayOfWeek", 0) != day) continue;
+                if (!weeksContain(c.optJSONArray("weeks"), courseWeek)) continue;
+                int ss = c.optInt("startSection", 1);
+                int es = c.optInt("endSection", ss);
+                String[] sBell = bellMap.get(ss);
+                String[] eBell = bellMap.get(es);
+                String startTime = sBell != null ? sBell[0] : "08:00";
+                int startM = parseHHMM(startTime);
+                int endM = parseHHMM(eBell != null ? eBell[1] : "09:40");
+                int endAbs = offset * 1440 + endM;
+                if (endAbs <= nowMins) continue;
+                boolean isOngoing = offset == 0 && nowMins >= startM && nowMins < endM;
+                int until = offset * 1440 + startM - nowMins;
+                if (isOngoing) {
+                    if (ongoing == null || startM < ongoingStart) {
+                        ongoingStart = startM;
+                        ongoing = new NextSpot();
+                        ongoing.name = c.optString("name", "");
+                        ongoing.location = c.optString("location", "");
+                        ongoing.startTime = startTime;
+                        ongoing.sectionText = "第" + ss + "-" + es + "节";
+                        ongoing.ongoing = true;
+                        ongoing.dayOffset = 0;
+                        ongoing.minutesLeft = Math.max(0, endM - nowMins);
+                        ongoing.minutesUntilStart = 0;
+                    }
+                    continue;
+                }
+                if (until < 0) continue;
+                if (upcoming == null || until < upcoming.minutesUntilStart) {
+                    upcoming = new NextSpot();
+                    upcoming.name = c.optString("name", "");
+                    upcoming.location = c.optString("location", "");
+                    upcoming.startTime = startTime;
+                    upcoming.sectionText = "第" + ss + "-" + es + "节";
+                    upcoming.ongoing = false;
+                    upcoming.dayOffset = offset;
+                    upcoming.minutesUntilStart = until;
+                    upcoming.minutesLeft = 0;
+                }
+            }
+        }
+        return ongoing != null ? ongoing : upcoming;
+    }
+
+    private static boolean weeksContain(JSONArray weeks, int week) {
+        if (weeks == null) return false;
+        for (int i = 0; i < weeks.length(); i++) {
+            if (weeks.optInt(i) == week) return true;
+        }
+        return false;
     }
 
     private static WidgetItemModel buildItemModel(
@@ -741,10 +818,16 @@ public class TodayScheduleWidgetProvider extends AppWidgetProvider {
     }
 
     private static String formatDur(int mins) {
-        if (mins < 60) return Math.max(1, mins) + "分钟";
-        int h = mins / 60;
-        int m = mins % 60;
-        return m == 0 ? h + "小时" : h + "小时" + m + "分";
+        if (mins <= 0) return "即将开始";
+        int days = mins / 1440;
+        int hours = (mins % 1440) / 60;
+        int minutes = mins % 60;
+        if (days == 0 && hours == 0) return Math.max(1, minutes) + "分钟";
+        StringBuilder text = new StringBuilder();
+        if (days > 0) text.append(days).append("天");
+        if (hours > 0) text.append(hours).append("小时");
+        if (minutes > 0) text.append(minutes).append("分");
+        return text.toString();
     }
 
     private static String buildDefaultDatePill() {

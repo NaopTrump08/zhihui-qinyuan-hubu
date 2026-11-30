@@ -1,5 +1,6 @@
 import { registerPlugin } from '@capacitor/core';
 import type { BellPeriod, CourseItem } from '../types/schedule';
+import { formatRemainUntil, listUpcomingClasses } from '../utils/todayEngine';
 import { getIsoDayOfWeek } from '../utils/weekParser';
 import { getHarmonyBridge, getRuntimePlatform, isAndroidApp, isNativeApp } from './platform';
 
@@ -13,6 +14,9 @@ export interface IslandTriggerPayload {
   targetTimestamp: number;
   isOngoing: boolean;
   colorHex: string;
+  badge?: string;
+  subtitle?: string;
+  countdownText?: string;
 }
 
 export interface IslandPermissionStatus {
@@ -62,16 +66,6 @@ export async function getIslandPermissionStatus(): Promise<IslandPermissionStatu
   }
   const webOk = typeof Notification !== 'undefined' && Notification.permission === 'granted';
   return { notificationsGranted: webOk, overlayGranted: false, canScheduleExact: true };
-}
-
-export async function openSystemOverlaySettings(): Promise<boolean> {
-  if (!isAndroidApp()) return false;
-  try {
-    const res = await IslandReminder.openOverlaySettings();
-    return Boolean(res.opened);
-  } catch {
-    return false;
-  }
 }
 
 export async function syncSystemStatusBarAppearance(isDarkSurface: boolean): Promise<void> {
@@ -128,12 +122,13 @@ export async function triggerSystemIslandNotification(
 
   if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
     const minutesLeft = Math.max(
-      1,
+      0,
       Math.ceil((payload.targetTimestamp - Date.now()) / 60_000),
     );
+    const remain = payload.countdownText || formatRemainUntil(minutesLeft);
     const title = payload.isOngoing
       ? `正在上课：${payload.courseName}`
-      : `还有 ${minutesLeft} 分钟上课：${payload.courseName}`;
+      : `${remain}：${payload.courseName}`;
     try {
       new Notification(title, {
         body: `${payload.location} · ${payload.startTime}-${payload.endTime} · ${payload.teacher}`,
@@ -173,43 +168,43 @@ export async function syncNativeDayReminders(
 
   const now = new Date();
   const todayDay = getIsoDayOfWeek(now);
-  const sectionMap = new Map(bellSchedule.map((p) => [p.section, p]));
+  const nowMinutes = now.getHours() * 60 + now.getMinutes();
   const items: Array<IslandTriggerPayload & { triggerAtMillis: number }> = [];
 
-  courses
-    .filter((c) => c.dayOfWeek === todayDay && c.weeks.includes(currentWeek))
-    .forEach((course, idx) => {
-      const startBell = sectionMap.get(course.startSection);
-      const endBell = sectionMap.get(course.endSection);
-      const startTime = startBell?.startTime || '08:00';
-      const endTime = endBell?.endTime || '09:40';
-      const [sh, sm] = startTime.split(':').map(Number);
-
+  // 今天剩余的课，以及跨过午夜的明天课程。倒计时锚点是实际上课时刻。
+  listUpcomingClasses(courses, currentWeek, todayDay, bellSchedule, nowMinutes, 2).forEach(
+    (hit, idx) => {
+      const [sh, sm] = hit.startTime.split(':').map(Number);
       const startDate = new Date(
         now.getFullYear(),
         now.getMonth(),
-        now.getDate(),
-        sh || 8,
+        now.getDate() + hit.dayOffset,
+        sh || 0,
         sm || 0,
         0,
         0,
       );
+      const countdownText = formatRemainUntil(hit.minutesUntilStart, hit.dayOffset);
       const triggerAtMillis = startDate.getTime() - leadMinutes * 60_000;
       if (startDate.getTime() > Date.now()) {
         items.push({
           id: 9000 + idx,
-          courseName: course.name,
-          location: course.location,
-          teacher: course.teacher,
-          startTime,
-          endTime,
+          courseName: hit.course.name,
+          location: hit.course.location,
+          teacher: hit.course.teacher,
+          startTime: hit.startTime,
+          endTime: hit.endTime,
           targetTimestamp: startDate.getTime(),
           isOngoing: false,
-          colorHex: course.color,
+          colorHex: hit.course.color,
+          badge: '即将上课',
+          countdownText,
+          subtitle: `${hit.course.location} · ${hit.startTime}-${hit.endTime} · ${countdownText}`,
           triggerAtMillis: Math.max(Date.now() + 1000, triggerAtMillis),
         });
       }
-    });
+    },
+  );
 
   if (platform === 'harmony') {
     try {

@@ -7,9 +7,21 @@ export interface TimedCourseItem {
   startMinutes: number;
   endMinutes: number;
   status: 'finished' | 'ongoing' | 'upcoming';
+  /** 0 = 今天，1 = 明天，更大表示再往后的天数 */
+  dayOffset: number;
   minutesLeft?: number;
   minutesUntilStart?: number;
   progressPercent?: number;
+}
+
+export interface UpcomingClassHit {
+  course: CourseItem;
+  startTime: string;
+  endTime: string;
+  startMinutes: number;
+  endMinutes: number;
+  dayOffset: number;
+  minutesUntilStart: number;
 }
 
 export interface TodayScheduleSummary {
@@ -27,11 +39,176 @@ export function timeToMinutes(hhmm: string): number {
 
 export function formatDurationText(minutes: number): string {
   if (minutes <= 0) return '即将开始';
-  const h = Math.floor(minutes / 60);
-  const m = minutes % 60;
-  if (h === 0) return `${m} 分钟`;
-  if (m === 0) return `${h} 小时`;
-  return `${h} 小时 ${m} 分钟`;
+  const days = Math.floor(minutes / 1440);
+  const hours = Math.floor((minutes % 1440) / 60);
+  const mins = minutes % 60;
+  const parts: string[] = [];
+  if (days > 0) parts.push(`${days} 天`);
+  if (hours > 0) parts.push(`${hours} 小时`);
+  if (mins > 0) parts.push(`${mins} 分钟`);
+  return parts.join(' ');
+}
+
+/** 灵动岛/胶囊上的紧凑倒计时，按实际剩余时间，不使用课前提醒提前量。 */
+export function formatCompactRemain(minutes: number): string {
+  if (minutes <= 0) return '即将开始';
+  const days = Math.floor(minutes / 1440);
+  const hours = Math.floor((minutes % 1440) / 60);
+  const mins = minutes % 60;
+  const parts: string[] = [];
+  if (days > 0) parts.push(`${days}天`);
+  if (hours > 0) parts.push(`${hours}小时`);
+  if (mins > 0) parts.push(`${mins}分`);
+  return parts.join('');
+}
+
+export function formatRemainUntil(minutes: number, dayOffset = 0): string {
+  const when = minutes <= 0 ? '即将开始' : `${formatDurationText(minutes)}后`;
+  if (dayOffset === 1) return `明天 ${when}`;
+  return when;
+}
+
+function weekAndDay(currentWeek: number, dayOfWeek: DayOfWeek, dayOffset: number): {
+  week: number;
+  day: DayOfWeek;
+} {
+  const week = currentWeek + Math.floor((dayOfWeek - 1 + dayOffset) / 7);
+  const day = (((dayOfWeek - 1 + dayOffset) % 7) + 1) as DayOfWeek;
+  return { week, day };
+}
+
+function bellsForCourse(
+  course: CourseItem,
+  sectionMap: Map<number, BellPeriod>,
+): { startTime: string; endTime: string; startMinutes: number; endMinutes: number } {
+  const startBell = sectionMap.get(course.startSection);
+  const endBell = sectionMap.get(course.endSection);
+  const startTime = startBell?.startTime || '08:00';
+  const endTime = endBell?.endTime || '09:40';
+  return {
+    startTime,
+    endTime,
+    startMinutes: timeToMinutes(startTime),
+    endMinutes: timeToMinutes(endTime),
+  };
+}
+
+/**
+ * 从当前时刻起，向后查找真正还没开始的课。
+ * 周一 00:56、下一节周一 08:00 时返回 7 小时 4 分，而不是课前提醒的提前分钟数。
+ */
+export function listUpcomingClasses(
+  courses: CourseItem[],
+  currentWeek: number,
+  dayOfWeek: DayOfWeek,
+  bellSchedule: BellPeriod[],
+  nowMinutes: number,
+  horizonDays = 7,
+): UpcomingClassHit[] {
+  const sectionMap = new Map(bellSchedule.map((period) => [period.section, period]));
+  const hits: UpcomingClassHit[] = [];
+  const span = Math.max(1, Math.min(14, horizonDays));
+
+  for (let dayOffset = 0; dayOffset < span; dayOffset += 1) {
+    const { week, day } = weekAndDay(currentWeek, dayOfWeek, dayOffset);
+    courses
+      .filter((course) => course.dayOfWeek === day && course.weeks.includes(week))
+      .forEach((course) => {
+        const bells = bellsForCourse(course, sectionMap);
+        const startAbs = dayOffset * 1440 + bells.startMinutes;
+        const endAbs = dayOffset * 1440 + bells.endMinutes;
+        if (endAbs <= nowMinutes) return;
+        const minutesUntilStart = startAbs - nowMinutes;
+        if (minutesUntilStart < 0) return;
+        hits.push({
+          course,
+          ...bells,
+          dayOffset,
+          minutesUntilStart,
+        });
+      });
+  }
+
+  hits.sort(
+    (a, b) =>
+      a.minutesUntilStart - b.minutesUntilStart ||
+      a.course.startSection - b.course.startSection ||
+      a.course.name.localeCompare(b.course.name, 'zh'),
+  );
+  return hits;
+}
+
+export function projectCourseStart(
+  course: CourseItem,
+  bellSchedule: BellPeriod[],
+  currentWeek: number,
+  dayOfWeek: DayOfWeek,
+  nowMinutes: number,
+  horizonDays = 14,
+): UpcomingClassHit | null {
+  const matched = listUpcomingCoursesOf(
+    [course],
+    currentWeek,
+    dayOfWeek,
+    bellSchedule,
+    nowMinutes,
+    horizonDays,
+    true,
+  );
+  if (matched) return matched;
+  return listUpcomingCoursesOf(
+    [course],
+    currentWeek,
+    dayOfWeek,
+    bellSchedule,
+    nowMinutes,
+    horizonDays,
+    false,
+  );
+}
+
+function listUpcomingCoursesOf(
+  courses: CourseItem[],
+  currentWeek: number,
+  dayOfWeek: DayOfWeek,
+  bellSchedule: BellPeriod[],
+  nowMinutes: number,
+  horizonDays: number,
+  requireWeek: boolean,
+): UpcomingClassHit | null {
+  const sectionMap = new Map(bellSchedule.map((period) => [period.section, period]));
+  let best: UpcomingClassHit | null = null;
+  for (let dayOffset = 0; dayOffset < horizonDays; dayOffset += 1) {
+    const { week, day } = weekAndDay(currentWeek, dayOfWeek, dayOffset);
+    courses.forEach((course) => {
+      if (course.dayOfWeek !== day) return;
+      if (requireWeek && !course.weeks.includes(week)) return;
+      const bells = bellsForCourse(course, sectionMap);
+      const minutesUntilStart = dayOffset * 1440 + bells.startMinutes - nowMinutes;
+      const endAbs = dayOffset * 1440 + bells.endMinutes;
+      if (endAbs <= nowMinutes || minutesUntilStart < 0) return;
+      const hit: UpcomingClassHit = { course, ...bells, dayOffset, minutesUntilStart };
+      if (!best || hit.minutesUntilStart < best.minutesUntilStart) best = hit;
+    });
+  }
+  return best;
+}
+
+/**
+ * 课前提醒的提前量只决定「什么时候开始提醒」。
+ * 界面上的剩余时间始终是距离上课（或下课）的实际分钟数。
+ */
+export function resolveReminderCountdown(args: {
+  actualMinutesUntilStart: number;
+  leadMinutes: number;
+  isPreview: boolean;
+}): { showLive: boolean; minutesRemaining: number } {
+  const minutesRemaining = Math.max(0, Math.round(args.actualMinutesUntilStart));
+  const lead = Math.max(0, args.leadMinutes);
+  return {
+    showLive: args.isPreview || minutesRemaining <= lead,
+    minutesRemaining,
+  };
 }
 
 export function getTodayScheduleStatus(
@@ -43,7 +220,7 @@ export function getTodayScheduleStatus(
 ): TodayScheduleSummary {
   const sectionMap = new Map(bellSchedule.map((p) => [p.section, p]));
 
-  const mapAndSort = (list: CourseItem[], checkTime: boolean): TimedCourseItem[] =>
+  const mapAndSort = (list: CourseItem[], dayOffset: number, checkTime: boolean): TimedCourseItem[] =>
     list
       .map((course) => {
         const startBell = sectionMap.get(course.startSection);
@@ -52,18 +229,21 @@ export function getTodayScheduleStatus(
         const endTime = endBell?.endTime || '09:40';
         const startMinutes = timeToMinutes(startTime);
         const endMinutes = timeToMinutes(endTime);
+        const minutesUntilClock = dayOffset * 1440 + startMinutes - nowMinutes;
 
         let status: TimedCourseItem['status'] = 'upcoming';
         let minutesLeft: number | undefined;
-        let minutesUntilStart: number | undefined;
+        let minutesUntilStart: number | undefined = Math.max(0, minutesUntilClock);
         let progressPercent: number | undefined;
 
         if (checkTime) {
           if (nowMinutes >= endMinutes) {
             status = 'finished';
+            minutesUntilStart = undefined;
           } else if (nowMinutes >= startMinutes && nowMinutes < endMinutes) {
             status = 'ongoing';
             minutesLeft = endMinutes - nowMinutes;
+            minutesUntilStart = undefined;
             const total = Math.max(1, endMinutes - startMinutes);
             progressPercent = Math.min(100, Math.max(0, Math.round(((nowMinutes - startMinutes) / total) * 100)));
           } else {
@@ -79,6 +259,7 @@ export function getTodayScheduleStatus(
           startMinutes,
           endMinutes,
           status,
+          dayOffset,
           minutesLeft,
           minutesUntilStart,
           progressPercent,
@@ -93,17 +274,34 @@ export function getTodayScheduleStatus(
   const todayRaw = courses.filter(
     (c) => c.dayOfWeek === dayOfWeek && c.weeks.includes(currentWeek),
   );
-  const todayCourses = mapAndSort(todayRaw, true);
+  const todayCourses = mapAndSort(todayRaw, 0, true);
 
   const tomorrowDay = ((dayOfWeek % 7) + 1) as DayOfWeek;
   const tomorrowWeek = dayOfWeek === 7 ? currentWeek + 1 : currentWeek;
   const tomorrowRaw = courses.filter(
     (c) => c.dayOfWeek === tomorrowDay && c.weeks.includes(tomorrowWeek),
   );
-  const tomorrowCourses = mapAndSort(tomorrowRaw, false);
+  const tomorrowCourses = mapAndSort(tomorrowRaw, 1, false);
 
   const ongoingCourse = todayCourses.find((c) => c.status === 'ongoing') || null;
-  const nextCourse = todayCourses.find((c) => c.status === 'upcoming') || null;
+  const upcomingToday = todayCourses.find((c) => c.status === 'upcoming') || null;
+  const nextHit = upcomingToday
+    ? null
+    : listUpcomingClasses(courses, currentWeek, dayOfWeek, bellSchedule, nowMinutes, 7)[0];
+  const nextCourse: TimedCourseItem | null = upcomingToday
+    ? upcomingToday
+    : nextHit
+      ? {
+          course: nextHit.course,
+          startTime: nextHit.startTime,
+          endTime: nextHit.endTime,
+          startMinutes: nextHit.startMinutes,
+          endMinutes: nextHit.endMinutes,
+          status: 'upcoming',
+          dayOffset: nextHit.dayOffset,
+          minutesUntilStart: nextHit.minutesUntilStart,
+        }
+      : null;
   const remainingCount = todayCourses.filter((c) => c.status !== 'finished').length;
 
   return {
