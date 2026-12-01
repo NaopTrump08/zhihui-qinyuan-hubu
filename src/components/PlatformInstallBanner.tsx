@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Download, Share2, Smartphone, X } from 'lucide-react';
-import { isNativeApp } from '../native/platform';
+import { isDesktopApp, isNativeApp } from '../native/platform';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -30,7 +30,7 @@ export const PlatformInstallBanner: React.FC<{ onNotify: (msg: string) => void }
     return () => window.removeEventListener('beforeinstallprompt', handler);
   }, []);
 
-  if (typeof window === 'undefined' || isNativeApp() || dismissed) return null;
+  if (typeof window === 'undefined' || isNativeApp() || isDesktopApp() || dismissed) return null;
 
   const isStandalone =
     window.matchMedia?.('(display-mode: standalone)')?.matches ||

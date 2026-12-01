@@ -1,10 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { BellRing, ChevronDown, Clock, MapPin, User, X } from 'lucide-react';
 import {
+  clearDesktopScheduledReminders,
   clearSystemIslandNotification,
   syncNativeDayReminders,
   triggerSystemIslandNotification,
 } from '../native/islandBridge';
+import { isDesktopApp } from '../native/platform';
 import type { BellPeriod, CourseItem, IslandReminderSettings } from '../types/schedule';
 import {
   formatCompactRemain,
@@ -75,10 +77,19 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({
     return () => window.clearInterval(timer);
   }, []);
 
-  // 同步安卓原生 AlarmManager 当日课前定时提醒
+  // 安卓走 AlarmManager。Windows 由主进程定时发系统通知，并在程序开着时定期续订。
   useEffect(() => {
-    if (!settings.enabled || !settings.enableSystemNotification) return;
-    syncNativeDayReminders(courses, currentWeek, bellSchedule, settings.leadMinutes);
+    if (!settings.enabled || !settings.enableSystemNotification) {
+      if (isDesktopApp()) void clearDesktopScheduledReminders();
+      return;
+    }
+    const run = () => {
+      void syncNativeDayReminders(courses, currentWeek, bellSchedule, settings.leadMinutes);
+    };
+    run();
+    if (!isDesktopApp()) return;
+    const timer = window.setInterval(run, 30 * 60 * 1000);
+    return () => window.clearInterval(timer);
   }, [courses, currentWeek, bellSchedule, settings.enabled, settings.enableSystemNotification, settings.leadMinutes]);
 
   // 响应设置页「立即模拟预览灵动岛提醒」
@@ -129,6 +140,7 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({
         badge: minutesLeft <= settings.leadMinutes ? '即将上课' : '下节课',
         countdownText,
         subtitle: `${fallbackCourse.location} · ${startTime}-${endTime} · ${countdownText}后上课`,
+        isPreview: true,
       });
     }
   }, [

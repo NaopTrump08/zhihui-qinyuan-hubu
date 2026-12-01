@@ -1,0 +1,59 @@
+appId: edu.hubu.qinyuan
+productName: 智慧琴园
+copyright: Copyright © 余奕铭
+executableName: zhihui-qinyuan
+asar: true
+npmRebuild: false
+publish: null
+
+directories:
+  output: release/windows
+
+files:
+  - package.json
+  - dist/**/*
+  - desktop/**/*
+  - "!**/*.p12"
+  - "!**/*.jks"
+  - "!**/*.keystore"
+  - "!**/*.mobileprovision"
+  - "!**/*.pem"
+  - "!**/*.pfx"
+  - "!**/android/**"
+  - "!**/ios/**"
+  - "!**/harmonyos/**"
+  - "!**/.github/**"
+  - "!**/node_modules/**"
+
+extraResources:
+  - from: public/icon-512.png
+    to: icon.png
+
+win:
+  icon: public/icon-512.png
+  # 写入图标和版本信息，但不做代码签名。未签名安装包首次运行会经过智能屏幕。
+  signExecutable: false
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: 智慧琴园
+  uninstallDisplayName: 智慧琴园
+  installerLanguages:
+    - zh_CN
+  displayLanguageSelector: false
+  unicode: true
+  artifactName: zhihui-qinyuan-setup-${version}.${ext}
+
+portable:
+  artifactName: zhihui-qinyuan-portable-${version}.${ext}
