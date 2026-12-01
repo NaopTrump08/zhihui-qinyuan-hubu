@@ -24,7 +24,7 @@ npm run build
 npx cap sync android
 ```
 
-推送至 `main` 分支后，GitHub Actions 会自动编译 `zhihui-qinyuan-v1.0.0.apk` 并发布至仓库 **Releases**。
+推送至 `main` 分支后，GitHub Actions 会发布 **v1.3.3**，其中只有 `zhihui-qinyuan-v1.3.3.apk` 和鸿蒙工程包。这次发布不编译、不上传 IPA，也不会改写已经封存的 v1.3.2。
 
 ---
 
