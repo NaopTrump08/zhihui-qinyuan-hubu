@@ -24,6 +24,7 @@ interface WeekGridViewProps {
   showWeekend: boolean;
   bellSchedule: BellPeriod[];
   islandVisible?: boolean;
+  isDarkSurface?: boolean;
   onChangeWeek: (week: number) => void;
   onToggleNonCurrent: () => void;
   onSelectCourse: (course: CourseItem, slotCourses: CourseItem[]) => void;
@@ -65,16 +66,89 @@ interface DragState {
   targetEndSection: number;
 }
 
-const DAY_LABELS = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+const DAY_LABELS = ['一', '二', '三', '四', '五', '六', '日'];
 const LONG_PRESS_MS = 220;
 const MOUSE_DRAG_START_PX = 5;
 const TOUCH_CANCEL_PX = 10;
 
+const EMPTY_LOCATIONS = new Set(['', '待定', '见教务通知', '见微门户']);
+
+function parseHexRgb(hex: string): [number, number, number] {
+  const clean = (hex || '').replace('#', '').trim();
+  if (/^[0-9a-fA-F]{6}$/.test(clean)) {
+    return [
+      parseInt(clean.slice(0, 2), 16),
+      parseInt(clean.slice(2, 4), 16),
+      parseInt(clean.slice(4, 6), 16),
+    ];
+  }
+  return [11, 112, 80];
+}
+
+function mixRgb(
+  r1: number,
+  g1: number,
+  b1: number,
+  r2: number,
+  g2: number,
+  b2: number,
+  weightSecond: number,
+): string {
+  const w1 = 1 - weightSecond;
+  return `rgb(${Math.round(r1 * w1 + r2 * weightSecond)}, ${Math.round(
+    g1 * w1 + g2 * weightSecond,
+  )}, ${Math.round(b1 * w1 + b2 * weightSecond)})`;
+}
+
+function getWakeUpCardPalette(hexColor: string, isDark: boolean) {
+  const [r, g, b] = parseHexRgb(hexColor);
+  if (isDark) {
+    return {
+      background: mixRgb(r, g, b, 11, 19, 36, 0.52),
+      borderColor: mixRgb(r, g, b, 255, 255, 255, 0.25),
+      color: '#F8FAFC',
+      badgeBg: 'rgba(255, 255, 255, 0.22)',
+    };
+  }
+  return {
+    background: mixRgb(r, g, b, 255, 255, 255, 0.62),
+    borderColor: mixRgb(r, g, b, 255, 255, 255, 0.18),
+    color: mixRgb(r, g, b, 15, 23, 42, 0.8),
+    badgeBg: mixRgb(r, g, b, 255, 255, 255, 0.12),
+  };
+}
+
+function scoreSlotCourse(course: CourseItem, selectedWeek: number): number {
+  let score = course.weeks.includes(selectedWeek) ? 1000 : 0;
+  const loc = (course.location || '').trim();
+  const teacher = (course.teacher || '').trim();
+  if (!EMPTY_LOCATIONS.has(loc)) score += 100;
+  if (teacher && teacher !== '待定') score += 50;
+  score += Math.max(0, course.endSection - course.startSection);
+  return score;
+}
+
+function selectVisibleSlotCards(dayCourses: CourseItem[], selectedWeek: number): CourseItem[] {
+  const ranked = [...dayCourses].sort(
+    (a, b) => scoreSlotCourse(b, selectedWeek) - scoreSlotCourse(a, selectedWeek),
+  );
+  const picked: CourseItem[] = [];
+  for (const candidate of ranked) {
+    const overlapsPicked = picked.some(
+      (p) => p.startSection <= candidate.endSection && p.endSection >= candidate.startSection,
+    );
+    if (!overlapsPicked) {
+      picked.push(candidate);
+    }
+  }
+  return picked.sort((a, b) => a.startSection - b.startSection);
+}
+
 function getResponsiveAxisWidth(): number {
-  if (typeof window === 'undefined') return 38;
-  if (window.innerWidth >= 640) return 52;
-  if (window.innerWidth < 380) return 34;
-  return 38;
+  if (typeof window === 'undefined') return 32;
+  if (window.innerWidth >= 640) return 48;
+  if (window.innerWidth < 420) return 28;
+  return 32;
 }
 
 export const WeekGridView: React.FC<WeekGridViewProps> = ({
@@ -87,6 +161,7 @@ export const WeekGridView: React.FC<WeekGridViewProps> = ({
   showWeekend,
   bellSchedule,
   islandVisible = false,
+  isDarkSurface = false,
   onChangeWeek,
   onToggleNonCurrent,
   onSelectCourse,
@@ -143,7 +218,7 @@ export const WeekGridView: React.FC<WeekGridViewProps> = ({
     const bottomReserved = window.innerWidth >= 640 ? 92 : 76;
     const avail = window.innerHeight - bottomReserved - bodyTopInDoc;
     const periodsCount = Math.max(1, bellSchedule.length);
-    const nextHeight = Math.max(60, Math.min(96, Math.floor(avail / periodsCount)));
+    const nextHeight = Math.max(68, Math.min(96, Math.floor(avail / periodsCount)));
     setSlotHeight(nextHeight);
   }, [bellSchedule.length]);
 
@@ -498,10 +573,12 @@ export const WeekGridView: React.FC<WeekGridViewProps> = ({
               selectedWeek === currentWeek &&
               d.getDate() === today.getDate() &&
               d.getMonth() === today.getMonth();
+            const dateLabel =
+              d.getDate() === 1 ? `${d.getMonth() + 1}/1` : `${d.getDate()}`;
             return (
               <div key={day} className={`day-header-cell ${isToday ? 'is-today' : ''}`}>
-                <div>{DAY_LABELS[day - 1]}</div>
-                <div style={{ fontSize: 10, opacity: 0.8 }}>{d.getDate()}日</div>
+                <div style={{ fontWeight: 700 }}>{DAY_LABELS[day - 1]}</div>
+                <div style={{ fontSize: 10, opacity: 0.78 }}>{dateLabel}</div>
               </div>
             );
           })}
@@ -529,12 +606,7 @@ export const WeekGridView: React.FC<WeekGridViewProps> = ({
 
           {visibleDays.map((day) => {
             const dayCourses = coursesByDay.get(day) || [];
-            const sortedForOverlay = [...dayCourses].sort((a, b) => {
-              const aCurr = a.weeks.includes(selectedWeek) ? 1 : 0;
-              const bCurr = b.weeks.includes(selectedWeek) ? 1 : 0;
-              return aCurr - bCurr;
-            });
-
+            const displayCards = selectVisibleSlotCards(dayCourses, selectedWeek);
             const showPreviewHere = dragState && dragState.targetDay === day;
 
             return (
@@ -567,7 +639,7 @@ export const WeekGridView: React.FC<WeekGridViewProps> = ({
                         {idx === 0 ? (
                           <span>
                             {previewHasConflict ? '叠加 · ' : ''}
-                            {DAY_LABELS[dragState.targetDay - 1]} 第
+                            周{DAY_LABELS[dragState.targetDay - 1]} 第
                             {dragState.targetStartSection}节
                           </span>
                         ) : (
@@ -578,85 +650,73 @@ export const WeekGridView: React.FC<WeekGridViewProps> = ({
                   </div>
                 )}
 
-                {sortedForOverlay
-                  .filter((course) => {
-                    const isCurrent = course.weeks.includes(selectedWeek);
-                    if (isCurrent) return true;
-                    const coveredByCurrent = dayCourses.some(
-                      (other) =>
-                        other.id !== course.id &&
-                        other.weeks.includes(selectedWeek) &&
-                        other.startSection <= course.startSection &&
-                        other.endSection >= course.endSection,
-                    );
-                    return !coveredByCurrent;
-                  })
-                  .map((course) => {
-                    const isCurrent = course.weeks.includes(selectedWeek);
-                    const isOriginDragging = dragState?.course.id === course.id;
-                    const span = Math.max(1, course.endSection - course.startSection + 1);
-                    const top = (course.startSection - 1) * slotHeight + 2;
-                    const height = span * slotHeight - 4;
+                {displayCards.map((course) => {
+                  const isCurrent = course.weeks.includes(selectedWeek);
+                  const isOriginDragging = dragState?.course.id === course.id;
+                  const span = Math.max(1, course.endSection - course.startSection + 1);
+                  const top = (course.startSection - 1) * slotHeight + 2;
+                  const height = span * slotHeight - 4;
 
-                    const overlapping = dayCourses.filter(
-                      (other) =>
-                        other.startSection <= course.endSection &&
-                        other.endSection >= course.startSection,
-                    );
-                    const hasOverlapBadge = overlapping.length > 1 && isCurrent;
-                    const locText = (course.location || '').trim();
-                    const showLocation =
-                      Boolean(locText) &&
-                      locText !== '待定' &&
-                      locText !== '见教务通知' &&
-                      locText !== '见微门户';
-                    const teacherText = (course.teacher || '').trim();
-                    const showTeacher = Boolean(teacherText) && teacherText !== '待定';
+                  const overlapping = dayCourses.filter(
+                    (other) =>
+                      other.startSection <= course.endSection &&
+                      other.endSection >= course.startSection,
+                  );
+                  const palette = getWakeUpCardPalette(course.color, isDarkSurface);
+                  const locText = (course.location || '').trim();
+                  const showLocation = !EMPTY_LOCATIONS.has(locText);
+                  const teacherText = (course.teacher || '').trim();
+                  const showTeacher = Boolean(teacherText) && teacherText !== '待定';
 
-                    return (
-                      <div
-                        key={course.id}
-                        draggable={false}
-                        className={`course-block ${isCurrent ? '' : 'non-current'} ${
-                          hasOverlapBadge ? 'has-overlap' : ''
-                        } ${
-                          isOriginDragging ? 'is-dragging-origin' : ''
-                        }`}
-                        style={
-                          {
-                            top,
-                            height,
-                            '--title-lines': span >= 3 ? 4 : span === 1 ? 2 : 3,
-                            background: isCurrent
-                              ? `linear-gradient(155deg, ${course.color}EB 0%, ${course.color}CC 100%)`
-                              : undefined,
-                          } as React.CSSProperties
-                        }
-                        onDragStart={(e) => e.preventDefault()}
-                        onPointerDown={(e) => handleCoursePointerDown(e, course)}
-                        onContextMenu={(e) => e.preventDefault()}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          if (justDraggedRef.current) return;
-                          onSelectCourse(course, overlapping);
-                        }}
-                      >
-                        {overlapping.length > 1 && isCurrent && (
-                          <span className="overlap-badge">+{overlapping.length - 1}</span>
-                        )}
-                        <div className="course-block-title">
-                          {!isCurrent ? '[非本周] ' : ''}
-                          {course.name}
-                        </div>
-                        {showLocation && (
-                          <div className="course-block-loc">@{locText}</div>
-                        )}
-                        {showTeacher && (
-                          <div className="course-block-teacher">{teacherText}</div>
-                        )}
-                      </div>
-                    );
-                  })}
+                  return (
+                    <div
+                      key={course.id}
+                      draggable={false}
+                      className={`course-block ${isCurrent ? '' : 'non-current'} ${
+                        isOriginDragging ? 'is-dragging-origin' : ''
+                      }`}
+                      style={
+                        {
+                          top,
+                          height,
+                          '--title-lines': span >= 3 ? 6 : span === 1 ? 2 : 5,
+                          ...(isCurrent
+                            ? {
+                                background: palette.background,
+                                borderColor: palette.borderColor,
+                                color: palette.color,
+                              }
+                            : undefined),
+                        } as React.CSSProperties
+                      }
+                      onDragStart={(e) => e.preventDefault()}
+                      onPointerDown={(e) => handleCoursePointerDown(e, course)}
+                      onContextMenu={(e) => e.preventDefault()}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (justDraggedRef.current) return;
+                        onSelectCourse(course, overlapping);
+                      }}
+                    >
+                      {overlapping.length > 1 && (
+                        <span
+                          className="overlap-badge"
+                          style={isCurrent ? { background: palette.badgeBg } : undefined}
+                        >
+                          +{overlapping.length - 1}
+                        </span>
+                      )}
+                      {!isCurrent && <div className="course-noncurrent-tag">非本周</div>}
+                      <div className="course-block-title">{course.name}</div>
+                      {showLocation && (
+                        <div className="course-block-loc">@{locText}</div>
+                      )}
+                      {showTeacher && (
+                        <div className="course-block-teacher">{teacherText}</div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             );
           })}
@@ -664,35 +724,40 @@ export const WeekGridView: React.FC<WeekGridViewProps> = ({
       </div>
 
       {dragState &&
-        createPortal(
-          <div
-            ref={floatingLensRef}
-            className="floating-drag-lens"
-            style={{
-              left: 0,
-              top: 0,
-              width: dragState.cardWidth,
-              height: dragState.slotSpan * slotHeight - 4,
-              transform: `translate3d(${dragState.pointerX - dragState.grabOffsetX}px, ${
-                dragState.pointerY - dragState.grabOffsetY
-              }px, 0) scale(1.03)`,
-              background: `linear-gradient(155deg, ${dragState.course.color}ED 0%, ${dragState.course.color}D4 100%)`,
-            }}
-          >
-            <span className="overlap-badge">
-              {DAY_LABELS[dragState.targetDay - 1]} {dragState.targetStartSection}-
-              {dragState.targetEndSection}
-            </span>
-            <div className="course-block-title">{dragState.course.name}</div>
-            {dragState.course.location && dragState.course.location !== '待定' && (
-              <div className="course-block-loc">@{dragState.course.location}</div>
-            )}
-            {dragState.course.teacher && dragState.course.teacher !== '待定' && (
-              <div className="course-block-teacher">{dragState.course.teacher}</div>
-            )}
-          </div>,
-          document.body,
-        )}
+        (() => {
+          const dragPalette = getWakeUpCardPalette(dragState.course.color, isDarkSurface);
+          return createPortal(
+            <div
+              ref={floatingLensRef}
+              className="floating-drag-lens"
+              style={{
+                left: 0,
+                top: 0,
+                width: dragState.cardWidth,
+                height: dragState.slotSpan * slotHeight - 4,
+                transform: `translate3d(${dragState.pointerX - dragState.grabOffsetX}px, ${
+                  dragState.pointerY - dragState.grabOffsetY
+                }px, 0) scale(1.03)`,
+                background: dragPalette.background,
+                borderColor: dragPalette.borderColor,
+                color: dragPalette.color,
+              }}
+            >
+              <span className="overlap-badge" style={{ background: dragPalette.badgeBg }}>
+                周{DAY_LABELS[dragState.targetDay - 1]} {dragState.targetStartSection}-
+                {dragState.targetEndSection}
+              </span>
+              <div className="course-block-title">{dragState.course.name}</div>
+              {!EMPTY_LOCATIONS.has((dragState.course.location || '').trim()) && (
+                <div className="course-block-loc">@{dragState.course.location}</div>
+              )}
+              {dragState.course.teacher && dragState.course.teacher !== '待定' && (
+                <div className="course-block-teacher">{dragState.course.teacher}</div>
+              )}
+            </div>,
+            document.body,
+          );
+        })()}
     </div>
   );
 };

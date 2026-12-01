@@ -431,6 +431,7 @@ export function App() {
               showWeekend={state.settings.showWeekend}
               bellSchedule={state.settings.bellSchedule}
               islandVisible={islandVisible}
+              isDarkSurface={isDarkSurface}
               onChangeWeek={setSelectedWeek}
               onToggleNonCurrent={() =>
                 updateSettings({ showNonCurrentWeek: !state.settings.showNonCurrentWeek })

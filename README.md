@@ -24,7 +24,7 @@ npm run build
 npx cap sync android
 ```
 
-推送至 `main` 分支后，GitHub Actions 会发布 **v1.4.2**（含周课表完整显示上课地点与授课老师、自动去重合并叠课、免脚本直贴导入与 WakeUp 级真·系统常驻灵动岛、`zhihui-qinyuan-v1.4.2.apk` 及鸿蒙工程包），不会改写已发布的历史版本。
+推送至 `main` 分支后，GitHub Actions 会发布 **v1.4.3**（全面对齐 WakeUp 马卡龙纯色课程卡片、彻底清除跨周幽灵 `+1` 重影、高对比度磨砂底栏及真·系统常驻灵动岛、`zhihui-qinyuan-v1.4.3.apk` 及鸿蒙工程包），不会改写已发布的历史版本。
 
 ---
 

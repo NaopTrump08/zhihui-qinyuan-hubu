@@ -157,7 +157,7 @@ body,
   z-index: 1;
   flex: 1;
   padding: calc(10px + var(--inset-top)) 14px
-    calc(74px + var(--inset-bottom));
+    calc(108px + var(--inset-bottom));
   transition: padding-top 0.32s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
@@ -418,32 +418,33 @@ code {
   border-radius: 999px;
   pointer-events: none;
   z-index: 1;
-  background: rgba(255, 255, 255, 0.14);
-  backdrop-filter: url(#lg-dock-refract) saturate(175%) contrast(1.04);
-  -webkit-backdrop-filter: blur(10px) saturate(170%);
+  background: rgba(246, 251, 249, 0.88);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
   box-shadow:
-    inset 0 2px 3px rgba(255, 255, 255, 0.7),
-    inset 0 -2px 4px rgba(15, 23, 42, 0.14),
+    inset 0 2px 3px rgba(255, 255, 255, 0.85),
+    inset 0 -2px 4px rgba(15, 23, 42, 0.1),
     0 0 0 0.75px rgba(15, 23, 42, 0.08),
-    0 14px 36px rgba(15, 23, 42, 0.22);
+    0 14px 36px rgba(15, 23, 42, 0.18);
 }
 
 .theme-dark .bottom-nav-track {
-  background: rgba(10, 18, 36, 0.28);
+  background: rgba(10, 18, 34, 0.88);
   box-shadow:
-    inset 0 2px 3px rgba(255, 255, 255, 0.28),
+    inset 0 2px 3px rgba(255, 255, 255, 0.24),
     inset 0 -2px 5px rgba(0, 0, 0, 0.48),
     0 0 0 0.75px rgba(255, 255, 255, 0.14),
     0 16px 40px rgba(0, 0, 0, 0.56);
 }
 
 .app-shell.has-rich-bg .bottom-nav-track {
-  background: rgba(255, 255, 255, 0.18);
-  backdrop-filter: url(#lg-dock-refract) saturate(185%) contrast(1.06);
+  background: rgba(246, 251, 249, 0.86);
+  backdrop-filter: blur(22px) saturate(185%);
+  -webkit-backdrop-filter: blur(22px) saturate(185%);
 }
 
 .app-shell.theme-dark.has-rich-bg .bottom-nav-track {
-  background: rgba(8, 14, 28, 0.36);
+  background: rgba(8, 14, 28, 0.88);
 }
 
 /* 斜向 135° 菲涅尔高光渐变环 */
@@ -798,6 +799,14 @@ code {
     var(--shadow-sm);
 }
 
+@media (max-width: 639px) {
+  .timetable-wrapper {
+    margin-left: -6px;
+    margin-right: -6px;
+    border-radius: 16px;
+  }
+}
+
 .timetable-header {
   display: grid;
   border-bottom: 1px solid var(--border-subtle);
@@ -916,31 +925,29 @@ code {
   background: transparent;
 }
 
-/* 清透宝石玻璃课程块（自上而下完整显示课程名 + @地点 + 授课老师） */
+/* WakeUp 风格高对比度马卡龙纯色课程块（居中对齐 + 清晰课程名 / @地点 / 授课老师） */
 .course-block {
   position: absolute;
-  left: 1.5px;
-  right: 1.5px;
-  border-radius: 10px;
-  padding: 4px 3.5px;
-  color: #ffffff;
-  font-size: 10.5px;
-  line-height: 1.18;
+  left: 1px;
+  right: 1px;
+  border-radius: 9px;
+  padding: 5px 2.5px;
+  color: #0f172a;
+  font-size: 11px;
+  line-height: 1.22;
+  text-align: center;
   overflow: hidden;
   display: flex;
   flex-direction: column;
+  align-items: center;
   justify-content: flex-start;
   gap: 2px;
   cursor: pointer;
   user-select: none;
   -webkit-user-select: none;
   touch-action: pan-y;
-  border: 1px solid rgba(255, 255, 255, 0.56);
-  box-shadow:
-    inset 0 1.5px 0.5px rgba(255, 255, 255, 0.65),
-    inset 1px 0 0.5px rgba(255, 255, 255, 0.35),
-    inset 0 -1px 1px rgba(0, 0, 0, 0.14),
-    0 4px 12px rgba(15, 23, 42, 0.16);
+  border: 1.5px solid rgba(15, 23, 42, 0.14);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
   z-index: 2;
   transition:
     transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1),
@@ -954,81 +961,80 @@ code {
 
 .course-block.is-dragging-origin {
   opacity: 0.25;
-  border: 1.5px dashed rgba(255, 255, 255, 0.9);
+  border: 1.5px dashed rgba(15, 23, 42, 0.5);
   box-shadow: none;
   transform: scale(0.96);
 }
 
 .course-block.non-current {
-  background: rgba(148, 163, 184, 0.18) !important;
-  color: var(--text-main);
-  border: 1px dashed rgba(148, 163, 184, 0.6);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  background: #edf1f5 !important;
+  color: #334155 !important;
+  border: 1.2px dashed #94a3b8 !important;
+  box-shadow: none;
   z-index: 1;
 }
 
 .theme-dark .course-block.non-current {
-  background: rgba(51, 65, 85, 0.28) !important;
-  color: #e2e8f0;
-  border-color: rgba(148, 163, 184, 0.45);
+  background: #1e293b !important;
+  color: #e2e8f0 !important;
+  border-color: #64748b !important;
+}
+
+.course-noncurrent-tag {
+  font-size: 8.5px;
+  font-weight: 700;
+  line-height: 1.1;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: rgba(148, 163, 184, 0.24);
+  color: inherit;
+  opacity: 0.85;
+  flex-shrink: 0;
 }
 
 .course-block-title {
-  font-size: 10.5px;
+  width: 100%;
+  font-size: 11px;
   font-weight: 700;
-  line-height: 1.18;
+  line-height: 1.22;
   word-break: break-all;
   display: -webkit-box;
-  -webkit-line-clamp: var(--title-lines, 3);
+  -webkit-line-clamp: var(--title-lines, 5);
   -webkit-box-orient: vertical;
   overflow: hidden;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.36);
-}
-
-.course-block.has-overlap .course-block-title {
-  padding-right: 17px;
-}
-
-.course-block.non-current .course-block-title {
   text-shadow: none;
 }
 
 .course-block-loc {
+  width: 100%;
   min-width: 0;
-  font-size: 9.5px;
+  font-size: 10px;
   font-weight: 600;
-  line-height: 1.16;
-  margin-top: 1px;
-  opacity: 0.96;
+  line-height: 1.18;
+  margin-top: 2px;
+  opacity: 0.9;
   word-break: break-all;
   display: -webkit-box;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.32);
-}
-
-.course-block.non-current .course-block-loc {
   text-shadow: none;
 }
 
 .course-block-teacher {
+  width: 100%;
   min-width: 0;
-  font-size: 9px;
+  font-size: 9.5px;
   font-weight: 500;
-  line-height: 1.15;
-  opacity: 0.92;
+  line-height: 1.16;
+  margin-top: 1px;
+  opacity: 0.85;
   word-break: break-all;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
-}
-
-.course-block.non-current .course-block-teacher {
   text-shadow: none;
-  color: var(--text-sub);
 }
 
 .overlap-badge {
@@ -1036,14 +1042,13 @@ code {
   top: 2px;
   right: 2px;
   z-index: 3;
-  background: rgba(0, 0, 0, 0.45);
+  background: rgba(15, 23, 42, 0.65);
   color: #ffffff;
-  font-size: 8.5px;
+  font-size: 8px;
   font-weight: 700;
   line-height: 1.2;
   padding: 0 3.5px;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.4);
   pointer-events: none;
 }
 
@@ -1099,22 +1104,19 @@ code {
   z-index: 120;
   pointer-events: none;
   will-change: transform;
-  border-radius: 10px;
-  padding: 4px 3.5px;
-  color: #ffffff;
-  font-size: 10.5px;
-  line-height: 1.18;
+  border-radius: 9px;
+  padding: 5px 2.5px;
+  color: #0f172a;
+  font-size: 11px;
+  line-height: 1.22;
+  text-align: center;
   display: flex;
   flex-direction: column;
+  align-items: center;
   justify-content: flex-start;
   gap: 2px;
-  backdrop-filter: url(#lg-drag-refract) saturate(182%) contrast(1.05);
-  -webkit-backdrop-filter: blur(6px) saturate(175%);
-  border: 1.5px solid rgba(255, 255, 255, 0.88);
-  box-shadow:
-    inset 0 2px 1px rgba(255, 255, 255, 0.82),
-    inset 1px 0 0.5px rgba(255, 255, 255, 0.42),
-    0 18px 36px rgba(0, 0, 0, 0.34);
+  border: 1.5px solid rgba(15, 23, 42, 0.22);
+  box-shadow: 0 16px 32px rgba(0, 0, 0, 0.24);
   transform-origin: center center;
 }
 
@@ -2215,7 +2217,7 @@ code {
 
   .app-content {
     padding: calc(16px + var(--inset-top)) 22px
-      calc(84px + var(--inset-bottom));
+      calc(108px + var(--inset-bottom));
   }
 
   .portal-grid {
@@ -2249,7 +2251,7 @@ code {
 
   .app-content {
     padding: calc(20px + var(--inset-top)) 28px
-      calc(90px + var(--inset-bottom));
+      calc(108px + var(--inset-bottom));
   }
 
   .responsive-two-col {
@@ -2296,8 +2298,8 @@ code {
 
   .course-block,
   .floating-drag-lens {
-    font-size: 10px;
-    padding: 4px 3.5px;
+    font-size: 10.5px;
+    padding: 4px 2px;
   }
 }
 

@@ -162,6 +162,19 @@ function isBetterLocation(candidate: string, current: string): boolean {
   return c.length > cur.length;
 }
 
+function isGhostOrIncompleteRecord(c: CourseItem): boolean {
+  const teacherEmpty = TEACHER_PLACEHOLDERS.has(cleanTeacherName(c.teacher));
+  const loc = (c.location || '').trim();
+  const locEmpty = LOCATION_PLACEHOLDERS.has(loc) || GROUP_TAG_REGEX.test(loc);
+  return teacherEmpty || locEmpty;
+}
+
+function weeksOverlap(a: number[], b: number[]): boolean {
+  if (a.length === 0 || b.length === 0) return true;
+  const setB = new Set(b);
+  return a.some((w) => setB.has(w));
+}
+
 function mergeTwoCourses(existing: CourseItem, incoming: CourseItem): CourseItem {
   const mergedName =
     incoming.name.trim().length > existing.name.trim().length
@@ -183,10 +196,28 @@ function mergeTwoCourses(existing: CourseItem, incoming: CourseItem): CourseItem
     ? incoming.location.trim()
     : existing.location.trim();
 
-  const mergedWeekText =
-    (existing.weekText || '').length >= (incoming.weekText || '').length
-      ? existing.weekText
-      : incoming.weekText;
+  const existingIncomplete = isGhostOrIncompleteRecord(existing);
+  const incomingIncomplete = isGhostOrIncompleteRecord(incoming);
+
+  let mergedWeeks: number[];
+  let mergedWeekText: string | undefined;
+  let preferredColor = existing.color;
+
+  if (existingIncomplete && !incomingIncomplete) {
+    mergedWeeks = incoming.weeks;
+    mergedWeekText = incoming.weekText || existing.weekText;
+    preferredColor = incoming.color || existing.color;
+  } else if (!existingIncomplete && incomingIncomplete) {
+    mergedWeeks = existing.weeks;
+    mergedWeekText = existing.weekText || incoming.weekText;
+    preferredColor = existing.color || incoming.color;
+  } else {
+    mergedWeeks = Array.from(new Set([...existing.weeks, ...incoming.weeks])).sort((a, b) => a - b);
+    mergedWeekText =
+      (existing.weekText || '').length >= (incoming.weekText || '').length
+        ? existing.weekText
+        : incoming.weekText;
+  }
 
   return {
     ...existing,
@@ -195,9 +226,10 @@ function mergeTwoCourses(existing: CourseItem, incoming: CourseItem): CourseItem
     location: mergedLocation || '见教务通知',
     startSection: Math.min(existing.startSection, incoming.startSection),
     endSection: Math.max(existing.endSection, incoming.endSection),
+    weeks: mergedWeeks,
     weekText: mergedWeekText,
     note: existing.note || incoming.note,
-    color: existing.color || pickCourseColor(normalizeBaseCourseName(mergedName) || mergedName),
+    color: preferredColor || pickCourseColor(normalizeBaseCourseName(mergedName) || mergedName),
   };
 }
 
@@ -546,7 +578,7 @@ function parsePlainTextFallback(rawText: string, source: CourseItem['source']): 
 }
 
 /**
- * 按「同星期 + 同周次 + 节次重叠 + 基础课名一致」智能去重并合并残缺/跨节重复课程
+ * 按「同星期 + 周次存在交集 + 节次重叠 + 基础课名一致」智能去重并合并残缺/跨节重复课程
  */
 export function deduplicateAndMergeCourses(courses: CourseItem[]): CourseItem[] {
   const result: CourseItem[] = [];
@@ -558,11 +590,10 @@ export function deduplicateAndMergeCourses(courses: CourseItem[]): CourseItem[] 
       location: (rawCourse.location || '').trim() || '见教务通知',
       weeks: normalizedWeeks,
     };
-    const weeksKey = normalizedWeeks.join(',');
     const matchIdx = result.findIndex(
       (existing) =>
         existing.dayOfWeek === course.dayOfWeek &&
-        existing.weeks.join(',') === weeksKey &&
+        weeksOverlap(existing.weeks, course.weeks) &&
         existing.startSection <= course.endSection &&
         existing.endSection >= course.startSection &&
         isSameCourseEntry(existing.name, course.name),

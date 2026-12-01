@@ -489,6 +489,43 @@ describe('bellMath', () => {
     expect(deduplicateAndMergeCourses(legacyState.courses)).toHaveLength(4);
   });
 
+  it('merges cross-week ghost copies (1-16 weeks) into real HUBU courses (4-16 weeks)', () => {
+    const state = normalizeScheduleState({
+      courses: [
+        {
+          id: 'ghost-cpp',
+          name: '高级语言程序设计',
+          teacher: '待定',
+          location: '见教务通知',
+          dayOfWeek: 1,
+          startSection: 1,
+          endSection: 2,
+          weeks: Array.from({ length: 16 }, (_, i) => i + 1),
+          color: '#4F46E5',
+        },
+        {
+          id: 'real-cpp',
+          name: '高级语言程序设计',
+          teacher: '陈志雄',
+          location: '教4-403',
+          dayOfWeek: 1,
+          startSection: 1,
+          endSection: 2,
+          weeks: [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
+          weekText: '4-16(周)[01-02节]',
+          color: '#2563EB',
+        },
+      ],
+    });
+    expect(state.courses).toHaveLength(1);
+    expect(state.courses[0]).toMatchObject({
+      name: '高级语言程序设计',
+      teacher: '陈志雄',
+      location: '教4-403',
+      weeks: [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
+    });
+  });
+
   it('detects Chrome DevTools ellipsis truncation in pasted payloads', () => {
     const truncated =
       '{"url":"https://jwxt.hubu.edu.cn/jsxsd/xskb/xskb_list.do","htmlParts":["<html><script src=\\"/jsxsd/framework/studen...&zc="]}';
