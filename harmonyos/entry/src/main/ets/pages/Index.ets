@@ -103,7 +103,8 @@ struct Index {
   @StorageProp('safeBottomVp') safeBottomVp: number = 0;
 
   @State portalVisible: boolean = false;
-  @State portalUrl: string = 'http://jwxt.hubu.edu.cn/jsxsd/xskb/xskb_list.do';
+  @State portalMounted: boolean = false;
+  @State portalUrl: string = 'https://jwxt.hubu.edu.cn/jsxsd/xskb/xskb_list.do';
   @State portalTitle: string = '智慧琴园 · 湖北大学';
   @State portalCourseEntry: boolean = true;
   @State portalKeyword: string = '';
@@ -126,12 +127,20 @@ struct Index {
     openPortal: (optionsJson: string): void => {
       try {
         const opts = JSON.parse(optionsJson) as PortalOptions;
-        this.portalUrl = opts.url || 'http://jwxt.hubu.edu.cn/jsxsd/xskb/xskb_list.do';
+        const nextUrl = (opts.url || 'https://jwxt.hubu.edu.cn/jsxsd/xskb/xskb_list.do')
+          .replace(/^http:\/\/jwxt\.hubu\.edu\.cn/, 'https://jwxt.hubu.edu.cn');
+        this.portalUrl = nextUrl;
         this.portalTitle = opts.title || '智慧琴园 · 湖北大学';
         this.portalCourseEntry = opts.isCourseEntry !== false;
         this.portalKeyword = opts.targetKeyword || '';
+        const wasMounted = this.portalMounted;
+        this.portalMounted = true;
         this.portalVisible = true;
+        if (wasMounted) {
+          this.portalController.loadUrl(nextUrl);
+        }
       } catch {
+        this.portalMounted = true;
         this.portalVisible = true;
       }
     },
@@ -207,7 +216,7 @@ struct Index {
       }
       if (currentHref.includes('jwxt.hubu.edu.cn') && !currentHref.includes('xskb_list.do')) {
         promptAction.showToast({ message: '正在前往个人课表查询页…' });
-        this.portalController.loadUrl('http://jwxt.hubu.edu.cn/jsxsd/xskb/xskb_list.do');
+        this.portalController.loadUrl('https://jwxt.hubu.edu.cn/jsxsd/xskb/xskb_list.do');
       } else {
         promptAction.showToast({ message: '请先登录并打开「个人课表查询」页面后再提取' });
       }
@@ -244,7 +253,7 @@ struct Index {
         .width('100%')
         .height('100%')
 
-      if (this.portalVisible) {
+      if (this.portalMounted) {
         Column() {
           Row() {
             Button('关闭')
@@ -253,6 +262,9 @@ struct Index {
               .fontSize(13)
               .height(34)
               .onClick(() => {
+                try {
+                  webview.WebCookieManager.saveCookieAsync().catch(() => {});
+                } catch {}
                 this.portalVisible = false;
                 this.mainController.runJavaScript(
                   'window.__onHarmonyPortalResult && window.__onHarmonyPortalResult("{\\"closedByUser\\":true}");',
@@ -286,6 +298,7 @@ struct Index {
 
           Web({ src: this.portalUrl, controller: this.portalController })
             .domStorageAccess(true)
+            .databaseAccess(true)
             .javaScriptAccess(true)
             .mixedMode(MixedMode.All)
             .javaScriptProxy({
@@ -299,7 +312,16 @@ struct Index {
                 this.portalTitle = event.title;
               }
             })
-            .onPageEnd(() => {
+            .onPageEnd((event) => {
+              try {
+                webview.WebCookieManager.saveCookieAsync().catch(() => {});
+              } catch {}
+              const loaded = event?.url || '';
+              if (loaded.includes('sso.hubu.edu.cn') || loaded.includes('auth.hubu.edu.cn')) {
+                this.portalController.runJavaScript(
+                  '(function(){try{if(window.__hubuRememberAutoChecked)return;var cb=document.getElementById("rememberMe")||document.querySelector("input[type=\\"checkbox\\"][id*=\\"remember\\" i]");if(cb&&!cb.checked){window.__hubuRememberAutoChecked=true;cb.click();}}catch(e){}})();',
+                );
+              }
               if (this.portalKeyword) {
                 const kw = this.portalKeyword.replace(/'/g, '');
                 this.portalController.runJavaScript(
@@ -313,6 +335,7 @@ struct Index {
         .width('100%')
         .height('100%')
         .backgroundColor('#FFFFFF')
+        .visibility(this.portalVisible ? Visibility.Visible : Visibility.None)
       }
     }
     .width('100%')

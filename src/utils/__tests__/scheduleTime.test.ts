@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BELL_SCHEDULE_PRESETS, DEFAULT_SETTINGS } from '../../constants/hubuPresets';
+import { BELL_SCHEDULE_PRESETS, DEFAULT_SETTINGS, HUBU_OFFICIAL_SHORTCUTS } from '../../constants/hubuPresets';
 import { normalizeScheduleState } from '../../hooks/useScheduleStore';
 import { generateBatchBellSchedule, getBreakAfterPeriod } from '../bellMath';
 import {
@@ -218,5 +218,14 @@ describe('v1.4.4 system island mode migration and preview target selection', () 
     expect(preview.dayOffset).toBe(1);
     expect(preview.minutesLeft).toBe(8 * 60 + 40);
     expect(preview.targetTimestamp).toBe(new Date(2026, 11, 2, 8, 0, 0).getTime());
+  });
+});
+
+describe('v1.4.5 HUBU official shortcuts HTTPS & session continuity', () => {
+  it('uses https:// across all official HUBU shortcuts to preserve Secure SSO cookies', () => {
+    expect(HUBU_OFFICIAL_SHORTCUTS.length).toBeGreaterThan(0);
+    for (const item of HUBU_OFFICIAL_SHORTCUTS) {
+      expect(item.url.startsWith('https://')).toBe(true);
+    }
   });
 });

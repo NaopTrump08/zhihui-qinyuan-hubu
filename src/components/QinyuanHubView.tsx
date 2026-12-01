@@ -119,6 +119,9 @@ export const QinyuanHubView: React.FC<QinyuanHubViewProps> = ({
 
         <div className="status-spotlight">
           <div style={{ fontSize: 13.5, fontWeight: 700 }}>一键登录并提取个人课表</div>
+          <div style={{ fontSize: 11.5, opacity: 0.9, marginTop: 4 }}>
+            登录一次自动保持会话与 Cookie，下次直进课表/智慧后勤免重复输密扫码
+          </div>
           <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
             <button
               type="button"

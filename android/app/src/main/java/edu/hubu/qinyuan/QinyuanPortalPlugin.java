@@ -2,8 +2,13 @@ package edu.hubu.qinyuan;
 
 import android.annotation.SuppressLint;
 import android.app.Dialog;
+import android.content.Context;
+import android.content.Intent;
+import android.content.MutableContextWrapper;
+import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -21,6 +26,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
@@ -35,11 +41,46 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import java.util.Iterator;
+import java.util.LinkedHashSet;
+import java.util.Set;
+import org.json.JSONObject;
 
 @CapacitorPlugin(name = "QinyuanPortal")
 public class QinyuanPortalPlugin extends Plugin {
+    private static final String COOKIE_VAULT_PREFS = "hubu_portal_cookie_vault";
+    private static final String KEY_COOKIE_MAP = "cookie_map";
+    private static final String KEY_SAVED_AT = "saved_at";
+    private static final long VAULT_TTL_MS = 30L * 24L * 3600L * 1000L;
+
+    private static final String DEFAULT_TIMETABLE_URL = "https://jwxt.hubu.edu.cn/jsxsd/xskb/xskb_list.do";
+
+    private static final String[] CORE_HUBU_COOKIE_URLS = {
+        "https://sso.hubu.edu.cn/",
+        "https://sso.hubu.edu.cn/lyuapServer/",
+        "https://auth.hubu.edu.cn/",
+        "https://one.hubu.edu.cn/",
+        "https://jwxt.hubu.edu.cn/",
+        "https://jwxt.hubu.edu.cn/jsxsd/",
+        "https://zhhq.hubu.edu.cn/",
+        "https://zhhq.hubu.edu.cn/wap/",
+        "https://jwc.hubu.edu.cn/",
+        "https://lib.hubu.edu.cn/"
+    };
+
+    private static boolean coldStartCookiesRestored = false;
+
     private Dialog portalDialog;
-    private boolean settled;
+    private MutableContextWrapper webViewContextWrapper;
+    private WebView sharedWebView;
+    private PluginCall activeCall;
+    private Button activeExtractBtn;
+    private TextView activeTitleView;
+    private ProgressBar activeProgressBar;
+    private String activeTargetKeyword = "";
+    private boolean settled = true;
+
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     /**
      * 运行在教务/门户页内的提取脚本：
@@ -110,22 +151,45 @@ public class QinyuanPortalPlugin extends Plugin {
         "  }" +
         "})();";
 
+    private static final String REMEMBER_ME_JS =
+        "(function(){" +
+        "  try {" +
+        "    if (window.__hubuRememberAutoChecked) return;" +
+        "    var cb = document.getElementById('rememberMe') || document.querySelector('input[type=\"checkbox\"][id*=\"remember\" i], input[type=\"checkbox\"][name*=\"remember\" i]');" +
+        "    if (cb && !cb.checked) {" +
+        "      window.__hubuRememberAutoChecked = true;" +
+        "      cb.click();" +
+        "    }" +
+        "  } catch (e) {}" +
+        "})();";
+
     @SuppressLint("SetJavaScriptEnabled")
     @PluginMethod
     public void openPortal(PluginCall call) {
-        String url = call.getString("url", "http://jwxt.hubu.edu.cn/jsxsd/xskb/xskb_list.do");
+        String rawUrl = call.getString("url", DEFAULT_TIMETABLE_URL);
+        String url = normalizeHubuUrl(rawUrl);
         String title = call.getString("title", "智慧琴园 · 湖北大学");
         boolean isCourseEntry = call.getBoolean("isCourseEntry", true);
         String targetKeyword = call.getString("targetKeyword", "");
 
-        settled = false;
+        if (getActivity() == null) {
+            call.reject("PORTAL_ACTIVITY_UNAVAILABLE");
+            return;
+        }
 
         getActivity().runOnUiThread(() -> {
             if (portalDialog != null && portalDialog.isShowing()) {
                 portalDialog.dismiss();
             }
 
-            portalDialog = new Dialog(getContext(), android.R.style.Theme_DeviceDefault_Light_NoActionBar);
+            settled = false;
+            activeCall = call;
+            activeTargetKeyword = targetKeyword != null ? targetKeyword : "";
+
+            restoreCookiesOnceOnColdStart();
+
+            Context ctx = getActivity();
+            portalDialog = new Dialog(ctx, android.R.style.Theme_DeviceDefault_Light_NoActionBar);
             Window dialogWindow = portalDialog.getWindow();
             if (dialogWindow != null) {
                 WindowCompat.setDecorFitsSystemWindows(dialogWindow, false);
@@ -145,22 +209,30 @@ public class QinyuanPortalPlugin extends Plugin {
                 }
             }
 
-            LinearLayout root = new LinearLayout(getContext());
+            LinearLayout root = new LinearLayout(ctx);
             root.setOrientation(LinearLayout.VERTICAL);
             root.setBackgroundColor(Color.WHITE);
 
-            float density = getContext().getResources().getDisplayMetrics().density;
-            int padH = Math.round(12 * density);
-            int padV = Math.round(10 * density);
+            float density = ctx.getResources().getDisplayMetrics().density;
+            int padH = Math.round(10 * density);
+            int padV = Math.round(9 * density);
 
-            // 顶部原生操作栏（自动避让挖孔/状态栏）
-            LinearLayout toolbar = new LinearLayout(getContext());
+            // 1. 顶部原生操作栏（分离「后退」与「关闭」，避免重定向栈过深难退出）
+            LinearLayout toolbar = new LinearLayout(ctx);
             toolbar.setOrientation(LinearLayout.HORIZONTAL);
             toolbar.setGravity(Gravity.CENTER_VERTICAL);
             toolbar.setBackgroundColor(Color.parseColor("#0B7050"));
             toolbar.setPadding(padH, Math.round(28 * density), padH, padV);
 
-            Button closeBtn = createToolbarButton("关闭", "#24FFFFFF", Color.WHITE, density);
+            Button backBtn = createToolbarButton("←", "#24FFFFFF", Color.WHITE, density, 10, 5);
+            LinearLayout.LayoutParams backLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            );
+            backLp.setMarginEnd(Math.round(6 * density));
+            toolbar.addView(backBtn, backLp);
+
+            Button closeBtn = createToolbarButton("✕ 关闭", "#24FFFFFF", Color.WHITE, density, 10, 5);
             LinearLayout.LayoutParams closeLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
@@ -168,7 +240,7 @@ public class QinyuanPortalPlugin extends Plugin {
             closeLp.setMarginEnd(Math.round(8 * density));
             toolbar.addView(closeBtn, closeLp);
 
-            TextView titleView = new TextView(getContext());
+            TextView titleView = new TextView(ctx);
             titleView.setText(title);
             titleView.setTextColor(Color.WHITE);
             titleView.setTextSize(14.5f);
@@ -181,12 +253,55 @@ public class QinyuanPortalPlugin extends Plugin {
             );
             toolbar.addView(titleView, titleLp);
 
-            Button extractBtn = createToolbarButton("一键提取课表", "#FFFFFF", Color.parseColor("#0B7050"), density);
+            Button extractBtn = createToolbarButton("一键提取课表", "#FFFFFF", Color.parseColor("#0B7050"), density, 12, 5);
             extractBtn.setVisibility(isCourseEntry ? View.VISIBLE : View.GONE);
             toolbar.addView(extractBtn);
 
+            activeTitleView = titleView;
+            activeExtractBtn = extractBtn;
+
+            // 2. 门户内同会话快捷切换条（不断会话即可一键切换课表 / 智慧后勤 / 办事大厅 / 退出重登）
+            HorizontalScrollView quickStripScroll = new HorizontalScrollView(ctx);
+            quickStripScroll.setHorizontalScrollBarEnabled(false);
+            quickStripScroll.setBackgroundColor(Color.parseColor("#F0FDF4"));
+            LinearLayout quickStrip = new LinearLayout(ctx);
+            quickStrip.setOrientation(LinearLayout.HORIZONTAL);
+            quickStrip.setGravity(Gravity.CENTER_VERTICAL);
+            quickStrip.setPadding(padH, Math.round(6 * density), padH, Math.round(6 * density));
+            quickStripScroll.addView(quickStrip);
+
+            addQuickChip(quickStrip, "个人课表", "#E6F4EF", "#0B7050", density, v -> {
+                if (activeExtractBtn != null) {
+                    activeExtractBtn.setVisibility(View.VISIBLE);
+                }
+                if (sharedWebView != null) {
+                    sharedWebView.loadUrl(DEFAULT_TIMETABLE_URL);
+                }
+            });
+            addQuickChip(quickStrip, "智慧后勤", "#E6F4EF", "#0B7050", density, v -> {
+                if (sharedWebView != null) {
+                    sharedWebView.loadUrl("https://zhhq.hubu.edu.cn/wap/#/index");
+                }
+            });
+            addQuickChip(quickStrip, "办事大厅", "#E6F4EF", "#0B7050", density, v -> {
+                if (sharedWebView != null) {
+                    sharedWebView.loadUrl("https://one.hubu.edu.cn/");
+                }
+            });
+            addQuickChip(quickStrip, "选课中心", "#E6F4EF", "#0B7050", density, v -> {
+                if (sharedWebView != null) {
+                    sharedWebView.loadUrl("https://jwxt.hubu.edu.cn/jsxsd/xsxk/xklc_list");
+                }
+            });
+            addQuickChip(quickStrip, "刷新", "#FFFFFF", "#334155", density, v -> {
+                if (sharedWebView != null) {
+                    sharedWebView.reload();
+                }
+            });
+            addQuickChip(quickStrip, "退出重登", "#FEE2E2", "#B91C1C", density, v -> clearPortalSessionAndReload());
+
             ProgressBar progressBar = new ProgressBar(
-                getContext(),
+                ctx,
                 null,
                 android.R.attr.progressBarStyleHorizontal
             );
@@ -195,8 +310,12 @@ public class QinyuanPortalPlugin extends Plugin {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 Math.round(3 * density)
             ));
+            activeProgressBar = progressBar;
 
-            WebView webView = new WebView(getContext());
+            WebView webView = ensureSharedWebView(ctx);
+            if (webView.getParent() instanceof ViewGroup) {
+                ((ViewGroup) webView.getParent()).removeView(webView);
+            }
             webView.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 0,
@@ -214,116 +333,18 @@ public class QinyuanPortalPlugin extends Plugin {
                 });
             }
 
-            CookieManager cookieManager = CookieManager.getInstance();
-            cookieManager.setAcceptCookie(true);
-            cookieManager.setAcceptThirdPartyCookies(webView, true);
-
-            WebSettings ws = webView.getSettings();
-            ws.setJavaScriptEnabled(true);
-            ws.setDomStorageEnabled(true);
-            ws.setDatabaseEnabled(true);
-            ws.setSupportZoom(true);
-            ws.setBuiltInZoomControls(true);
-            ws.setDisplayZoomControls(false);
-            ws.setUseWideViewPort(true);
-            ws.setLoadWithOverviewMode(true);
-            ws.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
-
-            final Handler mainHandler = new Handler(Looper.getMainLooper());
-            webView.addJavascriptInterface(new Object() {
-                @JavascriptInterface
-                public void onExtractResult(String payloadJson, boolean foundTable, String currentHref) {
-                    mainHandler.post(() -> {
-                        extractBtn.setEnabled(true);
-                        extractBtn.setText("一键提取课表");
-
-                        if (foundTable && payloadJson != null && !payloadJson.isEmpty()) {
-                            if (!settled) {
-                                settled = true;
-                                CookieManager.getInstance().flush();
-                                JSObject ret = new JSObject();
-                                ret.put("extractedPayload", payloadJson);
-                                portalDialog.dismiss();
-                                call.resolve(ret);
-                            }
-                            return;
-                        }
-
-                        // 未在当前页面直接找到课表表格时，不关窗报错，而是给出清晰提示并尝试智能跳转
-                        if (currentHref != null && currentHref.contains("jwxt.hubu.edu.cn") && !currentHref.contains("xskb_list.do")) {
-                            Toast.makeText(getContext(), "未在当前子页检测到课表，正跳转个人课表查询页…", Toast.LENGTH_SHORT).show();
-                            webView.loadUrl("http://jwxt.hubu.edu.cn/jsxsd/xskb/xskb_list.do");
-                        } else if (currentHref != null && (currentHref.contains("auth.hubu.edu.cn") || currentHref.contains("one.hubu.edu.cn"))) {
-                            Toast.makeText(getContext(), "请先完成统一身份认证登录，再进入教务个人课表页面点击提取", Toast.LENGTH_LONG).show();
-                        } else {
-                            Toast.makeText(getContext(), "当前页面暂未加载出课表表格，请确认已打开「个人课表查询」列表", Toast.LENGTH_LONG).show();
-                        }
-                    });
-                }
-            }, "HubuPortalBridge");
-
-            webView.setWebChromeClient(new WebChromeClient() {
-                @Override
-                public void onProgressChanged(WebView view, int newProgress) {
-                    progressBar.setProgress(newProgress);
-                    progressBar.setVisibility(newProgress >= 100 ? View.GONE : View.VISIBLE);
-                }
-            });
-
-            webView.setWebViewClient(new WebViewClient() {
-                @Override
-                public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                    return false;
-                }
-
-                @Override
-                public void onPageFinished(WebView view, String loadedUrl) {
-                    super.onPageFinished(view, loadedUrl);
-                    CookieManager.getInstance().flush();
-                    String pageTitle = view.getTitle();
-                    if (pageTitle != null && !pageTitle.trim().isEmpty()) {
-                        titleView.setText(pageTitle.trim());
-                    }
-                    if (loadedUrl != null && (loadedUrl.contains("jwxt.hubu.edu.cn") || loadedUrl.contains("xskb"))) {
-                        extractBtn.setVisibility(View.VISIBLE);
-                    }
-                    if (targetKeyword != null && !targetKeyword.isEmpty()) {
-                        String kwEscaped = targetKeyword.replace("'", "");
-                        String hlJs = "(function(){var kw='" + kwEscaped + "';if(!kw)return;" +
-                            "var els=document.querySelectorAll('a,button,div,span');" +
-                            "for(var i=0;i<els.length;i++){var t=(els[i].innerText||'').trim();" +
-                            "if(t.length>0&&t.length<24&&t.indexOf(kw)>=0){" +
-                            "els[i].style.outline='2px solid #10B981';els[i].style.borderRadius='8px';" +
-                            "try{els[i].scrollIntoView({behavior:'smooth',block:'center'});}catch(e){}" +
-                            "break;}}})();";
-                        view.evaluateJavascript(hlJs, null);
-                    }
+            backBtn.setOnClickListener(v -> {
+                if (webView.canGoBack()) {
+                    webView.goBack();
+                } else {
+                    resolveCancelledIfPending();
+                    portalDialog.dismiss();
                 }
             });
 
             closeBtn.setOnClickListener(v -> {
-                if (webView.canGoBack()) {
-                    webView.goBack();
-                    return;
-                }
-                if (!settled) {
-                    settled = true;
-                    JSObject ret = new JSObject();
-                    ret.put("closedByUser", true);
-                    call.resolve(ret);
-                }
+                resolveCancelledIfPending();
                 portalDialog.dismiss();
-            });
-
-            closeBtn.setOnLongClickListener(v -> {
-                if (!settled) {
-                    settled = true;
-                    JSObject ret = new JSObject();
-                    ret.put("closedByUser", true);
-                    call.resolve(ret);
-                }
-                portalDialog.dismiss();
-                return true;
             });
 
             extractBtn.setOnClickListener(v -> {
@@ -333,25 +354,383 @@ public class QinyuanPortalPlugin extends Plugin {
             });
 
             portalDialog.setOnDismissListener(d -> {
-                webView.destroy();
-                if (!settled) {
-                    settled = true;
-                    JSObject ret = new JSObject();
-                    ret.put("closedByUser", true);
-                    call.resolve(ret);
+                if (sharedWebView != null) {
+                    persistPortalCookies(sharedWebView.getUrl());
+                    if (sharedWebView.getParent() instanceof ViewGroup) {
+                        ((ViewGroup) sharedWebView.getParent()).removeView(sharedWebView);
+                    }
+                    if (webViewContextWrapper != null && getContext() != null) {
+                        webViewContextWrapper.setBaseContext(getContext().getApplicationContext());
+                    }
                 }
+                activeExtractBtn = null;
+                activeTitleView = null;
+                activeProgressBar = null;
+                resolveCancelledIfPending();
             });
 
             root.addView(toolbar);
+            root.addView(quickStripScroll);
             root.addView(progressBar);
             root.addView(webView);
             portalDialog.setContentView(root);
             portalDialog.show();
-            webView.loadUrl(url);
+
+            String existingUrl = webView.getUrl();
+            if (!shouldReuseLoadedUrl(existingUrl, url)) {
+                webView.loadUrl(url);
+            } else {
+                progressBar.setVisibility(View.GONE);
+                String loadedTitle = webView.getTitle();
+                if (loadedTitle != null && !loadedTitle.trim().isEmpty()) {
+                    titleView.setText(loadedTitle.trim());
+                }
+            }
         });
     }
 
-    private Button createToolbarButton(String label, String bgHex, int textColor, float density) {
+    @Override
+    protected void handleOnDestroy() {
+        if (sharedWebView != null) {
+            persistPortalCookies(sharedWebView.getUrl());
+        } else {
+            CookieManager.getInstance().flush();
+        }
+        super.handleOnDestroy();
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private WebView ensureSharedWebView(Context activityCtx) {
+        if (sharedWebView != null) {
+            if (webViewContextWrapper != null) {
+                webViewContextWrapper.setBaseContext(activityCtx);
+            }
+            return sharedWebView;
+        }
+
+        webViewContextWrapper = new MutableContextWrapper(activityCtx);
+        WebView wv = new WebView(webViewContextWrapper);
+
+        CookieManager cookieManager = CookieManager.getInstance();
+        cookieManager.setAcceptCookie(true);
+        cookieManager.setAcceptThirdPartyCookies(wv, true);
+
+        WebSettings ws = wv.getSettings();
+        ws.setJavaScriptEnabled(true);
+        ws.setDomStorageEnabled(true);
+        ws.setDatabaseEnabled(true);
+        ws.setSupportZoom(true);
+        ws.setBuiltInZoomControls(true);
+        ws.setDisplayZoomControls(false);
+        ws.setUseWideViewPort(true);
+        ws.setLoadWithOverviewMode(true);
+        ws.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
+        ws.setCacheMode(WebSettings.LOAD_DEFAULT);
+
+        String defaultUa = ws.getUserAgentString();
+        if (defaultUa != null && !defaultUa.isEmpty()) {
+            ws.setUserAgentString(
+                defaultUa.replace("; wv", "").replace("Version/4.0 ", "")
+            );
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            wv.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_YES);
+        }
+
+        wv.addJavascriptInterface(new Object() {
+            @JavascriptInterface
+            public void onExtractResult(String payloadJson, boolean foundTable, String currentHref) {
+                mainHandler.post(() -> {
+                    if (activeExtractBtn != null) {
+                        activeExtractBtn.setEnabled(true);
+                        activeExtractBtn.setText("一键提取课表");
+                    }
+
+                    if (foundTable && payloadJson != null && !payloadJson.isEmpty()) {
+                        persistPortalCookies(currentHref);
+                        if (!settled && activeCall != null) {
+                            settled = true;
+                            JSObject ret = new JSObject();
+                            ret.put("extractedPayload", payloadJson);
+                            PluginCall targetCall = activeCall;
+                            activeCall = null;
+                            if (portalDialog != null && portalDialog.isShowing()) {
+                                portalDialog.dismiss();
+                            }
+                            targetCall.resolve(ret);
+                        }
+                        return;
+                    }
+
+                    Context toastCtx = getContext();
+                    if (toastCtx == null) return;
+                    if (currentHref != null && currentHref.contains("jwxt.hubu.edu.cn") && !currentHref.contains("xskb_list.do")) {
+                        Toast.makeText(toastCtx, "未在当前子页检测到课表，正跳转个人课表查询页…", Toast.LENGTH_SHORT).show();
+                        wv.loadUrl(DEFAULT_TIMETABLE_URL);
+                    } else if (currentHref != null && (currentHref.contains("sso.hubu.edu.cn") || currentHref.contains("auth.hubu.edu.cn") || currentHref.contains("one.hubu.edu.cn"))) {
+                        Toast.makeText(toastCtx, "请先完成统一身份认证登录，再进入教务个人课表页面点击提取", Toast.LENGTH_LONG).show();
+                    } else {
+                        Toast.makeText(toastCtx, "当前页面暂未加载出课表表格，请确认已打开「个人课表查询」列表", Toast.LENGTH_LONG).show();
+                    }
+                });
+            }
+        }, "HubuPortalBridge");
+
+        wv.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onProgressChanged(WebView view, int newProgress) {
+                if (activeProgressBar != null) {
+                    activeProgressBar.setProgress(newProgress);
+                    activeProgressBar.setVisibility(newProgress >= 100 ? View.GONE : View.VISIBLE);
+                }
+            }
+        });
+
+        wv.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                Uri uri = request != null ? request.getUrl() : null;
+                if (uri == null) return false;
+                String scheme = uri.getScheme();
+                if ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme) || "about".equalsIgnoreCase(scheme)) {
+                    return false;
+                }
+                try {
+                    Intent ext = new Intent(Intent.ACTION_VIEW, uri);
+                    ext.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    getContext().startActivity(ext);
+                } catch (Throwable ignored) {}
+                return true;
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String loadedUrl) {
+                super.onPageFinished(view, loadedUrl);
+                persistPortalCookies(loadedUrl);
+
+                String pageTitle = view.getTitle();
+                if (activeTitleView != null && pageTitle != null && !pageTitle.trim().isEmpty()) {
+                    activeTitleView.setText(pageTitle.trim());
+                }
+                if (activeExtractBtn != null && loadedUrl != null
+                    && (loadedUrl.contains("jwxt.hubu.edu.cn") || loadedUrl.contains("xskb"))) {
+                    activeExtractBtn.setVisibility(View.VISIBLE);
+                }
+
+                if (loadedUrl != null && (loadedUrl.contains("sso.hubu.edu.cn") || loadedUrl.contains("auth.hubu.edu.cn"))) {
+                    view.evaluateJavascript(REMEMBER_ME_JS, null);
+                    mainHandler.postDelayed(() -> {
+                        if (sharedWebView != null) {
+                            sharedWebView.evaluateJavascript(REMEMBER_ME_JS, null);
+                        }
+                    }, 650L);
+                }
+
+                if (activeTargetKeyword != null && !activeTargetKeyword.isEmpty()) {
+                    String kwEscaped = activeTargetKeyword.replace("'", "");
+                    String hlJs = "(function(){var kw='" + kwEscaped + "';if(!kw)return;" +
+                        "var els=document.querySelectorAll('a,button,div,span');" +
+                        "for(var i=0;i<els.length;i++){var t=(els[i].innerText||'').trim();" +
+                        "if(t.length>0&&t.length<24&&t.indexOf(kw)>=0){" +
+                        "els[i].style.outline='2px solid #10B981';els[i].style.borderRadius='8px';" +
+                        "try{els[i].scrollIntoView({behavior:'smooth',block:'center'});}catch(e){}" +
+                        "break;}}})();";
+                    view.evaluateJavascript(hlJs, null);
+                }
+            }
+        });
+
+        sharedWebView = wv;
+        return sharedWebView;
+    }
+
+    private void resolveCancelledIfPending() {
+        if (!settled && activeCall != null) {
+            settled = true;
+            JSObject ret = new JSObject();
+            ret.put("closedByUser", true);
+            PluginCall targetCall = activeCall;
+            activeCall = null;
+            targetCall.resolve(ret);
+        }
+    }
+
+    private void clearPortalSessionAndReload() {
+        try {
+            Context ctx = getContext();
+            if (ctx != null) {
+                ctx.getSharedPreferences(COOKIE_VAULT_PREFS, Context.MODE_PRIVATE)
+                    .edit()
+                    .clear()
+                    .apply();
+            }
+            CookieManager cm = CookieManager.getInstance();
+            cm.removeAllCookies(value -> {
+                cm.flush();
+                mainHandler.post(() -> {
+                    if (sharedWebView != null) {
+                        sharedWebView.evaluateJavascript(
+                            "try{localStorage.clear();sessionStorage.clear();}catch(e){}",
+                            null
+                        );
+                        sharedWebView.loadUrl("https://sso.hubu.edu.cn/");
+                    }
+                    if (getContext() != null) {
+                        Toast.makeText(getContext(), "已清除本地门户登录状态，可重新登录其他账号", Toast.LENGTH_SHORT).show();
+                    }
+                });
+            });
+        } catch (Throwable ignored) {}
+    }
+
+    private void persistPortalCookies(String currentUrl) {
+        try {
+            Context ctx = getContext();
+            if (ctx == null) return;
+            CookieManager cm = CookieManager.getInstance();
+            cm.flush();
+
+            SharedPreferences prefs = ctx.getSharedPreferences(COOKIE_VAULT_PREFS, Context.MODE_PRIVATE);
+            JSONObject map;
+            try {
+                map = new JSONObject(prefs.getString(KEY_COOKIE_MAP, "{}"));
+            } catch (Exception e) {
+                map = new JSONObject();
+            }
+
+            Set<String> urlsToSnapshot = new LinkedHashSet<>();
+            for (String u : CORE_HUBU_COOKIE_URLS) {
+                urlsToSnapshot.add(u);
+            }
+            if (!TextUtils.isEmpty(currentUrl) && (currentUrl.startsWith("http://") || currentUrl.startsWith("https://"))) {
+                Uri uri = Uri.parse(currentUrl);
+                if (uri.getScheme() != null && uri.getHost() != null) {
+                    String origin = uri.getScheme() + "://" + uri.getHost() + "/";
+                    urlsToSnapshot.add(origin);
+                    String path = uri.getPath();
+                    if (path != null && path.length() > 1) {
+                        int secondSlash = path.indexOf('/', 1);
+                        String prefix = secondSlash > 0 ? path.substring(0, secondSlash + 1) : (path + "/");
+                        urlsToSnapshot.add(uri.getScheme() + "://" + uri.getHost() + prefix);
+                    }
+                }
+            }
+
+            for (String targetUrl : urlsToSnapshot) {
+                String cookies = cm.getCookie(targetUrl);
+                if (cookies != null && !cookies.trim().isEmpty()) {
+                    map.put(targetUrl, cookies);
+                } else if (currentUrl != null && currentUrl.startsWith(targetUrl)) {
+                    map.remove(targetUrl);
+                }
+            }
+
+            prefs.edit()
+                .putString(KEY_COOKIE_MAP, map.toString())
+                .putLong(KEY_SAVED_AT, System.currentTimeMillis())
+                .apply();
+        } catch (Throwable ignored) {}
+    }
+
+    private void restoreCookiesOnceOnColdStart() {
+        if (coldStartCookiesRestored) {
+            return;
+        }
+        coldStartCookiesRestored = true;
+
+        try {
+            Context ctx = getContext();
+            if (ctx == null) return;
+            SharedPreferences prefs = ctx.getSharedPreferences(COOKIE_VAULT_PREFS, Context.MODE_PRIVATE);
+            long savedAt = prefs.getLong(KEY_SAVED_AT, 0L);
+            if (savedAt <= 0L || System.currentTimeMillis() - savedAt > VAULT_TTL_MS) {
+                return;
+            }
+            String raw = prefs.getString(KEY_COOKIE_MAP, "{}");
+            JSONObject map = new JSONObject(raw);
+            CookieManager cm = CookieManager.getInstance();
+            cm.setAcceptCookie(true);
+
+            Iterator<String> keys = map.keys();
+            while (keys.hasNext()) {
+                String targetUrl = keys.next();
+                String savedCookies = map.optString(targetUrl, "");
+                if (TextUtils.isEmpty(savedCookies)) continue;
+
+                String live = cm.getCookie(targetUrl);
+                String compactLive = live != null ? (";" + live).replace(" ", "") : "";
+
+                String[] pairs = savedCookies.split(";");
+                for (String rawPair : pairs) {
+                    String pair = rawPair.trim();
+                    if (pair.isEmpty()) continue;
+                    int eq = pair.indexOf('=');
+                    if (eq <= 0) continue;
+                    String name = pair.substring(0, eq).trim();
+                    if (compactLive.indexOf(";" + name + "=") < 0) {
+                        cm.setCookie(targetUrl, pair);
+                    }
+                }
+            }
+            cm.flush();
+        } catch (Throwable ignored) {}
+    }
+
+    private static String normalizeHubuUrl(String url) {
+        if (TextUtils.isEmpty(url)) {
+            return DEFAULT_TIMETABLE_URL;
+        }
+        if (url.startsWith("http://jwxt.hubu.edu.cn")) {
+            return "https://jwxt.hubu.edu.cn" + url.substring("http://jwxt.hubu.edu.cn".length());
+        }
+        return url;
+    }
+
+    private static boolean shouldReuseLoadedUrl(String existingUrl, String requestedUrl) {
+        if (TextUtils.isEmpty(existingUrl) || "about:blank".equals(existingUrl) || TextUtils.isEmpty(requestedUrl)) {
+            return false;
+        }
+        String a = existingUrl.endsWith("/") ? existingUrl.substring(0, existingUrl.length() - 1) : existingUrl;
+        String b = requestedUrl.endsWith("/") ? requestedUrl.substring(0, requestedUrl.length() - 1) : requestedUrl;
+        return a.equals(b);
+    }
+
+    private void addQuickChip(
+        LinearLayout parent,
+        String label,
+        String bgHex,
+        String textHex,
+        float density,
+        View.OnClickListener onClick
+    ) {
+        TextView chip = new TextView(parent.getContext());
+        chip.setText(label);
+        chip.setTextSize(12f);
+        chip.setTextColor(Color.parseColor(textHex));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(Color.parseColor(bgHex));
+        bg.setCornerRadius(Math.round(14 * density));
+        bg.setStroke(Math.round(1 * density), Color.parseColor("#D1FAE5"));
+        chip.setBackground(bg);
+        chip.setPadding(Math.round(10 * density), Math.round(4 * density), Math.round(10 * density), Math.round(4 * density));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        );
+        lp.setMarginEnd(Math.round(6 * density));
+        chip.setOnClickListener(onClick);
+        parent.addView(chip, lp);
+    }
+
+    private Button createToolbarButton(
+        String label,
+        String bgHex,
+        int textColor,
+        float density,
+        int padHDp,
+        int padVDp
+    ) {
         Button btn = new Button(getContext());
         btn.setText(label);
         btn.setAllCaps(false);
@@ -361,11 +740,13 @@ public class QinyuanPortalPlugin extends Plugin {
         bg.setColor(Color.parseColor(bgHex));
         bg.setCornerRadius(Math.round(16 * density));
         btn.setBackground(bg);
-        int ph = Math.round(12 * density);
-        int pv = Math.round(5 * density);
+        int ph = Math.round(padHDp * density);
+        int pv = Math.round(padVDp * density);
         btn.setPadding(ph, pv, ph, pv);
         btn.setMinHeight(0);
         btn.setMinimumHeight(0);
+        btn.setMinWidth(0);
+        btn.setMinimumWidth(0);
         return btn;
     }
 }

@@ -60,22 +60,22 @@ jobs:
 
       - name: Package Android APK and HarmonyOS project zip
         run: |
-          cp android/app/build/outputs/apk/release/app-release.apk zhihui-qinyuan-v1.4.4.apk
-          zip -qr zhihui-qinyuan-harmonyos-v1.4.4.zip harmonyos
+          cp android/app/build/outputs/apk/release/app-release.apk zhihui-qinyuan-v1.4.5.apk
+          zip -qr zhihui-qinyuan-harmonyos-v1.4.5.zip harmonyos
 
       - name: Upload Android APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: zhihui-qinyuan-apk
-          path: zhihui-qinyuan-v1.4.4.apk
+          path: zhihui-qinyuan-v1.4.5.apk
 
       - name: Upload HarmonyOS project artifact
         uses: actions/upload-artifact@v4
         with:
           name: zhihui-qinyuan-harmonyos
-          path: zhihui-qinyuan-harmonyos-v1.4.4.zip
+          path: zhihui-qinyuan-harmonyos-v1.4.5.zip
 
-  # 保留历史 Release，只创建或更新独立的 v1.4.4
+  # 保留历史 Release，只创建或更新独立的 v1.4.5
   publish-release:
     needs: [build-android]
     runs-on: ubuntu-latest
@@ -90,21 +90,20 @@ jobs:
         with:
           name: zhihui-qinyuan-harmonyos
 
-      - name: Publish GitHub Release v1.4.4
+      - name: Publish GitHub Release v1.4.5
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.4.4
-          name: 智慧琴园 v1.4.4（100% 真·系统灵动岛与原子岛 · 听歌智能避让共存 · 彻底移除悬浮窗）
+          tag_name: v1.4.5
+          name: 智慧琴园 v1.4.5（校园门户持久化免重复登录扫码 · 真·系统原子岛与听歌智能共存）
           make_latest: "true"
           fail_on_unmatched_files: true
           body: |
-            智慧琴园 v1.4.4 更新：
-            - 彻底移除 App 悬浮窗（`SYSTEM_ALERT_WINDOW` / `TYPE_APPLICATION_OVERLAY`），100% 由 Android SystemUI 原生托管（支持 vivo OriginOS 原子岛 / `notification.superx`、Android 16 实况更新、小米澎湃焦点岛、OPPO 流体云与 WakeUp 状态栏实时倒计时），再也不会与系统原子岛冲突遮挡，同时也扫清华为应用市场高危悬浮窗权限驳回风险
-            - 修复听歌时冲突：新增 `AudioManager` 播放状态监听，默认「智能系统岛」模式下未听歌直登 vivo 原子岛（修复 `playbackSpeed = 1.0f` 实时推进进度条且绝不抢音频焦点），检测到听歌毫秒级自动让出原子岛给音乐软件，平滑切为系统实况通知栏；亦可手动切换 WakeUp 原生实况通知栏或始终并列收纳于原子岛内滑动切换
-            - 修复预览与常驻选课：修复点击「立即测试系统灵动岛」误选周一课程显示「5天8小时后」的 Bug，改为精准锁定真正即将开课的下一节，并仅在今日/明日有课时常驻不刷屏
+            智慧琴园 v1.4.5 更新：
+            - 校园统一身份认证（SSO / 教务 / 智慧后勤）持久化保活：复用常驻内置 WebView（关闭弹窗不再销毁会话）+ 冷启动自动还原 `sso.hubu.edu.cn` / `CASTGC` / `session` / `JSESSIONID` 会话 Cookie 保险箱 + 默认全站 HTTPS 直连 + 自动勾选「记住登录」+ 支持系统密码自动填充；门户顶部新增「个人课表 / 智慧后勤 / 办事大厅 / 退出重登」一键切换条，登录一次持续免重复输密码扫码
+            - 包含 v1.4.4 全部系统级灵动岛升级：彻底移除悬浮窗权限（`SYSTEM_ALERT_WINDOW` / `TYPE_APPLICATION_OVERLAY`），100% 由 Android SystemUI 原生托管（支持 vivo 原子岛 `playbackSpeed = 1.0f` 与听歌智能避让共存、WakeUp 实况通知栏），修复「5天8小时后」选课预览 Bug
             - 完整保留永久签名，直接覆盖安装即可升级
 
             该软件著作权归@余奕铭(2556551772)所有
           files: |
-            zhihui-qinyuan-v1.4.4.apk
-            zhihui-qinyuan-harmonyos-v1.4.4.zip
+            zhihui-qinyuan-v1.4.5.apk
+            zhihui-qinyuan-harmonyos-v1.4.5.zip
