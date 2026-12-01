@@ -493,7 +493,7 @@ export function App() {
               currentWeek={currentWeek}
               onUpdateSettings={updateSettings}
               onTriggerIslandPreview={() => {
-                setIslandPreviewReq({ nonce: Date.now(), course: state.courses[0] });
+                setIslandPreviewReq({ nonce: Date.now() });
               }}
               onOpenImport={() => switchTab('import')}
               onOpenStandaloneWidget={() => setStandaloneWidgetMode(true)}

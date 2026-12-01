@@ -24,7 +24,6 @@ import {
   getIslandPermissionStatus,
   isAndroidNative,
   openSystemNotificationSettings,
-  openSystemOverlaySettings,
   requestIslandNotificationPermission,
   requestSystemBatteryKeepAlive,
   type IslandPermissionStatus,
@@ -67,23 +66,18 @@ const ISLAND_MODE_OPTIONS: Array<{
 }> = [
   {
     id: 'system-hybrid',
-    label: '智能双引擎（推荐）',
-    hint: '未开悬浮窗自动直登 vivo 原子岛/系统实况岛；开启悬浮窗后升级顶部挖孔融合真胶囊',
-  },
-  {
-    id: 'origin-media',
-    label: '原子岛/媒体岛直连',
-    hint: '免悬浮窗权限，通过系统媒体会话直登 vivo OriginOS 原子岛与锁屏控制胶囊（绝不打断音乐）',
-  },
-  {
-    id: 'overlay-capsule',
-    label: '全局挖孔悬浮胶囊',
-    hint: '跨手机桌面与微信等所有应用顶部常驻黑色挖孔真胶囊，可点击展开与拖动微调位置',
+    label: '智能系统岛（自动避让听歌 · 推荐）',
+    hint: '100% Android SystemUI 原生托管（已彻底移除悬浮窗）：平时直登 vivo 原子岛/系统媒体岛；一旦检测到听歌毫秒级自动让出原子岛给音乐，平滑切换为系统实况通知栏，绝不遮挡冲突。',
   },
   {
     id: 'wakeup-classic',
-    label: 'WakeUp 常驻通知栏',
-    hint: '类似 WakeUp 课程表的常驻状态栏倒计时、通知卡片与多厂商实况通知',
+    label: 'WakeUp 原生实况通知栏',
+    hint: '与 WakeUp 课程表一致：仅使用系统状态栏倒计时与常驻实况通知（支持 Android 16 实况、OriginOS 原子通知、澎湃焦点岛、流体云），完全不进媒体岛，与听歌彻底互不干扰。',
+  },
+  {
+    id: 'origin-media',
+    label: '常驻原子岛（与音乐岛内并列切换）',
+    hint: '始终通过系统媒体会话驻留 vivo OriginOS 原子岛（不抢音频焦点、绝不打断听歌）；听歌时由系统原子岛原生收纳为双卡片，可在原子岛上左右滑动切换音乐与下节课。',
   },
 ];
 
@@ -144,7 +138,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const nativeAndroid = isAndroidNative();
   const [permStatus, setPermStatus] = useState<IslandPermissionStatus>({
     notificationsGranted: true,
-    overlayGranted: false,
     canScheduleExact: true,
     ignoringBatteryOptimizations: false,
   });
@@ -623,7 +616,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <label className="form-label">系统灵动岛上岛方式（退出软件后仍常驻）</label>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 6 }}>
               {ISLAND_MODE_OPTIONS.map((opt) => {
-                const active = (island.islandMode || 'system-hybrid') === opt.id;
+                const currentMode =
+                  ISLAND_MODE_OPTIONS.some((o) => o.id === island.islandMode)
+                    ? island.islandMode
+                    : 'system-hybrid';
+                const active = currentMode === opt.id;
                 return (
                   <button
                     key={opt.id}
@@ -640,7 +637,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               {
                 (
                   ISLAND_MODE_OPTIONS.find(
-                    (o) => o.id === (island.islandMode || 'system-hybrid'),
+                    (o) => o.id === island.islandMode,
                   ) || ISLAND_MODE_OPTIONS[0]
                 ).hint
               }
@@ -693,7 +690,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         {nativeAndroid && (
           <div style={{ marginBottom: 12 }}>
             <div className="form-label" style={{ marginBottom: 6 }}>
-              退出软件不掉岛 · 三步系统授权
+              系统级常驻 · 两步权限设置（零悬浮窗、不挡听歌）
             </div>
             <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap' }}>
               <button
@@ -705,14 +702,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   const ok = await requestIslandNotificationPermission();
                   const st = await getIslandPermissionStatus();
                   setPermStatus(st);
-                  if (!ok) {
+                  if (ok) {
+                    await openSystemNotificationSettings();
+                    onNotify('可在系统通知页确认「原子通知 / 锁屏通知 / 实况通知」均已开启');
+                  } else {
                     await openSystemNotificationSettings();
                   }
                 }}
               >
                 {permStatus.notificationsGranted
-                  ? '✓ 1. 通知权限已开启'
-                  : '1. 授权通知与实况窗'}
+                  ? '✓ 1. 系统通知已开启（点此检查原子通知）'
+                  : '1. 授权系统通知与实况窗'}
               </button>
 
               <button
@@ -729,21 +729,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               >
                 {permStatus.ignoringBatteryOptimizations
                   ? '✓ 2. 后台保活已开启'
-                  : '2. 开启后台保活（退出不掉岛）'}
-              </button>
-
-              <button
-                type="button"
-                className={`btn btn-sm ${
-                  permStatus.overlayGranted ? 'btn-outline' : 'btn-primary'
-                }`}
-                onClick={async () => {
-                  await openSystemOverlaySettings();
-                }}
-              >
-                {permStatus.overlayGranted
-                  ? '✓ 3. 全局悬浮灵动岛已开启'
-                  : '3. 授权全局挖孔悬浮窗'}
+                  : '2. 开启后台保活（退出不掉线）'}
               </button>
             </div>
           </div>
@@ -758,21 +744,28 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 updateIsland({ enabled: true, enableSystemNotification: true });
               }
               const ok = await requestIslandNotificationPermission();
-              if (!ok && !permStatus.overlayGranted) {
-                onNotify('请先授予通知权限或全局悬浮窗权限，再测试系统灵动岛');
+              if (!ok) {
+                onNotify('请先授予系统通知权限，才能在手机系统级显示实况提醒');
               }
               onTriggerIslandPreview();
               if (nativeAndroid) {
                 const st = await getIslandPermissionStatus();
                 setPermStatus(st);
-                if (st.overlayGranted) {
-                  onNotify(
-                    '已激活系统级挖孔悬浮灵动岛（持续 3 分钟），现在直接按 Home 键回到桌面或打开微信即可看到！',
-                  );
-                } else if (st.notificationsGranted) {
-                  onNotify(
-                    '已激活系统原子岛/实况通知（持续 3 分钟），请按 Home 键退回桌面查看状态栏或原子岛；如需挖孔悬浮胶囊请点第 3 步授权！',
-                  );
+                if (st.notificationsGranted) {
+                  const currentMode = island.islandMode;
+                  if (currentMode === 'wakeup-classic') {
+                    onNotify(
+                      '已发送系统实况常驻通知（持续 3 分钟），请按 Home 键看顶部状态栏与下拉通知栏！',
+                    );
+                  } else if (currentMode === 'origin-media') {
+                    onNotify(
+                      '已上 vivo 原子岛（持续 3 分钟），听歌时系统会自动并列收纳，可在岛上左右滑动切换！',
+                    );
+                  } else {
+                    onNotify(
+                      '已激活真·系统灵动岛（持续 3 分钟）：未听歌时登系统原子岛，听歌时自动让位切为实况通知！',
+                    );
+                  }
                 }
               }
             }}

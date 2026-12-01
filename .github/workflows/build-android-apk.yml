@@ -60,22 +60,22 @@ jobs:
 
       - name: Package Android APK and HarmonyOS project zip
         run: |
-          cp android/app/build/outputs/apk/release/app-release.apk zhihui-qinyuan-v1.4.3.apk
-          zip -qr zhihui-qinyuan-harmonyos-v1.4.3.zip harmonyos
+          cp android/app/build/outputs/apk/release/app-release.apk zhihui-qinyuan-v1.4.4.apk
+          zip -qr zhihui-qinyuan-harmonyos-v1.4.4.zip harmonyos
 
       - name: Upload Android APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: zhihui-qinyuan-apk
-          path: zhihui-qinyuan-v1.4.3.apk
+          path: zhihui-qinyuan-v1.4.4.apk
 
       - name: Upload HarmonyOS project artifact
         uses: actions/upload-artifact@v4
         with:
           name: zhihui-qinyuan-harmonyos
-          path: zhihui-qinyuan-harmonyos-v1.4.3.zip
+          path: zhihui-qinyuan-harmonyos-v1.4.4.zip
 
-  # 保留历史 Release，只创建或更新独立的 v1.4.3
+  # 保留历史 Release，只创建或更新独立的 v1.4.4
   publish-release:
     needs: [build-android]
     runs-on: ubuntu-latest
@@ -90,21 +90,21 @@ jobs:
         with:
           name: zhihui-qinyuan-harmonyos
 
-      - name: Publish GitHub Release v1.4.3
+      - name: Publish GitHub Release v1.4.4
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.4.3
-          name: 智慧琴园 v1.4.3（对齐 WakeUp 马卡龙清晰排版 · 高对比磨砂底栏 · 彻底清除幽灵叠课）
+          tag_name: v1.4.4
+          name: 智慧琴园 v1.4.4（100% 真·系统灵动岛与原子岛 · 听歌智能避让共存 · 彻底移除悬浮窗）
           make_latest: "true"
           fail_on_unmatched_files: true
           body: |
-            智慧琴园 v1.4.3 更新：
-            - 对齐 WakeUp 课程表卡片视觉：采用 100% 不透明柔和马卡龙纯色填充 + 深炭黑高对比锐利字体 + 居中自然多行排布，收窄左侧节次轴并拉高单节行高（68px），课程全名、@上课地点、授课老师一眼清晰、零虚影
-            - 彻底解决全格 `+1` 与重叠压暗问题：支持跨周集幽灵副本（如 `1-16周` 残缺记录 vs `4-16周` 完整记录）自动无损合并，并在课表渲染层确保同一时间槽绝不叠画多张半透明卡片
-            - 修复底部菜单栏文字透底重叠：提升悬浮底栏磨砂遮蔽度至 88%（20px 柔雾模糊），并加大课表底部滚动留白（108px），滑动时底部卡片不再透过「课表」绿字发花
-            - 完整保留永久签名与 WakeUp 级真·系统常驻灵动岛，直接覆盖安装即可升级并自动修复旧存档
+            智慧琴园 v1.4.4 更新：
+            - 彻底移除 App 悬浮窗（`SYSTEM_ALERT_WINDOW` / `TYPE_APPLICATION_OVERLAY`），100% 由 Android SystemUI 原生托管（支持 vivo OriginOS 原子岛 / `notification.superx`、Android 16 实况更新、小米澎湃焦点岛、OPPO 流体云与 WakeUp 状态栏实时倒计时），再也不会与系统原子岛冲突遮挡，同时也扫清华为应用市场高危悬浮窗权限驳回风险
+            - 修复听歌时冲突：新增 `AudioManager` 播放状态监听，默认「智能系统岛」模式下未听歌直登 vivo 原子岛（修复 `playbackSpeed = 1.0f` 实时推进进度条且绝不抢音频焦点），检测到听歌毫秒级自动让出原子岛给音乐软件，平滑切为系统实况通知栏；亦可手动切换 WakeUp 原生实况通知栏或始终并列收纳于原子岛内滑动切换
+            - 修复预览与常驻选课：修复点击「立即测试系统灵动岛」误选周一课程显示「5天8小时后」的 Bug，改为精准锁定真正即将开课的下一节，并仅在今日/明日有课时常驻不刷屏
+            - 完整保留永久签名，直接覆盖安装即可升级
 
             该软件著作权归@余奕铭(2556551772)所有
           files: |
-            zhihui-qinyuan-v1.4.3.apk
-            zhihui-qinyuan-harmonyos-v1.4.3.zip
+            zhihui-qinyuan-v1.4.4.apk
+            zhihui-qinyuan-harmonyos-v1.4.4.zip

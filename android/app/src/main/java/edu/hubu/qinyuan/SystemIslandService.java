@@ -11,11 +11,9 @@ import android.content.SharedPreferences;
 import android.content.pm.ServiceInfo;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
-import android.graphics.Color;
-import android.graphics.PixelFormat;
-import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.Icon;
+import android.media.AudioManager;
+import android.media.AudioPlaybackConfiguration;
 import android.media.MediaMetadata;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
@@ -25,32 +23,22 @@ import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.SystemClock;
-import android.provider.Settings;
 import android.text.TextUtils;
-import android.view.Gravity;
-import android.view.MotionEvent;
-import android.view.View;
-import android.view.WindowManager;
-import android.widget.FrameLayout;
-import android.widget.LinearLayout;
-import android.widget.ProgressBar;
-import android.widget.TextView;
 import java.util.Calendar;
 import java.util.HashMap;
-import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * 智慧琴园 WakeUp 级系统常驻灵动岛后台守护服务。
+ * 智慧琴园 WakeUp 级 100% 真·系统级灵动岛后台守护服务。
  * 特点：
  * 1. 纯 Java 独立课表计算引擎：保存完整课表与作息后，退出/划掉 App 依然在后台按 30s 精度与精确闹钟自主刷新与切换课程。
- * 2. 三引擎兼容上岛：
- *    - vivo OriginOS 原子岛 / 系统媒体实况岛（免悬浮窗权限、不抢音频焦点）
- *    - 多厂商系统级灵动岛通知协议（Android 16 Promoted / 小米澎湃焦点岛 / OPPO 流体云 / 荣耀胶囊 / vivo SuperX）
- *    - 全局硬件挖孔融合黑胶囊（授予悬浮窗后跨桌面与全应用置顶，支持点击展开、拖动位置、上滑收起）
+ * 2. 零悬浮窗、零遮挡、全系统 UI 原生托管：
+ *    - vivo OriginOS 原子岛 / 原子随身听媒体桥接（playbackSpeed = 1.0f 实时推进进度条，绝不抢音频焦点）
+ *    - AudioManager 听歌自动感知避让：默认 system-hybrid 模式下检测到听歌立即让出原子岛给音乐，无缝切为系统实况通知栏
+ *    - 多厂商系统级实况通知协议（Android 16 Promoted / vivo notification.superx / 小米澎湃焦点岛 / OPPO 流体云 / WakeUp 状态栏倒计时）
  * 3. START_STICKY + stopWithTask="false" + onTaskRemoved 自唤醒 + AlarmManager 精确跨时段唤醒。
  */
 public class SystemIslandService extends Service {
@@ -60,28 +48,12 @@ public class SystemIslandService extends Service {
     public static final String ACTION_DISMISS = "edu.hubu.qinyuan.ISLAND_DISMISS";
     public static final String ACTION_STOP_ALL = "edu.hubu.qinyuan.ISLAND_STOP_ALL";
 
-    private static final String[] WEEKDAY_CN = {"周一", "周二", "周三", "周四", "周五", "周六", "周日"};
-
-    private WindowManager windowManager;
-    private View overlayView;
-    private WindowManager.LayoutParams overlayParams;
-
-    private LinearLayout compactRow;
-    private LinearLayout expandedBox;
-    private View indicatorDot;
-    private TextView compactTitleView;
-    private TextView compactTimeView;
-
-    private TextView expBadgeView;
-    private TextView expTimeView;
-    private TextView expTitleView;
-    private TextView expSubtitleView;
-    private ProgressBar expProgressBar;
-
     private MediaSession mediaSession;
     private Bitmap cachedLogoBitmap;
+    private AudioManager audioManager;
+    private AudioManager.AudioPlaybackCallback audioCallback;
+    private boolean lastMusicActive = false;
 
-    private boolean isExpanded = false;
     private boolean inForeground = false;
     private String lastPostedKey = "";
     private IslandRenderModel currentModel = null;
@@ -91,6 +63,16 @@ public class SystemIslandService extends Service {
         @Override
         public void run() {
             evaluateAndRender(true);
+        }
+    };
+
+    private final Runnable musicRecheckRunnable = new Runnable() {
+        @Override
+        public void run() {
+            boolean musicNow = isExternalMusicPlaying();
+            if (musicNow != lastMusicActive) {
+                evaluateAndRender(true);
+            }
         }
     };
 
@@ -107,6 +89,8 @@ public class SystemIslandService extends Service {
         boolean isPreview;
         int progressPercent;
         long targetEpochMs;
+        long windowStartEpochMs;
+        long windowEndEpochMs;
         long nextStateChangeMs;
         boolean silentUpdate;
         String islandMode;
@@ -130,11 +114,11 @@ public class SystemIslandService extends Service {
         long endEpochMs;
     }
 
-    public static boolean canDrawOverlay(Context context) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
-            return true;
+    public static String normalizeIslandMode(String mode) {
+        if ("origin-media".equals(mode) || "wakeup-classic".equals(mode)) {
+            return mode;
         }
-        return Settings.canDrawOverlays(context);
+        return "system-hybrid";
     }
 
     /**
@@ -202,6 +186,27 @@ public class SystemIslandService extends Service {
     }
 
     @Override
+    public void onCreate() {
+        super.onCreate();
+        audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && audioManager != null) {
+            audioCallback = new AudioManager.AudioPlaybackCallback() {
+                @Override
+                public void onPlaybackConfigChanged(List<AudioPlaybackConfiguration> configs) {
+                    super.onPlaybackConfigChanged(configs);
+                    handler.removeCallbacks(musicRecheckRunnable);
+                    handler.postDelayed(musicRecheckRunnable, 280L);
+                }
+            };
+            try {
+                audioManager.registerAudioPlaybackCallback(audioCallback, handler);
+            } catch (Throwable ignored) {
+                audioCallback = null;
+            }
+        }
+    }
+
+    @Override
     public IBinder onBind(Intent intent) {
         return null;
     }
@@ -234,20 +239,24 @@ public class SystemIslandService extends Service {
         }
 
         if (ACTION_SHOW.equals(action) && intent != null) {
+            long nowMs = System.currentTimeMillis();
             IslandRenderModel direct = new IslandRenderModel();
-            direct.slotKey = "direct_" + System.currentTimeMillis();
+            direct.slotKey = "direct_" + nowMs;
             direct.title = safeStr(intent.getStringExtra("title"), "智慧琴园课程提醒");
             direct.subtitle = safeStr(intent.getStringExtra("subtitle"), "");
             direct.badge = safeStr(intent.getStringExtra("badge"), "课前提醒");
             direct.isOngoing = intent.getBooleanExtra("isOngoing", false);
-            direct.targetEpochMs = intent.getLongExtra("targetEpochMs", 0L);
+            direct.targetEpochMs = intent.getLongExtra("targetEpochMs", nowMs + 15 * 60_000L);
+            direct.windowEndEpochMs = direct.targetEpochMs > nowMs ? direct.targetEpochMs : (nowMs + 15 * 60_000L);
+            direct.windowStartEpochMs = nowMs - 60_000L;
             direct.compactTimeText = formatCompactCountdown(direct.targetEpochMs, direct.isOngoing);
             direct.shortChip = safeStr(intent.getStringExtra("shortChip"), direct.compactTimeText);
             direct.progressPercent = 40;
-            direct.islandMode = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .getString("islandMode", "system-hybrid");
+            direct.islandMode = normalizeIslandMode(
+                getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getString("islandMode", "system-hybrid")
+            );
             renderActiveModel(direct);
-            scheduleNextAlarm(this, System.currentTimeMillis() + 60_000L);
+            scheduleNextAlarm(this, nowMs + 60_000L);
             return START_STICKY;
         }
 
@@ -262,7 +271,7 @@ public class SystemIslandService extends Service {
         if (!prefs.getBoolean("enabled", true)) {
             return;
         }
-        // 在用户划掉最近任务卡片后 1.2 秒投递自唤醒，防止国产系统误杀后台灵动岛
+        // 在用户划掉最近任务卡片后 1.2 秒投递自唤醒，防止国产系统误杀后台系统级灵动岛
         AlarmManager am = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
         if (am != null) {
             Intent revive = new Intent(this, ClassReminderReceiver.class);
@@ -289,17 +298,35 @@ public class SystemIslandService extends Service {
     @Override
     public void onDestroy() {
         handler.removeCallbacks(ticker);
-        removeOverlay();
+        handler.removeCallbacks(musicRecheckRunnable);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && audioManager != null && audioCallback != null) {
+            try {
+                audioManager.unregisterAudioPlaybackCallback(audioCallback);
+            } catch (Throwable ignored) {}
+            audioCallback = null;
+        }
         releaseMediaSession();
         super.onDestroy();
     }
 
     private void shutdownCleanly() {
         handler.removeCallbacks(ticker);
-        removeOverlay();
+        handler.removeCallbacks(musicRecheckRunnable);
         releaseMediaSession();
         stopForegroundCompat();
         stopSelf();
+    }
+
+    private boolean isExternalMusicPlaying() {
+        if (audioManager == null) {
+            audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+        }
+        if (audioManager == null) return false;
+        try {
+            return audioManager.isMusicActive();
+        } catch (Throwable ignored) {
+            return false;
+        }
     }
 
     private void evaluateAndRender(boolean fromTicker) {
@@ -321,7 +348,6 @@ public class SystemIslandService extends Service {
                     : 0;
                 startForegroundSafely(stub, stubType);
             }
-            removeOverlay();
             releaseMediaSession();
             stopForegroundCompat();
             lastPostedKey = "";
@@ -348,10 +374,21 @@ public class SystemIslandService extends Service {
 
     private void renderActiveModel(IslandRenderModel model) {
         currentModel = model;
-        String mode = safeStr(model.islandMode, "system-hybrid");
-        boolean overlayPermitted = canDrawOverlay(this);
-        boolean useOverlay = overlayPermitted && ("overlay-capsule".equals(mode) || "system-hybrid".equals(mode));
-        boolean useMediaIsland = "origin-media".equals(mode) || ("system-hybrid".equals(mode) && !useOverlay);
+        String mode = normalizeIslandMode(model.islandMode);
+        boolean musicActive = isExternalMusicPlaying();
+        lastMusicActive = musicActive;
+
+        boolean useMediaIsland;
+        if ("origin-media".equals(mode)) {
+            // 用户显式选择始终驻留原子岛：听歌时由 OriginOS 原子岛原生收纳多媒体卡片并列切换
+            useMediaIsland = true;
+        } else if ("wakeup-classic".equals(mode)) {
+            // WakeUp 原生系统实况通知栏：永不占用媒体会话
+            useMediaIsland = false;
+        } else {
+            // system-hybrid 智能系统岛：未听歌直登原子岛；检测到听歌自动让出原子岛给音乐，无缝切换系统实况通知
+            useMediaIsland = !musicActive;
+        }
 
         Notification notification;
         int fgsType = 0;
@@ -380,12 +417,6 @@ public class SystemIslandService extends Service {
         }
 
         startForegroundSafely(notification, fgsType);
-
-        if (useOverlay) {
-            showOrUpdateOverlay(model);
-        } else {
-            removeOverlay();
-        }
     }
 
     private void startForegroundSafely(Notification notification, int preferredType) {
@@ -428,13 +459,29 @@ public class SystemIslandService extends Service {
                         dismiss.setAction(ACTION_DISMISS);
                         startService(dismiss);
                     }
+
+                    @Override
+                    public void onPause() {
+                        evaluateAndRender(true);
+                    }
+
+                    @Override
+                    public void onPlay() {
+                        evaluateAndRender(true);
+                    }
                 });
             }
             if (!mediaSession.isActive()) {
                 mediaSession.setActive(true);
             }
 
-            String mediaTitle = model.compactTimeText + " · " + model.title;
+            long nowMs = System.currentTimeMillis();
+            long winStart = model.windowStartEpochMs > 0L ? model.windowStartEpochMs : (nowMs - 60_000L);
+            long winEnd = model.windowEndEpochMs > winStart ? model.windowEndEpochMs : (nowMs + 15 * 60_000L);
+            long durationMs = Math.max(60_000L, winEnd - winStart);
+            long posMs = Math.max(0L, Math.min(durationMs - 1000L, nowMs - winStart));
+
+            String mediaTitle = model.shortChip + " · " + model.title;
             String mediaArtist = TextUtils.isEmpty(model.subtitle) ? "智慧琴园课程守护" : model.subtitle;
 
             if (cachedLogoBitmap == null) {
@@ -444,17 +491,22 @@ public class SystemIslandService extends Service {
             MediaMetadata.Builder meta = new MediaMetadata.Builder()
                 .putString(MediaMetadata.METADATA_KEY_TITLE, mediaTitle)
                 .putString(MediaMetadata.METADATA_KEY_ARTIST, mediaArtist)
-                .putString(MediaMetadata.METADATA_KEY_ALBUM, model.badge)
-                .putLong(MediaMetadata.METADATA_KEY_DURATION, 100_000L);
+                .putString(MediaMetadata.METADATA_KEY_ALBUM, "智慧琴园 · " + model.badge)
+                .putLong(MediaMetadata.METADATA_KEY_DURATION, durationMs);
             if (cachedLogoBitmap != null) {
                 meta.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, cachedLogoBitmap);
             }
             mediaSession.setMetadata(meta.build());
 
-            long posMs = Math.max(0L, Math.min(100_000L, model.progressPercent * 1000L));
+            // 关键：playbackSpeed = 1.0f 才能被 OriginOS 原子岛识别为实时活动会话并持续推进进度条（不抢音频焦点）
             PlaybackState pb = new PlaybackState.Builder()
-                .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_STOP)
-                .setState(PlaybackState.STATE_PLAYING, posMs, 0.0f)
+                .setActions(
+                    PlaybackState.ACTION_PLAY
+                        | PlaybackState.ACTION_PAUSE
+                        | PlaybackState.ACTION_PLAY_PAUSE
+                        | PlaybackState.ACTION_STOP
+                )
+                .setState(PlaybackState.STATE_PLAYING, posMs, 1.0f)
                 .build();
             mediaSession.setPlaybackState(pb);
         } catch (Throwable ignored) {}
@@ -507,14 +559,16 @@ public class SystemIslandService extends Service {
             : new Notification.Builder(this);
 
         builder.setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle(model.compactTimeText + " · " + model.title)
+            .setContentTitle(model.shortChip + " · " + model.title)
             .setContentText(model.subtitle)
             .setSubText(model.badge)
+            .setCategory(Notification.CATEGORY_TRANSPORT)
             .setColor(0xFF0B7050)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setContentIntent(contentPending)
+            .setDeleteIntent(dismissPending)
             .setExtras(extras);
 
         if (model.targetEpochMs > System.currentTimeMillis()) {
@@ -549,289 +603,6 @@ public class SystemIslandService extends Service {
         return builder.build();
     }
 
-    private void showOrUpdateOverlay(IslandRenderModel model) {
-        if (windowManager == null) {
-            windowManager = (WindowManager) getSystemService(WINDOW_SERVICE);
-        }
-        if (windowManager == null) return;
-
-        if (overlayView == null) {
-            buildOverlayView();
-            int type = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
-                ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-                : WindowManager.LayoutParams.TYPE_PHONE;
-
-            SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-            int savedY = prefs.getInt("overlayY", -1);
-            int initialY = savedY >= 0 ? savedY : dp(3);
-
-            overlayParams = new WindowManager.LayoutParams(
-                WindowManager.LayoutParams.WRAP_CONTENT,
-                WindowManager.LayoutParams.WRAP_CONTENT,
-                type,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                    | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
-                    | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-                PixelFormat.TRANSLUCENT
-            );
-            overlayParams.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
-            overlayParams.y = initialY;
-
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                overlayParams.layoutInDisplayCutoutMode =
-                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                overlayParams.layoutInDisplayCutoutMode =
-                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
-            }
-
-            try {
-                windowManager.addView(overlayView, overlayParams);
-            } catch (Throwable ignored) {
-                overlayView = null;
-                return;
-            }
-        }
-
-        bindOverlayData(model);
-    }
-
-    private void buildOverlayView() {
-        FrameLayout root = new FrameLayout(this);
-
-        LinearLayout capsule = new LinearLayout(this);
-        capsule.setOrientation(LinearLayout.VERTICAL);
-        GradientDrawable capsuleBg = new GradientDrawable();
-        capsuleBg.setColor(Color.parseColor("#F505070B"));
-        capsuleBg.setCornerRadius(dp(22));
-        capsuleBg.setStroke(dp(1), Color.parseColor("#2EFFFFFF"));
-        capsule.setBackground(capsuleBg);
-        capsule.setElevation(dp(16));
-        capsule.setPadding(dp(12), dp(6), dp(12), dp(6));
-
-        // 1. 硬件挖孔贴合紧凑胶囊行
-        compactRow = new LinearLayout(this);
-        compactRow.setOrientation(LinearLayout.HORIZONTAL);
-        compactRow.setGravity(Gravity.CENTER_VERTICAL);
-
-        indicatorDot = new View(this);
-        LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(dp(7), dp(7));
-        dotLp.setMarginEnd(dp(7));
-        compactRow.addView(indicatorDot, dotLp);
-
-        compactTitleView = new TextView(this);
-        compactTitleView.setTextSize(12f);
-        compactTitleView.setTypeface(Typeface.DEFAULT_BOLD);
-        compactTitleView.setTextColor(Color.WHITE);
-        compactTitleView.setSingleLine(true);
-        compactTitleView.setEllipsize(TextUtils.TruncateAt.END);
-        compactTitleView.setMaxWidth(dp(136));
-        LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        );
-        titleLp.setMarginEnd(dp(8));
-        compactRow.addView(compactTitleView, titleLp);
-
-        compactTimeView = new TextView(this);
-        compactTimeView.setTextSize(11.5f);
-        compactTimeView.setTypeface(Typeface.DEFAULT_BOLD);
-        compactTimeView.setTextColor(Color.parseColor("#6EE7B7"));
-        compactRow.addView(compactTimeView);
-
-        capsule.addView(compactRow);
-
-        // 2. 点击展开灵动大卡片
-        expandedBox = new LinearLayout(this);
-        expandedBox.setOrientation(LinearLayout.VERTICAL);
-        expandedBox.setVisibility(View.GONE);
-        expandedBox.setMinimumWidth(dp(288));
-        expandedBox.setPadding(dp(4), dp(4), dp(4), dp(4));
-
-        LinearLayout topExpRow = new LinearLayout(this);
-        topExpRow.setOrientation(LinearLayout.HORIZONTAL);
-        topExpRow.setGravity(Gravity.CENTER_VERTICAL);
-
-        expBadgeView = new TextView(this);
-        expBadgeView.setTextSize(11f);
-        expBadgeView.setTypeface(Typeface.DEFAULT_BOLD);
-        expBadgeView.setPadding(dp(8), dp(3), dp(8), dp(3));
-        topExpRow.addView(expBadgeView);
-
-        View spacer = new View(this);
-        topExpRow.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
-
-        expTimeView = new TextView(this);
-        expTimeView.setTextSize(12f);
-        expTimeView.setTypeface(Typeface.DEFAULT_BOLD);
-        expTimeView.setTextColor(Color.parseColor("#6EE7B7"));
-        topExpRow.addView(expTimeView);
-        expandedBox.addView(topExpRow);
-
-        expTitleView = new TextView(this);
-        expTitleView.setTextSize(15f);
-        expTitleView.setTypeface(Typeface.DEFAULT_BOLD);
-        expTitleView.setTextColor(Color.WHITE);
-        expTitleView.setPadding(0, dp(8), 0, dp(2));
-        expandedBox.addView(expTitleView);
-
-        expSubtitleView = new TextView(this);
-        expSubtitleView.setTextSize(12f);
-        expSubtitleView.setTextColor(Color.parseColor("#CBD5E1"));
-        expandedBox.addView(expSubtitleView);
-
-        expProgressBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-        expProgressBar.setMax(100);
-        LinearLayout.LayoutParams pbLp = new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            dp(4)
-        );
-        pbLp.topMargin = dp(8);
-        expandedBox.addView(expProgressBar, pbLp);
-
-        LinearLayout actionRow = new LinearLayout(this);
-        actionRow.setOrientation(LinearLayout.HORIZONTAL);
-        actionRow.setPadding(0, dp(10), 0, dp(2));
-
-        TextView openBtn = createActionPill("打开课表", "#0B7050", Color.WHITE);
-        openBtn.setOnClickListener(v -> {
-            Intent launch = new Intent(this, MainActivity.class);
-            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-            startActivity(launch);
-            isExpanded = false;
-            updateExpansionState();
-        });
-        LinearLayout.LayoutParams openLp = new LinearLayout.LayoutParams(
-            0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
-        );
-        openLp.setMarginEnd(dp(8));
-        actionRow.addView(openBtn, openLp);
-
-        TextView closeBtn = createActionPill("本节收起", "#26FFFFFF", Color.parseColor("#E2E8F0"));
-        closeBtn.setOnClickListener(v -> {
-            isExpanded = false;
-            Intent dismiss = new Intent(this, SystemIslandService.class);
-            dismiss.setAction(ACTION_DISMISS);
-            startService(dismiss);
-        });
-        LinearLayout.LayoutParams closeLp = new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
-        );
-        actionRow.addView(closeBtn, closeLp);
-
-        expandedBox.addView(actionRow);
-        capsule.addView(expandedBox);
-
-        // 支持点按展开 / 上下拖动微调挖孔对齐 / 上滑收起
-        final float[] touchStart = new float[3];
-        final boolean[] dragging = new boolean[1];
-        capsule.setOnTouchListener((v, event) -> {
-            switch (event.getActionMasked()) {
-                case MotionEvent.ACTION_DOWN:
-                    touchStart[0] = event.getRawX();
-                    touchStart[1] = event.getRawY();
-                    touchStart[2] = overlayParams != null ? overlayParams.y : dp(3);
-                    dragging[0] = false;
-                    return true;
-                case MotionEvent.ACTION_MOVE:
-                    float dy = event.getRawY() - touchStart[1];
-                    float dx = event.getRawX() - touchStart[0];
-                    if (Math.abs(dy) > dp(8) || Math.abs(dx) > dp(8)) {
-                        dragging[0] = true;
-                        if (overlayParams != null && windowManager != null) {
-                            overlayParams.y = Math.max(0, Math.min(dp(80), (int) (touchStart[2] + dy)));
-                            try {
-                                windowManager.updateViewLayout(overlayView, overlayParams);
-                            } catch (Throwable ignored) {}
-                        }
-                    }
-                    return true;
-                case MotionEvent.ACTION_UP:
-                    if (!dragging[0]) {
-                        isExpanded = !isExpanded;
-                        updateExpansionState();
-                    } else if (event.getRawY() - touchStart[1] < -dp(34)) {
-                        isExpanded = false;
-                        Intent dismiss = new Intent(this, SystemIslandService.class);
-                        dismiss.setAction(ACTION_DISMISS);
-                        startService(dismiss);
-                    } else if (overlayParams != null) {
-                        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                            .edit()
-                            .putInt("overlayY", overlayParams.y)
-                            .apply();
-                    }
-                    return true;
-                default:
-                    return false;
-            }
-        });
-
-        root.addView(capsule);
-        overlayView = root;
-    }
-
-    private TextView createActionPill(String label, String bgHex, int textColor) {
-        TextView tv = new TextView(this);
-        tv.setText(label);
-        tv.setTextSize(12f);
-        tv.setTypeface(Typeface.DEFAULT_BOLD);
-        tv.setTextColor(textColor);
-        tv.setGravity(Gravity.CENTER);
-        tv.setPadding(dp(12), dp(7), dp(12), dp(7));
-        GradientDrawable gd = new GradientDrawable();
-        gd.setColor(Color.parseColor(bgHex));
-        gd.setCornerRadius(dp(14));
-        tv.setBackground(gd);
-        return tv;
-    }
-
-    private void bindOverlayData(IslandRenderModel model) {
-        if (overlayView == null) return;
-
-        int accentColor = model.isOngoing
-            ? Color.parseColor("#34D399")
-            : (model.isPreview ? Color.parseColor("#38BDF8") : Color.parseColor("#FBBF24"));
-
-        GradientDrawable dotBg = new GradientDrawable();
-        dotBg.setShape(GradientDrawable.OVAL);
-        dotBg.setColor(accentColor);
-        indicatorDot.setBackground(dotBg);
-
-        GradientDrawable badgeBg = new GradientDrawable();
-        badgeBg.setColor(model.isOngoing ? Color.parseColor("#3310B981") : Color.parseColor("#3338BDF8"));
-        badgeBg.setCornerRadius(dp(12));
-        expBadgeView.setBackground(badgeBg);
-        expBadgeView.setTextColor(model.isOngoing ? Color.parseColor("#6EE7B7") : Color.parseColor("#7DD3FC"));
-        expBadgeView.setText(model.badge);
-
-        compactTitleView.setText(model.title);
-        compactTimeView.setText(model.shortChip);
-        compactTimeView.setTextColor(accentColor);
-
-        expTitleView.setText(model.title);
-        expSubtitleView.setText(TextUtils.isEmpty(model.subtitle) ? "点击打开智慧琴园课表" : model.subtitle);
-        expTimeView.setText(model.compactTimeText);
-        expProgressBar.setProgress(Math.max(4, Math.min(100, model.progressPercent)));
-
-        updateExpansionState();
-    }
-
-    private void updateExpansionState() {
-        if (compactRow == null || expandedBox == null) return;
-        compactRow.setVisibility(isExpanded ? View.GONE : View.VISIBLE);
-        expandedBox.setVisibility(isExpanded ? View.VISIBLE : View.GONE);
-    }
-
-    private void removeOverlay() {
-        if (windowManager != null && overlayView != null) {
-            try {
-                windowManager.removeViewImmediate(overlayView);
-            } catch (Throwable ignored) {}
-            overlayView = null;
-        }
-    }
-
     private void stopForegroundCompat() {
         inForeground = false;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
@@ -855,7 +626,7 @@ public class SystemIslandService extends Service {
         int leadMinutes = Math.max(1, prefs.getInt("leadMinutes", 15));
         boolean showOngoing = prefs.getBoolean("showOngoingCountdown", true);
         boolean alwaysShowTodayBar = prefs.getBoolean("alwaysShowTodayBar", true);
-        String islandMode = prefs.getString("islandMode", "system-hybrid");
+        String islandMode = normalizeIslandMode(prefs.getString("islandMode", "system-hybrid"));
         String dismissedKey = prefs.getString("dismissedKey", "");
 
         // 1. 优先响应用户在设置页触发的 3 分钟真系统预览
@@ -870,24 +641,29 @@ public class SystemIslandService extends Service {
                     String teacher = p.optString("teacher", "");
                     String startTime = p.optString("startTime", "08:00");
                     String endTime = p.optString("endTime", "09:40");
+                    boolean isOngoing = p.optBoolean("isOngoing", false);
+                    long startEpoch = p.optLong("startEpochMs", nowMs - 10 * 60_000L);
                     long targetMs = p.optLong("targetTimestamp", nowMs + leadMinutes * 60_000L);
-                    String remain = targetMs > nowMs
-                        ? formatMinutesRemain((int) Math.max(1L, (targetMs - nowMs + 30_000L) / 60_000L))
-                        : (leadMinutes + "分");
+                    long effectiveTarget = targetMs > nowMs ? targetMs : (nowMs + leadMinutes * 60_000L);
+                    String remain = formatMinutesRemain((int) Math.max(1L, (effectiveTarget - nowMs + 30_000L) / 60_000L));
 
                     IslandRenderModel m = new IslandRenderModel();
                     m.slotKey = "preview_" + previewUntil;
                     m.title = name;
                     m.teacher = teacher;
-                    m.badge = "系统灵动岛预览";
-                    m.compactTimeText = remain + "后上课";
-                    m.shortChip = remain + "后";
+                    m.badge = isOngoing ? "正在上课 · 预览" : "即将上课 · 预览";
+                    m.compactTimeText = isOngoing ? ("距下课 " + remain) : (remain + "后上课");
+                    m.shortChip = isOngoing ? ("剩" + remain) : (remain + "后");
                     m.timeRangeText = startTime + "-" + endTime;
                     m.subtitle = buildSubtitle(loc, startTime, endTime, teacher, m.compactTimeText);
-                    m.isOngoing = false;
+                    m.isOngoing = isOngoing;
                     m.isPreview = true;
-                    m.progressPercent = 30;
-                    m.targetEpochMs = targetMs > nowMs ? targetMs : (nowMs + leadMinutes * 60_000L);
+                    m.progressPercent = isOngoing ? 45 : 30;
+                    m.targetEpochMs = effectiveTarget;
+                    m.windowEndEpochMs = effectiveTarget;
+                    m.windowStartEpochMs = isOngoing && startEpoch > 0L && startEpoch < effectiveTarget
+                        ? startEpoch
+                        : Math.min(nowMs - 60_000L, effectiveTarget - leadMinutes * 60_000L);
                     m.nextStateChangeMs = previewUntil;
                     m.islandMode = islandMode;
 
@@ -1043,6 +819,8 @@ public class SystemIslandService extends Service {
                 m.isPreview = false;
                 m.progressPercent = pct;
                 m.targetEpochMs = ongoing.endEpochMs;
+                m.windowStartEpochMs = ongoing.startEpochMs;
+                m.windowEndEpochMs = ongoing.endEpochMs;
                 m.nextStateChangeMs = ongoing.endEpochMs + 1000L;
                 m.islandMode = islandMode;
                 outcome.model = m;
@@ -1050,19 +828,28 @@ public class SystemIslandService extends Service {
             }
         }
 
-        // 其次展示即将上课或 WakeUp 全天常驻下一节
+        // 其次展示即将上课或 WakeUp 全天常驻（仅限今日或明日课程，绝不跨天长期挂“5天后”）
         if (upcoming != null) {
             int untilMins = (int) Math.max(1L, (upcoming.startEpochMs - nowMs + 30_000L) / 60_000L);
             boolean inLeadWindow = untilMins <= leadMinutes;
             long leadTriggerMs = upcoming.startEpochMs - leadMinutes * 60_000L;
-            outcome.nextWakeAlarmMs = inLeadWindow ? (upcoming.startEpochMs + 1000L) : leadTriggerMs;
+            boolean withinWakeUpPersistentWindow = alwaysShowTodayBar && upcoming.dayOffset <= 1;
 
-            if (inLeadWindow || alwaysShowTodayBar) {
+            if (inLeadWindow) {
+                outcome.nextWakeAlarmMs = upcoming.startEpochMs + 1000L;
+            } else if (alwaysShowTodayBar && upcoming.dayOffset >= 2) {
+                long eveBeforeMs = clockOffsetMillis(cal, upcoming.dayOffset - 1, "19:30");
+                outcome.nextWakeAlarmMs = (eveBeforeMs > nowMs + 5000L)
+                    ? Math.min(leadTriggerMs, eveBeforeMs)
+                    : leadTriggerMs;
+            } else {
+                outcome.nextWakeAlarmMs = leadTriggerMs;
+            }
+
+            if (inLeadWindow || withinWakeUpPersistentWindow) {
                 String key = "upcoming_" + upcoming.name + "_" + upcoming.startEpochMs;
                 if (!key.equals(dismissedKey)) {
-                    String prefix = upcoming.dayOffset == 1
-                        ? "明天 "
-                        : (upcoming.dayOffset > 1 ? WEEKDAY_CN[(upcoming.dayOffset + isoToday - 1) % 7] + " " : "");
+                    String prefix = upcoming.dayOffset == 1 ? "明天 " : "";
                     String remainStr = formatMinutesRemain(untilMins);
 
                     IslandRenderModel m = new IslandRenderModel();
@@ -1071,7 +858,7 @@ public class SystemIslandService extends Service {
                     m.teacher = upcoming.teacher;
                     m.badge = inLeadWindow
                         ? "即将上课"
-                        : (upcoming.dayOffset == 0 ? "今日下节" : (upcoming.dayOffset == 1 ? "明日首节" : "近期课程"));
+                        : (upcoming.dayOffset == 0 ? "今日下节" : "明日首节");
                     m.compactTimeText = prefix + remainStr + "后上课";
                     m.shortChip = (upcoming.dayOffset == 1 ? "明" : "") + remainStr + "后";
                     m.timeRangeText = upcoming.startTime + "-" + upcoming.endTime;
@@ -1082,6 +869,8 @@ public class SystemIslandService extends Service {
                         ? Math.max(6, Math.min(100, Math.round(((leadMinutes - untilMins) * 100f) / Math.max(1, leadMinutes))))
                         : 12;
                     m.targetEpochMs = upcoming.startEpochMs;
+                    m.windowEndEpochMs = upcoming.startEpochMs;
+                    m.windowStartEpochMs = Math.min(nowMs - 60_000L, upcoming.startEpochMs - leadMinutes * 60_000L);
                     m.nextStateChangeMs = inLeadWindow ? (upcoming.startEpochMs + 1000L) : leadTriggerMs;
                     m.islandMode = islandMode;
                     outcome.model = m;
@@ -1233,10 +1022,6 @@ public class SystemIslandService extends Service {
             sb.append(tail);
         }
         return sb.toString();
-    }
-
-    private int dp(int value) {
-        return Math.round(value * getResources().getDisplayMetrics().density);
     }
 
     private static String safeStr(String value, String fallback) {

@@ -66,11 +66,10 @@ public class IslandReminderPlugin extends Plugin {
     private void resolvePermissionResult(PluginCall call) {
         Context ctx = getContext();
         boolean notifGranted = hasNotificationPermission(ctx);
-        boolean overlayGranted = SystemIslandService.canDrawOverlay(ctx);
         JSObject ret = new JSObject();
-        ret.put("granted", notifGranted || overlayGranted);
+        ret.put("granted", notifGranted);
         ret.put("notificationsGranted", notifGranted);
-        ret.put("overlayGranted", overlayGranted);
+        ret.put("overlayGranted", false);
         call.resolve(ret);
     }
 
@@ -78,7 +77,6 @@ public class IslandReminderPlugin extends Plugin {
     public void checkPermissionsStatus(PluginCall call) {
         Context ctx = getContext();
         boolean notifGranted = hasNotificationPermission(ctx);
-        boolean overlayGranted = SystemIslandService.canDrawOverlay(ctx);
         boolean exactAlarm = true;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
@@ -91,7 +89,7 @@ public class IslandReminderPlugin extends Plugin {
         }
         JSObject ret = new JSObject();
         ret.put("notificationsGranted", notifGranted);
-        ret.put("overlayGranted", overlayGranted);
+        ret.put("overlayGranted", false);
         ret.put("canScheduleExact", exactAlarm);
         ret.put("ignoringBatteryOptimizations", ignoringBattery);
         ret.put("manufacturer", Build.MANUFACTURER != null ? Build.MANUFACTURER : "");
@@ -100,32 +98,7 @@ public class IslandReminderPlugin extends Plugin {
 
     @PluginMethod
     public void openOverlaySettings(PluginCall call) {
-        Context ctx = getContext();
-        boolean opened = false;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            try {
-                Intent intent = new Intent(
-                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                    Uri.parse("package:" + ctx.getPackageName())
-                );
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                ctx.startActivity(intent);
-                opened = true;
-            } catch (Exception e) {
-                try {
-                    Intent fallback = new Intent(
-                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                        Uri.parse("package:" + ctx.getPackageName())
-                    );
-                    fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    ctx.startActivity(fallback);
-                    opened = true;
-                } catch (Exception ignored) {}
-            }
-        }
-        JSObject ret = new JSObject();
-        ret.put("opened", opened);
-        call.resolve(ret);
+        openNotificationChannelSettings(call);
     }
 
     @PluginMethod
@@ -213,7 +186,7 @@ public class IslandReminderPlugin extends Plugin {
         ed.putInt("leadMinutes", Math.max(1, leadMinutes));
         ed.putBoolean("showOngoingCountdown", showOngoingCountdown);
         ed.putBoolean("alwaysShowTodayBar", alwaysShowTodayBar);
-        ed.putString("islandMode", islandMode != null ? islandMode : "system-hybrid");
+        ed.putString("islandMode", SystemIslandService.normalizeIslandMode(islandMode));
         ed.putString("semesterStartMonday", semesterStartMonday != null ? semesterStartMonday : "");
         ed.putInt("maxWeeks", Math.max(1, maxWeeks));
         ed.putInt("currentWeek", Math.max(1, currentWeek));
@@ -253,6 +226,8 @@ public class IslandReminderPlugin extends Plugin {
             previewObj.put("endSection", call.getInt("endSection", 2));
             previewObj.put("startTime", call.getString("startTime", "08:00"));
             previewObj.put("endTime", call.getString("endTime", "09:40"));
+            previewObj.put("isOngoing", call.getBoolean("isOngoing", false));
+            previewObj.put("startEpochMs", call.getLong("startEpochMs", 0L));
             long targetTs = call.getLong("targetTimestamp", System.currentTimeMillis() + 15 * 60_000L);
             previewObj.put("targetTimestamp", targetTs);
         } catch (Exception ignored) {}
@@ -460,21 +435,37 @@ public class IslandReminderPlugin extends Plugin {
         oemExtras.putBoolean("android.requestPromotedOngoing", true);
         oemExtras.putCharSequence("android.shortCriticalText", safeChip);
 
-        // 2. vivo OriginOS 原子岛 / 超级通知扩展 (notification.superx.*)
-        oemExtras.putInt("notification.superx.operation", silentUpdate ? 1 : 0);
-        oemExtras.putBoolean("notification.superx.showNotify", true);
-        oemExtras.putInt("notification.superx.template", 1);
-        if (contentPending != null) {
-            oemExtras.putParcelable("notification.superx.clickResp", contentPending);
-        }
+        // 2. vivo OriginOS 原子岛 / 超级通知扩展：同时写入嵌套 notification.superx Bundle 与顶层兼容键
         Bundle superxBase = new Bundle();
+        superxBase.putString("notification.superx.baseInfos.title", displayTitle);
+        superxBase.putString("notification.superx.baseInfos.content", subtitle);
+        superxBase.putString("notification.superx.baseInfos.subInfo", safeChip);
         superxBase.putString("title", displayTitle);
         superxBase.putString("content", subtitle);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             try {
-                superxBase.putParcelable("icon", Icon.createWithResource(ctx, R.mipmap.ic_launcher));
+                Icon appIcon = Icon.createWithResource(ctx, R.mipmap.ic_launcher);
+                superxBase.putParcelable("notification.superx.baseInfos.icon", appIcon);
+                superxBase.putParcelable("icon", appIcon);
             } catch (Throwable ignored) {}
         }
+
+        Bundle superxBundle = new Bundle();
+        superxBundle.putInt("notification.superx.operation", silentUpdate ? 1 : 0);
+        superxBundle.putBoolean("notification.superx.showNotify", true);
+        superxBundle.putInt("notification.superx.template", 1);
+        superxBundle.putString("notification.superx.scene", "TIMER");
+        if (contentPending != null) {
+            superxBundle.putParcelable("notification.superx.clickResp", contentPending);
+            oemExtras.putParcelable("notification.superx.clickResp", contentPending);
+        }
+        superxBundle.putBundle("notification.superx.baseInfos", superxBase);
+
+        oemExtras.putBundle("notification.superx", superxBundle);
+        oemExtras.putInt("notification.superx.operation", silentUpdate ? 1 : 0);
+        oemExtras.putBoolean("notification.superx.showNotify", true);
+        oemExtras.putInt("notification.superx.template", 1);
+        oemExtras.putString("notification.superx.scene", "TIMER");
         oemExtras.putBundle("notification.superx.baseInfos", superxBase);
 
         // 3. 小米 HyperOS 焦点通知 & 超级岛完整协议 (miui.focus.param + param_island)
@@ -577,25 +568,30 @@ public class IslandReminderPlugin extends Plugin {
             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
         );
 
-        String displayTitle = (badge != null && !badge.isEmpty()) ? ("[" + badge + "] " + title) : title;
+        String safeChip = (shortChip != null && !shortChip.isEmpty()) ? shortChip : "";
+        String compactTitle = !safeChip.isEmpty() ? (safeChip + " · " + title) : title;
+        String subBadge = (badge != null && !badge.isEmpty()) ? badge : (isOngoing ? "正在上课" : "即将上课");
+        String oemDisplayTitle = "[" + subBadge + "] " + title;
         Bundle oemExtras = buildOemExtras(
-            ctx, displayTitle, subtitle, badge, shortChip, silentUpdate, contentPending
+            ctx, oemDisplayTitle, subtitle, subBadge, safeChip.isEmpty() ? subBadge : safeChip, silentUpdate, contentPending
         );
 
         NotificationCompat.Builder builder = new NotificationCompat.Builder(ctx, CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setLargeIcon(BitmapFactory.decodeResource(ctx.getResources(), R.mipmap.ic_launcher))
-            .setContentTitle(displayTitle)
+            .setContentTitle(compactTitle)
             .setContentText(subtitle)
+            .setSubText(subBadge)
             .setStyle(new NotificationCompat.BigTextStyle().bigText(subtitle))
             .setColor(0xFF0B7050)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setCategory(NotificationCompat.CATEGORY_EVENT)
+            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(silentUpdate)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setContentIntent(contentPending)
+            .setDeleteIntent(dismissPending)
             .addAction(0, "本节收起", dismissPending)
             .addExtras(oemExtras);
 

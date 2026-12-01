@@ -21,7 +21,6 @@ export interface IslandTriggerPayload {
 
 export interface IslandPermissionStatus {
   notificationsGranted: boolean;
-  overlayGranted: boolean;
   canScheduleExact: boolean;
   ignoringBatteryOptimizations?: boolean;
   manufacturer?: string;
@@ -44,10 +43,8 @@ export interface IslandReminderPlugin {
   requestPermission(): Promise<{
     granted: boolean;
     notificationsGranted?: boolean;
-    overlayGranted?: boolean;
   }>;
   checkPermissionsStatus(): Promise<IslandPermissionStatus>;
-  openOverlaySettings(): Promise<{ opened: boolean }>;
   openNotificationChannelSettings(): Promise<{ opened: boolean }>;
   requestIgnoreBatteryOptimizations(): Promise<{ opened: boolean }>;
   setStatusBarAppearance(options: { isDarkSurface: boolean }): Promise<void>;
@@ -62,6 +59,8 @@ export interface IslandReminderPlugin {
     startTime: string;
     endTime: string;
     targetTimestamp: number;
+    isOngoing?: boolean;
+    startEpochMs?: number;
     durationSeconds?: number;
   }): Promise<{ shown: boolean }>;
   scheduleDayReminders(options: {
@@ -88,7 +87,6 @@ export async function getIslandPermissionStatus(): Promise<IslandPermissionStatu
     } catch {
       return {
         notificationsGranted: false,
-        overlayGranted: false,
         canScheduleExact: false,
         ignoringBatteryOptimizations: false,
       };
@@ -96,20 +94,10 @@ export async function getIslandPermissionStatus(): Promise<IslandPermissionStatu
   }
   if (platform === 'harmony') {
     const ok = Boolean(getHarmonyBridge()?.requestNotificationPermission?.() ?? true);
-    return { notificationsGranted: ok, overlayGranted: false, canScheduleExact: true };
+    return { notificationsGranted: ok, canScheduleExact: true };
   }
   const webOk = typeof Notification !== 'undefined' && Notification.permission === 'granted';
-  return { notificationsGranted: webOk, overlayGranted: false, canScheduleExact: true };
-}
-
-export async function openSystemOverlaySettings(): Promise<boolean> {
-  if (!isAndroidApp()) return false;
-  try {
-    const res = await IslandReminder.openOverlaySettings();
-    return Boolean(res.opened);
-  } catch {
-    return false;
-  }
+  return { notificationsGranted: webOk, canScheduleExact: true };
 }
 
 export async function openSystemNotificationSettings(): Promise<boolean> {
@@ -152,6 +140,8 @@ export async function triggerNativeIslandPreview(
     startTime: string;
     endTime: string;
     targetTimestamp: number;
+    isOngoing?: boolean;
+    startEpochMs?: number;
     durationSeconds?: number;
   },
 ): Promise<boolean> {

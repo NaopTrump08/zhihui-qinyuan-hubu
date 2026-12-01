@@ -12,9 +12,10 @@ import {
   formatDurationText,
   getTodayScheduleStatus,
   projectCourseStart,
+  resolvePreviewCourseTarget,
   resolveReminderCountdown,
 } from '../todayEngine';
-import type { CourseItem } from '../../types/schedule';
+import type { CourseItem, IslandDisplayMode } from '../../types/schedule';
 
 const autumn = BELL_SCHEDULE_PRESETS[0].periods;
 const summer = BELL_SCHEDULE_PRESETS[1].periods;
@@ -179,5 +180,43 @@ describe('next-class countdown around midnight', () => {
         isPreview: false,
       }),
     ).toEqual({ showLive: true, minutesRemaining: 29 });
+  });
+});
+
+describe('v1.4.4 system island mode migration and preview target selection', () => {
+  it('migrates legacy overlay-capsule mode to system-hybrid', () => {
+    const state = normalizeScheduleState({
+      courses: [],
+      settings: {
+        ...DEFAULT_SETTINGS,
+        islandReminder: {
+          ...DEFAULT_SETTINGS.islandReminder,
+          islandMode: 'overlay-capsule' as unknown as IslandDisplayMode,
+        },
+      },
+      initialized: true,
+    });
+    expect(state.settings.islandReminder.islandMode).toBe('system-hybrid');
+  });
+
+  it('picks Wednesday morning next course instead of Monday courses[0] on Tuesday night', () => {
+    const englishWed: CourseItem = {
+      id: 'eng-wed',
+      name: '英语读写1 (电信1组)',
+      teacher: '任喆',
+      location: '教3-105智慧教室',
+      dayOfWeek: 3,
+      startSection: 1,
+      endSection: 2,
+      weeks: [14],
+      color: '#EC4899',
+    };
+    const tuesdayNight = new Date(2026, 11, 1, 23, 20, 0); // 2026-12-01 (周二) 23:20
+    const preview = resolvePreviewCourseTarget([cpp, englishWed], 14, autumn, 15, tuesdayNight);
+    expect(preview.course.name).toBe('英语读写1 (电信1组)');
+    expect(preview.isOngoing).toBe(false);
+    expect(preview.dayOffset).toBe(1);
+    expect(preview.minutesLeft).toBe(8 * 60 + 40);
+    expect(preview.targetTimestamp).toBe(new Date(2026, 11, 2, 8, 0, 0).getTime());
   });
 });

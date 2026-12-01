@@ -1,4 +1,5 @@
 import type { BellPeriod, CourseItem, DayOfWeek } from '../types/schedule';
+import { getIsoDayOfWeek } from './weekParser';
 
 export interface TimedCourseItem {
   course: CourseItem;
@@ -310,5 +311,115 @@ export function getTodayScheduleStatus(
     ongoingCourse,
     nextCourse,
     remainingCount,
+  };
+}
+
+export interface PreviewCourseTarget {
+  course: CourseItem;
+  startTime: string;
+  endTime: string;
+  isOngoing: boolean;
+  dayOffset: number;
+  minutesLeft: number;
+  startEpochMs: number;
+  targetTimestamp: number;
+}
+
+function clockTimestampOnDay(base: Date, dayOffset: number, hhmm: string): number {
+  const [hh, mm] = hhmm.split(':').map(Number);
+  return new Date(
+    base.getFullYear(),
+    base.getMonth(),
+    base.getDate() + dayOffset,
+    hh || 0,
+    mm || 0,
+    0,
+    0,
+  ).getTime();
+}
+
+/**
+ * 为「立即测试系统灵动岛」挑选真正合理的下一节/正在上的课程：
+ * - 若当前正在上课：预览本节课下课倒计时
+ * - 若今日或明日有待上课程：预览真实下一节课与真实倒计时（绝不错误选成周一的 courses[0] 导致“5天8小时后”）
+ * - 若未来>=2天以上才开课或课表为空：用紧邻课程/示例课程并模拟 leadMinutes 后上课
+ */
+export function resolvePreviewCourseTarget(
+  courses: CourseItem[],
+  currentWeek: number,
+  bellSchedule: BellPeriod[],
+  leadMinutes: number,
+  now: Date = new Date(),
+): PreviewCourseTarget {
+  const safeLead = Math.max(1, leadMinutes || 15);
+  const day = getIsoDayOfWeek(now);
+  const nowMinutes = now.getHours() * 60 + now.getMinutes();
+  const summary = getTodayScheduleStatus(courses, currentWeek, day, bellSchedule, nowMinutes);
+
+  if (summary.ongoingCourse) {
+    const ongoing = summary.ongoingCourse;
+    const startEpochMs = clockTimestampOnDay(now, 0, ongoing.startTime);
+    const targetTimestamp = clockTimestampOnDay(now, 0, ongoing.endTime);
+    return {
+      course: ongoing.course,
+      startTime: ongoing.startTime,
+      endTime: ongoing.endTime,
+      isOngoing: true,
+      dayOffset: 0,
+      minutesLeft: Math.max(1, ongoing.minutesLeft ?? 1),
+      startEpochMs,
+      targetTimestamp: Math.max(now.getTime() + 60_000, targetTimestamp),
+    };
+  }
+
+  if (summary.nextCourse) {
+    const next = summary.nextCourse;
+    if (next.dayOffset <= 1) {
+      const targetTimestamp = clockTimestampOnDay(now, next.dayOffset, next.startTime);
+      return {
+        course: next.course,
+        startTime: next.startTime,
+        endTime: next.endTime,
+        isOngoing: false,
+        dayOffset: next.dayOffset,
+        minutesLeft: Math.max(1, next.minutesUntilStart ?? safeLead),
+        startEpochMs: Math.min(now.getTime() - 60_000, targetTimestamp - safeLead * 60_000),
+        targetTimestamp: Math.max(now.getTime() + 60_000, targetTimestamp),
+      };
+    }
+    const simTarget = now.getTime() + safeLead * 60_000;
+    return {
+      course: next.course,
+      startTime: next.startTime,
+      endTime: next.endTime,
+      isOngoing: false,
+      dayOffset: 0,
+      minutesLeft: safeLead,
+      startEpochMs: now.getTime() - 60_000,
+      targetTimestamp: simTarget,
+    };
+  }
+
+  const fallbackCourse: CourseItem = courses[0] || {
+    id: 'island-preview',
+    name: '高等数学 A(上)',
+    teacher: '张明远',
+    location: '教三 302',
+    dayOfWeek: 1,
+    startSection: 1,
+    endSection: 2,
+    weeks: [1],
+    color: '#0B7050',
+  };
+  const projected = projectCourseStart(fallbackCourse, bellSchedule, currentWeek, day, nowMinutes);
+  return {
+    course: fallbackCourse,
+    startTime: projected?.startTime || '08:00',
+    endTime: projected?.endTime || '09:40',
+    isOngoing: false,
+    dayOffset: 0,
+    minutesLeft: safeLead,
+    startEpochMs: now.getTime() - 60_000,
+    targetTimestamp: now.getTime() + safeLead * 60_000,
   };
 }

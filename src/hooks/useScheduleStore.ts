@@ -7,10 +7,16 @@ import type {
   AppSettings,
   BellPeriod,
   CourseItem,
+  IslandDisplayMode,
   PortalShortcut,
   ScheduleStoreState,
   TabKey,
 } from '../types/schedule';
+
+export function normalizeIslandMode(mode?: string): IslandDisplayMode {
+  if (mode === 'origin-media' || mode === 'wakeup-classic') return mode;
+  return 'system-hybrid';
+}
 import { resolveStoredBellSchedule } from '../utils/bellScheduleMigrate';
 import { deduplicateAndMergeCourses } from '../utils/timetableParser';
 
@@ -57,9 +63,7 @@ export function normalizeScheduleState(
           typeof parsed.settings?.islandReminder?.alwaysShowTodayBar === 'boolean'
             ? parsed.settings.islandReminder.alwaysShowTodayBar
             : DEFAULT_SETTINGS.islandReminder.alwaysShowTodayBar,
-        islandMode:
-          parsed.settings?.islandReminder?.islandMode ||
-          DEFAULT_SETTINGS.islandReminder.islandMode,
+        islandMode: normalizeIslandMode(parsed.settings?.islandReminder?.islandMode),
       },
       widget: {
         ...DEFAULT_SETTINGS.widget,
@@ -85,7 +89,7 @@ export function normalizeScheduleState(
 export function buildFullBackupPayload(state: ScheduleStoreState): string {
   const payload = {
     app: 'zhihui-qinyuan',
-    version: '1.4.3',
+    version: '1.4.4',
     exportedAt: new Date().toISOString(),
     courses: state.courses,
     settings: {

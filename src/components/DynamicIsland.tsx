@@ -13,6 +13,7 @@ import {
   formatCompactRemain,
   getTodayScheduleStatus,
   projectCourseStart,
+  resolvePreviewCourseTarget,
   resolveReminderCountdown,
 } from '../utils/todayEngine';
 import { getIsoDayOfWeek } from '../utils/weekParser';
@@ -124,70 +125,92 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({
   // 响应设置页「立即测试系统灵动岛」
   useEffect(() => {
     if (!previewRequest) return;
-    const fallbackCourse: CourseItem = previewRequest.course ||
-      courses[0] || {
-        id: 'island-preview',
-        name: '高等数学 A(上)',
-        teacher: '张明远',
-        location: '教三 302',
-        dayOfWeek: 1,
-        startSection: 1,
-        endSection: 2,
-        weeks: [1],
-        color: '#0B7050',
-      };
-
     const baseDate = new Date();
-    const day = getIsoDayOfWeek(baseDate);
-    const nowMinutes = baseDate.getHours() * 60 + baseDate.getMinutes();
-    const projected = projectCourseStart(
-      fallbackCourse,
-      bellSchedule,
-      currentWeek,
-      day,
-      nowMinutes,
-    );
-    const startTime = projected?.startTime || '08:00';
-    const endTime = projected?.endTime || '09:40';
-    const dayOffset = projected?.dayOffset ?? 0;
-    const targetTimestamp = clockOnDay(baseDate, dayOffset, startTime);
+    const resolved = previewRequest.course
+      ? (() => {
+          const day = getIsoDayOfWeek(baseDate);
+          const nowMinutes = baseDate.getHours() * 60 + baseDate.getMinutes();
+          const projected = projectCourseStart(
+            previewRequest.course,
+            bellSchedule,
+            currentWeek,
+            day,
+            nowMinutes,
+          );
+          const startTime = projected?.startTime || '08:00';
+          const endTime = projected?.endTime || '09:40';
+          const dayOffset = projected?.dayOffset ?? 0;
+          const targetTimestamp =
+            dayOffset <= 1
+              ? clockOnDay(baseDate, dayOffset, startTime)
+              : baseDate.getTime() + Math.max(1, settings.leadMinutes) * 60_000;
+          return {
+            course: previewRequest.course,
+            startTime,
+            endTime,
+            isOngoing: false,
+            dayOffset: dayOffset <= 1 ? dayOffset : 0,
+            minutesLeft:
+              dayOffset <= 1
+                ? Math.max(1, projected?.minutesUntilStart ?? settings.leadMinutes)
+                : Math.max(1, settings.leadMinutes),
+            startEpochMs: baseDate.getTime() - 60_000,
+            targetTimestamp,
+          };
+        })()
+      : resolvePreviewCourseTarget(
+          courses,
+          currentWeek,
+          bellSchedule,
+          settings.leadMinutes,
+          baseDate,
+        );
+
+    const targetCourse = resolved.course;
 
     if (nativeAndroid) {
       triggerNativeIslandPreview({
-        courseName: fallbackCourse.name,
-        location: fallbackCourse.location,
-        teacher: fallbackCourse.teacher,
-        startSection: fallbackCourse.startSection,
-        endSection: fallbackCourse.endSection,
-        startTime,
-        endTime,
-        targetTimestamp,
+        courseName: targetCourse.name,
+        location: targetCourse.location,
+        teacher: targetCourse.teacher,
+        startSection: targetCourse.startSection,
+        endSection: targetCourse.endSection,
+        startTime: resolved.startTime,
+        endTime: resolved.endTime,
+        targetTimestamp: resolved.targetTimestamp,
+        isOngoing: resolved.isOngoing,
+        startEpochMs: resolved.startEpochMs,
         durationSeconds: 180,
       });
       return;
     }
 
-    setPreviewCourse(fallbackCourse);
+    setPreviewCourse(targetCourse);
     setPreviewActiveUntil(Date.now() + 25_000);
-    setDismissedKeys((prev) => prev.filter((k) => k !== `preview-${fallbackCourse.id}`));
+    setDismissedKeys((prev) => prev.filter((k) => k !== `preview-${targetCourse.id}`));
     setExpanded(false);
 
     if (settings.enableSystemNotification) {
-      const minutesLeft = projected?.minutesUntilStart ?? 0;
-      const countdownText = formatCompactRemain(minutesLeft);
+      const countdownText = formatCompactRemain(resolved.minutesLeft);
       triggerSystemIslandNotification({
         id: 8888,
-        courseName: fallbackCourse.name,
-        location: fallbackCourse.location,
-        teacher: fallbackCourse.teacher,
-        startTime,
-        endTime,
-        targetTimestamp,
-        isOngoing: false,
-        colorHex: fallbackCourse.color,
-        badge: minutesLeft <= settings.leadMinutes ? '即将上课' : '下节课',
+        courseName: targetCourse.name,
+        location: targetCourse.location,
+        teacher: targetCourse.teacher,
+        startTime: resolved.startTime,
+        endTime: resolved.endTime,
+        targetTimestamp: resolved.targetTimestamp,
+        isOngoing: resolved.isOngoing,
+        colorHex: targetCourse.color,
+        badge: resolved.isOngoing
+          ? '正在上课'
+          : resolved.minutesLeft <= settings.leadMinutes
+            ? '即将上课'
+            : '下节课',
         countdownText,
-        subtitle: `${fallbackCourse.location} · ${startTime}-${endTime} · ${countdownText}后上课`,
+        subtitle: `${targetCourse.location} · ${resolved.startTime}-${resolved.endTime} · ${
+          resolved.isOngoing ? `距下课 ${countdownText}` : `${countdownText}后上课`
+        }`,
       });
     }
   }, [
