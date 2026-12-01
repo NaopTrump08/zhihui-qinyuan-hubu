@@ -2,11 +2,21 @@ export type TabKey = 'today' | 'week' | 'portal' | 'import' | 'settings';
 
 export type DayOfWeek = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 
+export type IslandDisplayMode =
+  | 'system-hybrid'
+  | 'origin-media'
+  | 'overlay-capsule'
+  | 'wakeup-classic';
+
 export interface IslandReminderSettings {
   enabled: boolean;
   leadMinutes: number;
   showOngoingCountdown: boolean;
   enableSystemNotification: boolean;
+  /** WakeUp 模式：退出应用后全天常驻下节课与倒计时 */
+  alwaysShowTodayBar?: boolean;
+  /** 安卓系统级上岛渲染引擎 */
+  islandMode?: IslandDisplayMode;
 }
 
 export interface WidgetSettings {

@@ -60,23 +60,22 @@ jobs:
 
       - name: Package Android APK and HarmonyOS project zip
         run: |
-          cp android/app/build/outputs/apk/release/app-release.apk zhihui-qinyuan-v1.3.3.apk
-          zip -qr zhihui-qinyuan-harmonyos-v1.3.3.zip harmonyos
+          cp android/app/build/outputs/apk/release/app-release.apk zhihui-qinyuan-v1.4.0.apk
+          zip -qr zhihui-qinyuan-harmonyos-v1.4.0.zip harmonyos
 
       - name: Upload Android APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: zhihui-qinyuan-apk
-          path: zhihui-qinyuan-v1.3.3.apk
+          path: zhihui-qinyuan-v1.4.0.apk
 
       - name: Upload HarmonyOS project artifact
         uses: actions/upload-artifact@v4
         with:
           name: zhihui-qinyuan-harmonyos
-          path: zhihui-qinyuan-harmonyos-v1.3.3.zip
+          path: zhihui-qinyuan-harmonyos-v1.4.0.zip
 
-  # v1.3.2 的标签和 Release 已封存。这里只创建或更新 v1.3.3，
-  # 只依赖安卓任务，不编译、不打包、不上传 iOS。
+  # 保留 v1.3.2 / v1.3.3 历史 Release，只创建或更新独立的 v1.4.0
   publish-release:
     needs: [build-android]
     runs-on: ubuntu-latest
@@ -91,21 +90,21 @@ jobs:
         with:
           name: zhihui-qinyuan-harmonyos
 
-      - name: Publish GitHub Release v1.3.3
+      - name: Publish GitHub Release v1.4.0
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.3.3
-          name: 智慧琴园 v1.3.3（官方湖大作息 & 系统通知替换悬浮灵动岛）
+          tag_name: v1.4.0
+          name: 智慧琴园 v1.4.0（WakeUp 级真·系统常驻灵动岛 & 原子岛/超级岛兼容）
           make_latest: "true"
           fail_on_unmatched_files: true
           body: |
-            智慧琴园 v1.3.3 更新：
-            - 作息改为湖北大学本科生院官方秋令/夏令时间；未改过的旧 12 节内置表会自动升级，已经改过的自定义作息保持原样
-            - 课前提醒改为系统通知，不再使用应用内悬浮灵动岛
-            - Android versionCode 8、鸿蒙 versionCode 10303，可覆盖安装 v1.3.2；仍使用同一套永久签名，课表数据保留
-            - 本 Release 只包含安卓 APK 与鸿蒙工程包，不包含 IPA，也不会改写 v1.3.2
+            智慧琴园 v1.4.0 更新：
+            - 彻底移除安卓原生端应用内假灵动岛，全面切换为独立于 WebView 的系统级常驻守护服务
+            - 新增纯 Java 课表计算状态机 + START_STICKY / stopWithTask="false" / 开机自启广播 + AlarmManager 精确跨段唤醒：退出或划掉后台依然持续显示与刷新
+            - 模仿 WakeUp 课程表：支持「系统级原子岛/媒体岛直连（vivo OriginOS 免悬浮窗直登原子岛，绝不打断音乐）」「全局硬件挖孔融合黑胶囊」「WakeUp 全天常驻下节课状态栏」及四档上岛模式切换
+            - 新增三步系统授权与「忽略电池优化」一键后台保活，内置同一套永久签名，v1.2.0~v1.3.3 用户直接覆盖安装保留全部课表数据
 
             该软件著作权归@余奕铭(2556551772)所有
           files: |
-            zhihui-qinyuan-v1.3.3.apk
-            zhihui-qinyuan-harmonyos-v1.3.3.zip
+            zhihui-qinyuan-v1.4.0.apk
+            zhihui-qinyuan-harmonyos-v1.4.0.zip

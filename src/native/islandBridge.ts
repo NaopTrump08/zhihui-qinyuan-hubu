@@ -1,5 +1,5 @@
 import { registerPlugin } from '@capacitor/core';
-import type { BellPeriod, CourseItem } from '../types/schedule';
+import type { BellPeriod, CourseItem, IslandDisplayMode } from '../types/schedule';
 import { formatRemainUntil, listUpcomingClasses } from '../utils/todayEngine';
 import { getIsoDayOfWeek } from '../utils/weekParser';
 import { getHarmonyBridge, getRuntimePlatform, isAndroidApp, isNativeApp } from './platform';
@@ -23,6 +23,21 @@ export interface IslandPermissionStatus {
   notificationsGranted: boolean;
   overlayGranted: boolean;
   canScheduleExact: boolean;
+  ignoringBatteryOptimizations?: boolean;
+  manufacturer?: string;
+}
+
+export interface IslandDaemonSyncOptions {
+  enabled: boolean;
+  leadMinutes: number;
+  showOngoingCountdown: boolean;
+  alwaysShowTodayBar: boolean;
+  islandMode: IslandDisplayMode;
+  semesterStartMonday: string;
+  maxWeeks: number;
+  currentWeek: number;
+  bellSchedule: BellPeriod[];
+  courses: CourseItem[];
 }
 
 export interface IslandReminderPlugin {
@@ -33,8 +48,22 @@ export interface IslandReminderPlugin {
   }>;
   checkPermissionsStatus(): Promise<IslandPermissionStatus>;
   openOverlaySettings(): Promise<{ opened: boolean }>;
+  openNotificationChannelSettings(): Promise<{ opened: boolean }>;
+  requestIgnoreBatteryOptimizations(): Promise<{ opened: boolean }>;
   setStatusBarAppearance(options: { isDarkSurface: boolean }): Promise<void>;
   showLiveNotification(payload: IslandTriggerPayload): Promise<{ shown: boolean }>;
+  syncIslandDaemon(options: IslandDaemonSyncOptions): Promise<{ synced: boolean }>;
+  triggerPreview(options: {
+    courseName: string;
+    location: string;
+    teacher: string;
+    startSection: number;
+    endSection: number;
+    startTime: string;
+    endTime: string;
+    targetTimestamp: number;
+    durationSeconds?: number;
+  }): Promise<{ shown: boolean }>;
   scheduleDayReminders(options: {
     items: Array<IslandTriggerPayload & { triggerAtMillis: number }>;
   }): Promise<{ scheduled: number }>;
@@ -57,7 +86,12 @@ export async function getIslandPermissionStatus(): Promise<IslandPermissionStatu
     try {
       return await IslandReminder.checkPermissionsStatus();
     } catch {
-      return { notificationsGranted: false, overlayGranted: false, canScheduleExact: false };
+      return {
+        notificationsGranted: false,
+        overlayGranted: false,
+        canScheduleExact: false,
+        ignoringBatteryOptimizations: false,
+      };
     }
   }
   if (platform === 'harmony') {
@@ -66,6 +100,68 @@ export async function getIslandPermissionStatus(): Promise<IslandPermissionStatu
   }
   const webOk = typeof Notification !== 'undefined' && Notification.permission === 'granted';
   return { notificationsGranted: webOk, overlayGranted: false, canScheduleExact: true };
+}
+
+export async function openSystemOverlaySettings(): Promise<boolean> {
+  if (!isAndroidApp()) return false;
+  try {
+    const res = await IslandReminder.openOverlaySettings();
+    return Boolean(res.opened);
+  } catch {
+    return false;
+  }
+}
+
+export async function openSystemNotificationSettings(): Promise<boolean> {
+  if (!isAndroidApp()) return false;
+  try {
+    const res = await IslandReminder.openNotificationChannelSettings();
+    return Boolean(res.opened);
+  } catch {
+    return false;
+  }
+}
+
+export async function requestSystemBatteryKeepAlive(): Promise<boolean> {
+  if (!isAndroidApp()) return false;
+  try {
+    const res = await IslandReminder.requestIgnoreBatteryOptimizations();
+    return Boolean(res.opened);
+  } catch {
+    return false;
+  }
+}
+
+export async function syncNativeIslandDaemon(options: IslandDaemonSyncOptions): Promise<boolean> {
+  if (!isAndroidApp()) return false;
+  try {
+    const res = await IslandReminder.syncIslandDaemon(options);
+    return Boolean(res.synced);
+  } catch {
+    return false;
+  }
+}
+
+export async function triggerNativeIslandPreview(
+  options: {
+    courseName: string;
+    location: string;
+    teacher: string;
+    startSection: number;
+    endSection: number;
+    startTime: string;
+    endTime: string;
+    targetTimestamp: number;
+    durationSeconds?: number;
+  },
+): Promise<boolean> {
+  if (!isAndroidApp()) return false;
+  try {
+    const res = await IslandReminder.triggerPreview(options);
+    return Boolean(res.shown);
+  } catch {
+    return false;
+  }
 }
 
 export async function syncSystemStatusBarAppearance(isDarkSurface: boolean): Promise<void> {

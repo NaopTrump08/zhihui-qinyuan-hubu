@@ -2,7 +2,10 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { BellRing, ChevronDown, Clock, MapPin, User, X } from 'lucide-react';
 import {
   clearSystemIslandNotification,
+  isAndroidNative,
   syncNativeDayReminders,
+  syncNativeIslandDaemon,
+  triggerNativeIslandPreview,
   triggerSystemIslandNotification,
 } from '../native/islandBridge';
 import type { BellPeriod, CourseItem, IslandReminderSettings } from '../types/schedule';
@@ -22,6 +25,8 @@ export interface IslandPreviewRequest {
 interface DynamicIslandProps {
   courses: CourseItem[];
   currentWeek: number;
+  semesterStartMonday: string;
+  maxWeeks: number;
   bellSchedule: BellPeriod[];
   settings: IslandReminderSettings;
   previewRequest: IslandPreviewRequest | null;
@@ -57,12 +62,15 @@ function clockOnDay(base: Date, dayOffset: number, hhmm: string): number {
 export const DynamicIsland: React.FC<DynamicIslandProps> = ({
   courses,
   currentWeek,
+  semesterStartMonday,
+  maxWeeks,
   bellSchedule,
   settings,
   previewRequest,
   onSelectCourse,
   onVisibilityChange,
 }) => {
+  const nativeAndroid = isAndroidNative();
   const [now, setNow] = useState(() => new Date());
   const [expanded, setExpanded] = useState(false);
   const [dismissedKeys, setDismissedKeys] = useState<string[]>([]);
@@ -71,17 +79,49 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({
   const notifiedKeyRef = useRef<string>('');
 
   useEffect(() => {
+    if (nativeAndroid) return;
     const timer = window.setInterval(() => setNow(new Date()), 15_000);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [nativeAndroid]);
 
-  // 同步安卓原生 AlarmManager 当日课前定时提醒
+  // 安卓原生：将完整课表与设置同步至系统后台守护进程，彻底脱离 WebView 独立常驻
   useEffect(() => {
-    if (!settings.enabled || !settings.enableSystemNotification) return;
-    syncNativeDayReminders(courses, currentWeek, bellSchedule, settings.leadMinutes);
-  }, [courses, currentWeek, bellSchedule, settings.enabled, settings.enableSystemNotification, settings.leadMinutes]);
+    if (!nativeAndroid) return;
+    const enabled = Boolean(settings.enabled && settings.enableSystemNotification);
+    syncNativeIslandDaemon({
+      enabled,
+      leadMinutes: settings.leadMinutes,
+      showOngoingCountdown: settings.showOngoingCountdown,
+      alwaysShowTodayBar: settings.alwaysShowTodayBar ?? true,
+      islandMode: settings.islandMode || 'system-hybrid',
+      semesterStartMonday,
+      maxWeeks,
+      currentWeek,
+      bellSchedule,
+      courses,
+    });
+  }, [
+    nativeAndroid,
+    courses,
+    bellSchedule,
+    semesterStartMonday,
+    maxWeeks,
+    currentWeek,
+    settings.enabled,
+    settings.enableSystemNotification,
+    settings.leadMinutes,
+    settings.showOngoingCountdown,
+    settings.alwaysShowTodayBar,
+    settings.islandMode,
+  ]);
 
-  // 响应设置页「立即模拟预览灵动岛提醒」
+  // 非安卓原生（iOS / 鸿蒙）：同步当日定时提醒
+  useEffect(() => {
+    if (nativeAndroid || !settings.enabled || !settings.enableSystemNotification) return;
+    syncNativeDayReminders(courses, currentWeek, bellSchedule, settings.leadMinutes);
+  }, [nativeAndroid, courses, currentWeek, bellSchedule, settings.enabled, settings.enableSystemNotification, settings.leadMinutes]);
+
+  // 响应设置页「立即测试系统灵动岛」
   useEffect(() => {
     if (!previewRequest) return;
     const fallbackCourse: CourseItem = previewRequest.course ||
@@ -96,25 +136,44 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({
         weeks: [1],
         color: '#0B7050',
       };
+
+    const baseDate = new Date();
+    const day = getIsoDayOfWeek(baseDate);
+    const nowMinutes = baseDate.getHours() * 60 + baseDate.getMinutes();
+    const projected = projectCourseStart(
+      fallbackCourse,
+      bellSchedule,
+      currentWeek,
+      day,
+      nowMinutes,
+    );
+    const startTime = projected?.startTime || '08:00';
+    const endTime = projected?.endTime || '09:40';
+    const dayOffset = projected?.dayOffset ?? 0;
+    const targetTimestamp = clockOnDay(baseDate, dayOffset, startTime);
+
+    if (nativeAndroid) {
+      triggerNativeIslandPreview({
+        courseName: fallbackCourse.name,
+        location: fallbackCourse.location,
+        teacher: fallbackCourse.teacher,
+        startSection: fallbackCourse.startSection,
+        endSection: fallbackCourse.endSection,
+        startTime,
+        endTime,
+        targetTimestamp,
+        durationSeconds: 180,
+      });
+      return;
+    }
+
     setPreviewCourse(fallbackCourse);
     setPreviewActiveUntil(Date.now() + 25_000);
     setDismissedKeys((prev) => prev.filter((k) => k !== `preview-${fallbackCourse.id}`));
     setExpanded(false);
 
     if (settings.enableSystemNotification) {
-      const day = getIsoDayOfWeek(new Date());
-      const nowMinutes = new Date().getHours() * 60 + new Date().getMinutes();
-      const projected = projectCourseStart(
-        fallbackCourse,
-        bellSchedule,
-        currentWeek,
-        day,
-        nowMinutes,
-      );
       const minutesLeft = projected?.minutesUntilStart ?? 0;
-      const startTime = projected?.startTime || '08:00';
-      const endTime = projected?.endTime || '';
-      const dayOffset = projected?.dayOffset ?? 0;
       const countdownText = formatCompactRemain(minutesLeft);
       triggerSystemIslandNotification({
         id: 8888,
@@ -123,7 +182,7 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({
         teacher: fallbackCourse.teacher,
         startTime,
         endTime,
-        targetTimestamp: clockOnDay(new Date(), dayOffset, startTime),
+        targetTimestamp,
         isOngoing: false,
         colorHex: fallbackCourse.color,
         badge: minutesLeft <= settings.leadMinutes ? '即将上课' : '下节课',
@@ -132,6 +191,7 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({
       });
     }
   }, [
+    nativeAndroid,
     previewRequest,
     courses,
     bellSchedule,
@@ -245,15 +305,15 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({
     settings.showOngoingCountdown,
   ]);
 
-  const isVisible = Boolean(activeIsland);
+  const isVisible = !nativeAndroid && Boolean(activeIsland);
 
   useEffect(() => {
     onVisibilityChange?.(isVisible);
   }, [isVisible, onVisibilityChange]);
 
-  // 自动触发真实系统/安卓灵动岛常驻通知（同一节课仅推送一次）
+  // 非安卓端联动系统通知（安卓端完全由 SystemIslandService 原生后台状态机托管）
   useEffect(() => {
-    if (!activeIsland || activeIsland.isPreview || !settings.enableSystemNotification) return;
+    if (nativeAndroid || !activeIsland || activeIsland.isPreview || !settings.enableSystemNotification) return;
     if (notifiedKeyRef.current === activeIsland.key) return;
     notifiedKeyRef.current = activeIsland.key;
 
@@ -281,9 +341,9 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({
         activeIsland.isOngoing ? `距下课 ${countdownText}` : `${countdownText}后上课`
       }`,
     });
-  }, [activeIsland, now, settings.enableSystemNotification, settings.leadMinutes]);
+  }, [nativeAndroid, activeIsland, now, settings.enableSystemNotification, settings.leadMinutes]);
 
-  if (!activeIsland || !isVisible) return null;
+  if (nativeAndroid || !activeIsland || !isVisible) return null;
 
   const handleDismiss = (e: React.MouseEvent) => {
     e.stopPropagation();

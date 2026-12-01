@@ -52,6 +52,13 @@ export function normalizeScheduleState(
       islandReminder: {
         ...DEFAULT_SETTINGS.islandReminder,
         ...(parsed.settings?.islandReminder || {}),
+        alwaysShowTodayBar:
+          typeof parsed.settings?.islandReminder?.alwaysShowTodayBar === 'boolean'
+            ? parsed.settings.islandReminder.alwaysShowTodayBar
+            : DEFAULT_SETTINGS.islandReminder.alwaysShowTodayBar,
+        islandMode:
+          parsed.settings?.islandReminder?.islandMode ||
+          DEFAULT_SETTINGS.islandReminder.islandMode,
       },
       widget: {
         ...DEFAULT_SETTINGS.widget,
@@ -77,7 +84,7 @@ export function normalizeScheduleState(
 export function buildFullBackupPayload(state: ScheduleStoreState): string {
   const payload = {
     app: 'zhihui-qinyuan',
-    version: '1.3.3',
+    version: '1.4.0',
     exportedAt: new Date().toISOString(),
     courses: state.courses,
     settings: {

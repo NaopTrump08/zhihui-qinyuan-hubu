@@ -379,6 +379,8 @@ export function App() {
       <DynamicIsland
         courses={state.courses}
         currentWeek={currentWeek}
+        semesterStartMonday={state.settings.semesterStartMonday}
+        maxWeeks={state.settings.maxWeeks}
         bellSchedule={state.settings.bellSchedule}
         settings={state.settings.islandReminder}
         previewRequest={islandPreviewReq}

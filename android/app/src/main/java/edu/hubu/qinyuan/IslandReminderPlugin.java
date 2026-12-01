@@ -8,10 +8,14 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.graphics.BitmapFactory;
+import android.graphics.drawable.Icon;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.PowerManager;
 import android.provider.Settings;
 import android.view.View;
 import android.view.Window;
@@ -62,10 +66,11 @@ public class IslandReminderPlugin extends Plugin {
     private void resolvePermissionResult(PluginCall call) {
         Context ctx = getContext();
         boolean notifGranted = hasNotificationPermission(ctx);
+        boolean overlayGranted = SystemIslandService.canDrawOverlay(ctx);
         JSObject ret = new JSObject();
-        ret.put("granted", notifGranted);
+        ret.put("granted", notifGranted || overlayGranted);
         ret.put("notificationsGranted", notifGranted);
-        ret.put("overlayGranted", false);
+        ret.put("overlayGranted", overlayGranted);
         call.resolve(ret);
     }
 
@@ -73,35 +78,200 @@ public class IslandReminderPlugin extends Plugin {
     public void checkPermissionsStatus(PluginCall call) {
         Context ctx = getContext();
         boolean notifGranted = hasNotificationPermission(ctx);
+        boolean overlayGranted = SystemIslandService.canDrawOverlay(ctx);
         boolean exactAlarm = true;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
             exactAlarm = am != null && am.canScheduleExactAlarms();
         }
+        boolean ignoringBattery = false;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            PowerManager pm = (PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
+            ignoringBattery = pm != null && pm.isIgnoringBatteryOptimizations(ctx.getPackageName());
+        }
         JSObject ret = new JSObject();
         ret.put("notificationsGranted", notifGranted);
-        ret.put("overlayGranted", false);
+        ret.put("overlayGranted", overlayGranted);
         ret.put("canScheduleExact", exactAlarm);
+        ret.put("ignoringBatteryOptimizations", ignoringBattery);
+        ret.put("manufacturer", Build.MANUFACTURER != null ? Build.MANUFACTURER : "");
         call.resolve(ret);
     }
 
     @PluginMethod
     public void openOverlaySettings(PluginCall call) {
         Context ctx = getContext();
-        try {
-            Intent intent = new Intent();
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                intent.setAction(Settings.ACTION_APP_NOTIFICATION_SETTINGS);
-                intent.putExtra(Settings.EXTRA_APP_PACKAGE, ctx.getPackageName());
-            } else {
-                intent.setAction(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
-                intent.setData(Uri.parse("package:" + ctx.getPackageName()));
+        boolean opened = false;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            try {
+                Intent intent = new Intent(
+                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:" + ctx.getPackageName())
+                );
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                ctx.startActivity(intent);
+                opened = true;
+            } catch (Exception e) {
+                try {
+                    Intent fallback = new Intent(
+                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:" + ctx.getPackageName())
+                    );
+                    fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    ctx.startActivity(fallback);
+                    opened = true;
+                } catch (Exception ignored) {}
             }
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            ctx.startActivity(intent);
-        } catch (Exception ignored) {}
+        }
         JSObject ret = new JSObject();
-        ret.put("opened", true);
+        ret.put("opened", opened);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void openNotificationChannelSettings(PluginCall call) {
+        Context ctx = getContext();
+        boolean opened = false;
+        try {
+            if (Build.VERSION.SDK_INT >= 36) {
+                Intent promo = new Intent("android.settings.APP_NOTIFICATION_PROMOTION_SETTINGS");
+                promo.putExtra("android.provider.extra.APP_PACKAGE", ctx.getPackageName());
+                promo.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                ctx.startActivity(promo);
+                opened = true;
+            }
+        } catch (Throwable ignored) {}
+
+        if (!opened) {
+            try {
+                Intent intent = new Intent();
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    intent.setAction(Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+                    intent.putExtra(Settings.EXTRA_APP_PACKAGE, ctx.getPackageName());
+                } else {
+                    intent.setAction(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                    intent.setData(Uri.parse("package:" + ctx.getPackageName()));
+                }
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                ctx.startActivity(intent);
+                opened = true;
+            } catch (Exception ignored) {}
+        }
+
+        JSObject ret = new JSObject();
+        ret.put("opened", opened);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void requestIgnoreBatteryOptimizations(PluginCall call) {
+        Context ctx = getContext();
+        boolean opened = false;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            try {
+                Intent intent = new Intent(
+                    Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                    Uri.parse("package:" + ctx.getPackageName())
+                );
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                ctx.startActivity(intent);
+                opened = true;
+            } catch (Exception e) {
+                try {
+                    Intent fallback = new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
+                    fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    ctx.startActivity(fallback);
+                    opened = true;
+                } catch (Exception ignored) {}
+            }
+        }
+        JSObject ret = new JSObject();
+        ret.put("opened", opened);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void syncIslandDaemon(PluginCall call) {
+        Context ctx = getContext();
+        boolean enabled = call.getBoolean("enabled", true);
+        int leadMinutes = call.getInt("leadMinutes", 15);
+        boolean showOngoingCountdown = call.getBoolean("showOngoingCountdown", true);
+        boolean alwaysShowTodayBar = call.getBoolean("alwaysShowTodayBar", true);
+        String islandMode = call.getString("islandMode", "system-hybrid");
+        String semesterStartMonday = call.getString("semesterStartMonday", "2026-09-07");
+        int maxWeeks = call.getInt("maxWeeks", 20);
+        int currentWeek = call.getInt("currentWeek", 1);
+        JSArray bellSchedule = call.getArray("bellSchedule");
+        JSArray courses = call.getArray("courses");
+
+        SharedPreferences prefs = ctx.getSharedPreferences(
+            SystemIslandService.PREFS_NAME,
+            Context.MODE_PRIVATE
+        );
+        SharedPreferences.Editor ed = prefs.edit();
+        ed.putBoolean("enabled", enabled);
+        ed.putInt("leadMinutes", Math.max(1, leadMinutes));
+        ed.putBoolean("showOngoingCountdown", showOngoingCountdown);
+        ed.putBoolean("alwaysShowTodayBar", alwaysShowTodayBar);
+        ed.putString("islandMode", islandMode != null ? islandMode : "system-hybrid");
+        ed.putString("semesterStartMonday", semesterStartMonday != null ? semesterStartMonday : "");
+        ed.putInt("maxWeeks", Math.max(1, maxWeeks));
+        ed.putInt("currentWeek", Math.max(1, currentWeek));
+        if (bellSchedule != null) {
+            ed.putString("bellScheduleJson", bellSchedule.toString());
+        }
+        if (courses != null) {
+            ed.putString("coursesJson", courses.toString());
+        }
+        if (enabled) {
+            // 同步新设置时清空旧跳过记录，确保即时刷新
+            ed.remove("dismissedKey");
+        }
+        ed.apply();
+
+        if (enabled) {
+            SystemIslandService.startOrEvaluate(ctx, "daemon_sync");
+        } else {
+            SystemIslandService.stopServiceAndCancelAlarms(ctx);
+        }
+
+        JSObject ret = new JSObject();
+        ret.put("synced", true);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void triggerPreview(PluginCall call) {
+        Context ctx = getContext();
+        int durationSec = call.getInt("durationSeconds", 180);
+        JSONObject previewObj = new JSONObject();
+        try {
+            previewObj.put("courseName", call.getString("courseName", "高等数学 A(上)"));
+            previewObj.put("location", call.getString("location", "教三 302"));
+            previewObj.put("teacher", call.getString("teacher", ""));
+            previewObj.put("startSection", call.getInt("startSection", 1));
+            previewObj.put("endSection", call.getInt("endSection", 2));
+            previewObj.put("startTime", call.getString("startTime", "08:00"));
+            previewObj.put("endTime", call.getString("endTime", "09:40"));
+            long targetTs = call.getLong("targetTimestamp", System.currentTimeMillis() + 15 * 60_000L);
+            previewObj.put("targetTimestamp", targetTs);
+        } catch (Exception ignored) {}
+
+        SharedPreferences prefs = ctx.getSharedPreferences(
+            SystemIslandService.PREFS_NAME,
+            Context.MODE_PRIVATE
+        );
+        prefs.edit()
+            .putBoolean("enabled", true)
+            .putString("previewJson", previewObj.toString())
+            .putLong("previewUntilMs", System.currentTimeMillis() + Math.max(30, durationSec) * 1000L)
+            .remove("dismissedKey")
+            .apply();
+
+        SystemIslandService.startOrEvaluate(ctx, "preview");
+
+        JSObject ret = new JSObject();
+        ret.put("shown", true);
         call.resolve(ret);
     }
 
@@ -164,98 +334,21 @@ public class IslandReminderPlugin extends Plugin {
     @PluginMethod
     public void clearLiveNotification(PluginCall call) {
         Context ctx = getContext();
-        Intent stopIntent = new Intent(ctx, SystemIslandService.class);
-        stopIntent.setAction(SystemIslandService.ACTION_DISMISS);
-        try {
-            ctx.startService(stopIntent);
-        } catch (Throwable ignored) {}
-        NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
-        if (nm != null) {
-            nm.cancel(ISLAND_NOTIFICATION_ID);
-        }
+        SystemIslandService.stopServiceAndCancelAlarms(ctx);
         call.resolve();
     }
 
     @PluginMethod
     public void scheduleDayReminders(PluginCall call) {
+        // 兼容旧 JS 调用：新架构已由 syncIslandDaemon + SystemIslandService 自主调度全周闹钟
         JSArray items = call.getArray("items");
         if (items == null) {
             items = call.getArray("reminders");
         }
         Context ctx = getContext();
-        AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
-        if (am == null || items == null) {
-            JSObject res = new JSObject();
-            res.put("scheduled", 0);
-            call.resolve(res);
-            return;
-        }
-
-        // 先清理旧预约（最多 24 个槽位）
-        for (int i = 0; i < 24; i++) {
-            Intent cancelIntent = new Intent(ctx, ClassReminderReceiver.class);
-            PendingIntent pi = PendingIntent.getBroadcast(
-                ctx,
-                3000 + i,
-                cancelIntent,
-                PendingIntent.FLAG_NO_CREATE | PendingIntent.FLAG_IMMUTABLE
-            );
-            if (pi != null) {
-                am.cancel(pi);
-                pi.cancel();
-            }
-        }
-
-        int scheduledCount = 0;
-        long now = System.currentTimeMillis();
-        for (int i = 0; i < items.length() && i < 24; i++) {
-            try {
-                JSONObject obj = items.getJSONObject(i);
-                long triggerAtMs = obj.has("triggerAtMillis")
-                    ? obj.getLong("triggerAtMillis")
-                    : obj.getLong("triggerAtMs");
-                if (triggerAtMs <= now + 5000L) {
-                    continue;
-                }
-                Intent intent = new Intent(ctx, ClassReminderReceiver.class);
-                intent.putExtra("title", obj.optString("title", obj.optString("courseName", "即将上课")));
-                intent.putExtra("subtitle", obj.optString("subtitle", ""));
-                intent.putExtra("badge", obj.optString("badge", "课前提醒"));
-                intent.putExtra("courseName", obj.optString("courseName", ""));
-                intent.putExtra("location", obj.optString("location", ""));
-                intent.putExtra("teacher", obj.optString("teacher", ""));
-                intent.putExtra("startTime", obj.optString("startTime", ""));
-                intent.putExtra("endTime", obj.optString("endTime", ""));
-                intent.putExtra(
-                    "targetEpochMs",
-                    obj.has("targetEpochMs")
-                        ? obj.optLong("targetEpochMs", 0L)
-                        : obj.optLong("targetTimestamp", 0L)
-                );
-
-                PendingIntent pi = PendingIntent.getBroadcast(
-                    ctx,
-                    3000 + scheduledCount,
-                    intent,
-                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
-                );
-
-                boolean canExact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms();
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && canExact) {
-                    am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pi);
-                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                    am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pi);
-                } else {
-                    am.set(AlarmManager.RTC_WAKEUP, triggerAtMs, pi);
-                }
-                scheduledCount++;
-            } catch (Exception ignored) {
-                // 跳过单条解析失败项
-            }
-        }
-
+        SystemIslandService.startOrEvaluate(ctx, "legacy_schedule");
         JSObject res = new JSObject();
-        res.put("scheduled", scheduledCount);
+        res.put("scheduled", items != null ? items.length() : 0);
         call.resolve(res);
     }
 
@@ -275,16 +368,16 @@ public class IslandReminderPlugin extends Plugin {
         if (existing == null) {
             NotificationChannel ch = new NotificationChannel(
                 CHANNEL_ID,
-                "智慧琴园课程实时提醒",
+                "智慧琴园系统灵动岛提醒",
                 NotificationManager.IMPORTANCE_HIGH
             );
-            ch.setDescription("课前系统通知、状态栏倒计时与下课提醒");
+            ch.setDescription("系统原子岛、实况胶囊、状态栏实时倒计时与课前提醒");
             ch.setShowBadge(false);
             ch.enableVibration(true);
             nm.createNotificationChannel(ch);
         } else {
-            existing.setName("智慧琴园课程实时提醒");
-            existing.setDescription("课前系统通知、状态栏倒计时与下课提醒");
+            existing.setName("智慧琴园系统灵动岛提醒");
+            existing.setDescription("系统原子岛、实况胶囊、状态栏实时倒计时与课前提醒");
             nm.createNotificationChannel(existing);
         }
     }
@@ -298,8 +391,6 @@ public class IslandReminderPlugin extends Plugin {
         long targetEpochMs
     ) {
         ensureChannel(ctx);
-
-        // 前台服务只负责系统常驻通知，不绘制悬浮窗。
         Intent svc = new Intent(ctx, SystemIslandService.class);
         svc.setAction(SystemIslandService.ACTION_SHOW);
         svc.putExtra("title", title);
@@ -315,11 +406,9 @@ public class IslandReminderPlugin extends Plugin {
                 ctx.startService(svc);
             }
             return;
-        } catch (Throwable ignored) {
-            // 若受限于后台启动约束，降级直接发送通知栏 + 多厂商流体云扩展通知
-        }
+        } catch (Throwable ignored) {}
 
-        dispatchNotificationOnly(ctx, title, subtitle, badge, isOngoing, targetEpochMs);
+        dispatchNotificationOnly(ctx, title, subtitle, badge, isOngoing, targetEpochMs, badge, false);
     }
 
     public static void dispatchNotificationOnly(
@@ -330,14 +419,119 @@ public class IslandReminderPlugin extends Plugin {
         boolean isOngoing,
         long targetEpochMs
     ) {
+        dispatchNotificationOnly(ctx, title, subtitle, badge, isOngoing, targetEpochMs, badge, false);
+    }
+
+    public static void dispatchNotificationOnly(
+        Context ctx,
+        String title,
+        String subtitle,
+        String badge,
+        boolean isOngoing,
+        long targetEpochMs,
+        String shortChip,
+        boolean silentUpdate
+    ) {
         ensureChannel(ctx);
         NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm == null) return;
         if (!hasNotificationPermission(ctx)) return;
         Notification notification = buildIslandNotification(
-            ctx, title, subtitle, badge, isOngoing, targetEpochMs
+            ctx, title, subtitle, badge, isOngoing, targetEpochMs, shortChip, silentUpdate
         );
         nm.notify(ISLAND_NOTIFICATION_ID, notification);
+    }
+
+    public static Bundle buildOemExtras(
+        Context ctx,
+        String displayTitle,
+        String subtitle,
+        String badge,
+        String shortChip,
+        boolean silentUpdate,
+        PendingIntent contentPending
+    ) {
+        Bundle oemExtras = new Bundle();
+        String safeChip = (shortChip != null && !shortChip.isEmpty())
+            ? shortChip
+            : (badge != null ? badge : "课程");
+
+        // 1. Android 16+ / ColorOS 16+ Promoted Live Updates
+        oemExtras.putBoolean("android.requestPromotedOngoing", true);
+        oemExtras.putCharSequence("android.shortCriticalText", safeChip);
+
+        // 2. vivo OriginOS 原子岛 / 超级通知扩展 (notification.superx.*)
+        oemExtras.putInt("notification.superx.operation", silentUpdate ? 1 : 0);
+        oemExtras.putBoolean("notification.superx.showNotify", true);
+        oemExtras.putInt("notification.superx.template", 1);
+        if (contentPending != null) {
+            oemExtras.putParcelable("notification.superx.clickResp", contentPending);
+        }
+        Bundle superxBase = new Bundle();
+        superxBase.putString("title", displayTitle);
+        superxBase.putString("content", subtitle);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            try {
+                superxBase.putParcelable("icon", Icon.createWithResource(ctx, R.mipmap.ic_launcher));
+            } catch (Throwable ignored) {}
+        }
+        oemExtras.putBundle("notification.superx.baseInfos", superxBase);
+
+        // 3. 小米 HyperOS 焦点通知 & 超级岛完整协议 (miui.focus.param + param_island)
+        try {
+            JSONObject focusBase = new JSONObject();
+            focusBase.put("title", displayTitle);
+            focusBase.put("content", subtitle);
+            focusBase.put("type", 2);
+
+            JSONObject smallLeftText = new JSONObject();
+            smallLeftText.put("title", badge != null ? badge : "课程");
+            JSONObject smallRightText = new JSONObject();
+            smallRightText.put("title", safeChip);
+            JSONObject smallArea = new JSONObject();
+            smallArea.put("combinePicInfo", smallLeftText);
+            smallArea.put("picInfo", smallRightText);
+
+            JSONObject bigRightText = new JSONObject();
+            bigRightText.put("title", safeChip);
+            bigRightText.put("content", subtitle);
+            JSONObject bigLeftText = new JSONObject();
+            bigLeftText.put("title", displayTitle);
+            JSONObject bigArea = new JSONObject();
+            bigArea.put("imageTextInfoLeft", bigLeftText);
+            bigArea.put("textInfo", bigRightText);
+
+            JSONObject paramIsland = new JSONObject();
+            paramIsland.put("islandProperty", 1);
+            paramIsland.put("smallIslandArea", smallArea);
+            paramIsland.put("bigIslandArea", bigArea);
+
+            JSONObject paramV2 = new JSONObject();
+            paramV2.put("protocol", 1);
+            paramV2.put("enableFloat", !silentUpdate);
+            paramV2.put("updatable", true);
+            paramV2.put("ticker", safeChip + " · " + displayTitle);
+            paramV2.put("baseInfo", focusBase);
+            paramV2.put("param_island", paramIsland);
+
+            JSONObject focusRoot = new JSONObject();
+            focusRoot.put("param_v2", paramV2);
+            oemExtras.putString("miui.focus.param", focusRoot.toString());
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                Bundle pics = new Bundle();
+                pics.putParcelable("miui.focus.pic_ticker", Icon.createWithResource(ctx, R.mipmap.ic_launcher));
+                oemExtras.putBundle("miui.focus.pics", pics);
+            }
+        } catch (Exception ignored) {}
+
+        // 4. OPPO ColorOS 流体云 / 荣耀胶囊扩展
+        oemExtras.putBoolean("notification.live.enable", true);
+        oemExtras.putString("notification.live.shortCriticalText", safeChip);
+        oemExtras.putString("oppo_notification_template_type", "capsule");
+        oemExtras.putBoolean("is_fluid_cloud", true);
+
+        return oemExtras;
     }
 
     public static Notification buildIslandNotification(
@@ -347,6 +541,21 @@ public class IslandReminderPlugin extends Plugin {
         String badge,
         boolean isOngoing,
         long targetEpochMs
+    ) {
+        return buildIslandNotification(
+            ctx, title, subtitle, badge, isOngoing, targetEpochMs, badge, false
+        );
+    }
+
+    public static Notification buildIslandNotification(
+        Context ctx,
+        String title,
+        String subtitle,
+        String badge,
+        boolean isOngoing,
+        long targetEpochMs,
+        String shortChip,
+        boolean silentUpdate
     ) {
         ensureChannel(ctx);
 
@@ -369,26 +578,13 @@ public class IslandReminderPlugin extends Plugin {
         );
 
         String displayTitle = (badge != null && !badge.isEmpty()) ? ("[" + badge + "] " + title) : title;
-
-        Bundle oemExtras = new Bundle();
-        // Android 16 Promoted Live Updates 标准标记
-        oemExtras.putBoolean("android.requestPromotedOngoing", true);
-        // 小米 HyperOS / MIUI 焦点通知与灵动岛基础参数
-        try {
-            JSONObject focusBase = new JSONObject();
-            focusBase.put("title", displayTitle);
-            focusBase.put("content", subtitle);
-            focusBase.put("type", 2);
-            JSONObject focusRoot = new JSONObject();
-            focusRoot.put("param_v2", new JSONObject().put("baseInfo", focusBase));
-            oemExtras.putString("miui.focus.param", focusRoot.toString());
-        } catch (Exception ignored) {}
-        // OPPO / ColorOS 流体云实时状态标记
-        oemExtras.putBoolean("notification.live.enable", true);
-        oemExtras.putString("notification.live.shortCriticalText", badge != null ? badge : "课程");
+        Bundle oemExtras = buildOemExtras(
+            ctx, displayTitle, subtitle, badge, shortChip, silentUpdate, contentPending
+        );
 
         NotificationCompat.Builder builder = new NotificationCompat.Builder(ctx, CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
+            .setLargeIcon(BitmapFactory.decodeResource(ctx.getResources(), R.mipmap.ic_launcher))
             .setContentTitle(displayTitle)
             .setContentText(subtitle)
             .setStyle(new NotificationCompat.BigTextStyle().bigText(subtitle))
@@ -397,9 +593,10 @@ public class IslandReminderPlugin extends Plugin {
             .setCategory(NotificationCompat.CATEGORY_EVENT)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
+            .setSilent(silentUpdate)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setContentIntent(contentPending)
-            .addAction(0, "关闭提醒", dismissPending)
+            .addAction(0, "本节收起", dismissPending)
             .addExtras(oemExtras);
 
         if (targetEpochMs > System.currentTimeMillis()) {
@@ -411,12 +608,6 @@ public class IslandReminderPlugin extends Plugin {
             }
         } else {
             builder.setWhen(System.currentTimeMillis()).setShowWhen(true);
-        }
-
-        if (Build.VERSION.SDK_INT >= 36) {
-            try {
-                builder.getExtras().putCharSequence("android.shortCriticalText", badge);
-            } catch (Throwable ignored) {}
         }
 
         return builder.build();

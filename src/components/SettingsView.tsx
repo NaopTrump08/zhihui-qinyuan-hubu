@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -23,9 +23,18 @@ import {
 import {
   getIslandPermissionStatus,
   isAndroidNative,
+  openSystemNotificationSettings,
+  openSystemOverlaySettings,
   requestIslandNotificationPermission,
+  requestSystemBatteryKeepAlive,
+  type IslandPermissionStatus,
 } from '../native/islandBridge';
-import type { AppSettings, CourseItem, TabKey } from '../types/schedule';
+import type {
+  AppSettings,
+  CourseItem,
+  IslandDisplayMode,
+  TabKey,
+} from '../types/schedule';
 import { BellScheduleEditor } from './BellScheduleEditor';
 import { DesktopWidgetCard } from './DesktopWidgetCard';
 import { NeumorphicSwitch } from './NeumorphicSwitch';
@@ -50,6 +59,33 @@ const ALL_TAB_META: Array<{ key: TabKey; label: string; locked?: boolean }> = [
 ];
 
 const LEAD_PRESETS = [5, 10, 15, 20, 30];
+
+const ISLAND_MODE_OPTIONS: Array<{
+  id: IslandDisplayMode;
+  label: string;
+  hint: string;
+}> = [
+  {
+    id: 'system-hybrid',
+    label: '智能双引擎（推荐）',
+    hint: '未开悬浮窗自动直登 vivo 原子岛/系统实况岛；开启悬浮窗后升级顶部挖孔融合真胶囊',
+  },
+  {
+    id: 'origin-media',
+    label: '原子岛/媒体岛直连',
+    hint: '免悬浮窗权限，通过系统媒体会话直登 vivo OriginOS 原子岛与锁屏控制胶囊（绝不打断音乐）',
+  },
+  {
+    id: 'overlay-capsule',
+    label: '全局挖孔悬浮胶囊',
+    hint: '跨手机桌面与微信等所有应用顶部常驻黑色挖孔真胶囊，可点击展开与拖动微调位置',
+  },
+  {
+    id: 'wakeup-classic',
+    label: 'WakeUp 常驻通知栏',
+    hint: '类似 WakeUp 课程表的常驻状态栏倒计时、通知卡片与多厂商实况通知',
+  },
+];
 
 function compressImageFile(
   file: File,
@@ -106,6 +142,29 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const widget = settings.widget;
 
   const nativeAndroid = isAndroidNative();
+  const [permStatus, setPermStatus] = useState<IslandPermissionStatus>({
+    notificationsGranted: true,
+    overlayGranted: false,
+    canScheduleExact: true,
+    ignoringBatteryOptimizations: false,
+  });
+
+  useEffect(() => {
+    if (!nativeAndroid) return;
+    const refresh = () => {
+      getIslandPermissionStatus().then(setPermStatus).catch(() => {});
+    };
+    refresh();
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') refresh();
+    };
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [nativeAndroid]);
 
   const updateIsland = (patch: Partial<typeof island>) => {
     onUpdateSettings({
@@ -491,11 +550,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         )}
       </div>
 
-      {/* 3. 灵动岛与课前提醒 */}
+      {/* 3. 系统级灵动岛与常驻提醒（WakeUp 模式） */}
       <div className="card">
         <div className="card-title-row">
           <h2 className="card-title">
-            <BellRing size={16} color="var(--primary)" /> 课前提醒与系统实时活动
+            <BellRing size={16} color="var(--primary)" /> 系统级灵动岛与常驻提醒
           </h2>
           <label
             style={{
@@ -526,7 +585,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             }}
           >
             <label className="form-label" style={{ marginBottom: 0 }}>
-              课前提醒时间
+              课前重点提醒时间
             </label>
             <span style={{ fontSize: 13, fontWeight: 800, color: 'var(--primary)' }}>
               提前 {island.leadMinutes} 分钟
@@ -559,11 +618,42 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           />
         </div>
 
-        <p className="muted-text" style={{ margin: '0 0 10px', lineHeight: 1.55 }}>
-          倒计时按实际上课时间计算。安卓用系统常驻通知：状态栏倒计时、Android 16
-          实时活动、小米焦点通知和 OPPO 流体云。iPhone 用系统时敏通知；装上 Live Activity
-          扩展后由系统灵动岛显示。
-        </p>
+        {nativeAndroid && (
+          <div className="form-group">
+            <label className="form-label">系统灵动岛上岛方式（退出软件后仍常驻）</label>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 6 }}>
+              {ISLAND_MODE_OPTIONS.map((opt) => {
+                const active = (island.islandMode || 'system-hybrid') === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    className={`btn btn-sm ${active ? 'btn-primary' : 'btn-outline'}`}
+                    onClick={() => updateIsland({ islandMode: opt.id })}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="muted-text" style={{ margin: 0, lineHeight: 1.5 }}>
+              {
+                (
+                  ISLAND_MODE_OPTIONS.find(
+                    (o) => o.id === (island.islandMode || 'system-hybrid'),
+                  ) || ISLAND_MODE_OPTIONS[0]
+                ).hint
+              }
+            </p>
+          </div>
+        )}
+
+        {!nativeAndroid && (
+          <p className="muted-text" style={{ margin: '0 0 10px', lineHeight: 1.55 }}>
+            倒计时按实际上课时间计算。iPhone 用系统时敏通知（装上 Live Activity
+            扩展后由系统灵动岛显示）；鸿蒙端同步实况通知；网页端保留顶部预览胶囊。
+          </p>
+        )}
 
         <div style={{ display: 'grid', gap: 4, marginBottom: 12 }}>
           <label className="neu-switch-row">
@@ -574,14 +664,24 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             />
           </label>
           <label className="neu-switch-row">
-            <span>联动系统通知实时提醒</span>
+            <span>退出软件后全天常驻下节课（WakeUp 常驻模式）</span>
+            <NeumorphicSwitch
+              checked={island.alwaysShowTodayBar ?? true}
+              onChange={(checked) => updateIsland({ alwaysShowTodayBar: checked })}
+            />
+          </label>
+          <label className="neu-switch-row">
+            <span>{nativeAndroid ? '开启系统后台灵动岛与通知守护' : '联动系统通知实时提醒'}</span>
             <NeumorphicSwitch
               checked={island.enableSystemNotification}
               onChange={async (checked) => {
                 if (checked) {
                   const ok = await requestIslandNotificationPermission();
                   if (!ok) {
-                    onNotify('通知权限未授予，打开应用时仍可看到课内提醒条');
+                    onNotify('请先在弹窗或系统设置中授予通知权限，才能在手机系统级显示提醒');
+                  }
+                  if (nativeAndroid) {
+                    getIslandPermissionStatus().then(setPermStatus).catch(() => {});
                   }
                 }
                 updateIsland({ enableSystemNotification: checked });
@@ -590,27 +690,97 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </label>
         </div>
 
+        {nativeAndroid && (
+          <div style={{ marginBottom: 12 }}>
+            <div className="form-label" style={{ marginBottom: 6 }}>
+              退出软件不掉岛 · 三步系统授权
+            </div>
+            <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className={`btn btn-sm ${
+                  permStatus.notificationsGranted ? 'btn-outline' : 'btn-primary'
+                }`}
+                onClick={async () => {
+                  const ok = await requestIslandNotificationPermission();
+                  const st = await getIslandPermissionStatus();
+                  setPermStatus(st);
+                  if (!ok) {
+                    await openSystemNotificationSettings();
+                  }
+                }}
+              >
+                {permStatus.notificationsGranted
+                  ? '✓ 1. 通知权限已开启'
+                  : '1. 授权通知与实况窗'}
+              </button>
+
+              <button
+                type="button"
+                className={`btn btn-sm ${
+                  permStatus.ignoringBatteryOptimizations ? 'btn-outline' : 'btn-primary'
+                }`}
+                onClick={async () => {
+                  await requestSystemBatteryKeepAlive();
+                  window.setTimeout(() => {
+                    getIslandPermissionStatus().then(setPermStatus).catch(() => {});
+                  }, 900);
+                }}
+              >
+                {permStatus.ignoringBatteryOptimizations
+                  ? '✓ 2. 后台保活已开启'
+                  : '2. 开启后台保活（退出不掉岛）'}
+              </button>
+
+              <button
+                type="button"
+                className={`btn btn-sm ${
+                  permStatus.overlayGranted ? 'btn-outline' : 'btn-primary'
+                }`}
+                onClick={async () => {
+                  await openSystemOverlaySettings();
+                }}
+              >
+                {permStatus.overlayGranted
+                  ? '✓ 3. 全局悬浮灵动岛已开启'
+                  : '3. 授权全局挖孔悬浮窗'}
+              </button>
+            </div>
+          </div>
+        )}
+
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
           <button
             type="button"
             className="btn btn-primary btn-sm"
             onClick={async () => {
-              if (island.enableSystemNotification) {
-                const ok = await requestIslandNotificationPermission();
-                if (!ok) {
-                  onNotify('通知权限未授予，预览只显示在应用内');
-                }
+              if (!island.enabled || !island.enableSystemNotification) {
+                updateIsland({ enabled: true, enableSystemNotification: true });
+              }
+              const ok = await requestIslandNotificationPermission();
+              if (!ok && !permStatus.overlayGranted) {
+                onNotify('请先授予通知权限或全局悬浮窗权限，再测试系统灵动岛');
               }
               onTriggerIslandPreview();
-              if (nativeAndroid && island.enableSystemNotification) {
+              if (nativeAndroid) {
                 const st = await getIslandPermissionStatus();
-                if (st.notificationsGranted) {
-                  onNotify('已发送系统实时通知，倒计时对准实际的上课时间');
+                setPermStatus(st);
+                if (st.overlayGranted) {
+                  onNotify(
+                    '已激活系统级挖孔悬浮灵动岛（持续 3 分钟），现在直接按 Home 键回到桌面或打开微信即可看到！',
+                  );
+                } else if (st.notificationsGranted) {
+                  onNotify(
+                    '已激活系统原子岛/实况通知（持续 3 分钟），请按 Home 键退回桌面查看状态栏或原子岛；如需挖孔悬浮胶囊请点第 3 步授权！',
+                  );
                 }
               }
             }}
           >
-            <Play size={13} /> 预览课前提醒
+            <Play size={13} />{' '}
+            {nativeAndroid
+              ? '立即测试系统灵动岛（点后退回桌面查看）'
+              : '立即预览灵动岛提醒'}
           </button>
         </div>
       </div>
@@ -818,7 +988,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       <div className="card brand-copyright-card">
         <img src="./logo.png" alt="智慧琴园" className="brand-copyright-logo" />
         <div className="brand-copyright-body">
-          <div className="brand-copyright-name">智慧琴园 · v1.3.3</div>
+          <div className="brand-copyright-name">智慧琴园 · v1.4.0</div>
           <div className="brand-copyright-text">该软件著作权归@余奕铭(2556551772)所有</div>
           <a
             href="./privacy.html"

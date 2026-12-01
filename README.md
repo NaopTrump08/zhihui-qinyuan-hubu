@@ -24,7 +24,7 @@ npm run build
 npx cap sync android
 ```
 
-推送至 `main` 分支后，GitHub Actions 会发布 **v1.3.3**，其中只有 `zhihui-qinyuan-v1.3.3.apk` 和鸿蒙工程包。这次发布不编译、不上传 IPA，也不会改写已经封存的 v1.3.2。
+推送至 `main` 分支后，GitHub Actions 会发布 **v1.4.0**（含安卓真·系统级常驻灵动岛与 WakeUp 模式、`zhihui-qinyuan-v1.4.0.apk` 及鸿蒙工程包），不会改写已发布的 v1.3.2 / v1.3.3。
 
 ---
 

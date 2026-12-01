@@ -291,6 +291,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
     leadMinutes: 15,
     showOngoingCountdown: true,
     enableSystemNotification: true,
+    alwaysShowTodayBar: true,
+    islandMode: 'system-hybrid',
   },
   widget: {
     size: 'medium',
