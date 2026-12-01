@@ -24,7 +24,7 @@ npm run build
 npx cap sync android
 ```
 
-推送至 `main` 分支后，GitHub Actions 会发布 **v1.4.0**（含安卓真·系统级常驻灵动岛与 WakeUp 模式、`zhihui-qinyuan-v1.4.0.apk` 及鸿蒙工程包），不会改写已发布的 v1.3.2 / v1.3.3。
+推送至 `main` 分支后，GitHub Actions 会发布 **v1.4.1**（含强智教务课表直贴导入、提取防截断与安卓真·系统级常驻灵动岛、`zhihui-qinyuan-v1.4.1.apk` 及鸿蒙工程包），不会改写已发布的历史版本。
 
 ---
 

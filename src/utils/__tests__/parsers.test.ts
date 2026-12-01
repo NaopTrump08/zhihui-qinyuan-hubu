@@ -16,6 +16,7 @@ import { getTodayScheduleStatus } from '../todayEngine';
 import {
   exportToCsv,
   exportToIcs,
+  isLikelyTruncatedConsolePayload,
   parseCsvTimetable,
   parseHubuHtmlTimetable,
 } from '../timetableParser';
@@ -283,5 +284,98 @@ describe('bellMath', () => {
     expect(restored?.courses).toHaveLength(2);
     expect(restored?.settings?.themeId).toBe('shahu-azure');
     expect(restored?.customShortcuts).toHaveLength(1);
+  });
+
+  it('parses real HUBU courses with group lines, foreign teachers, 3-course slots, and [09-10-11节]', () => {
+    const hubuRichClipboardHtml = `
+      <html><body>
+        <table>
+          <tr>
+            <th></th><th>星期一</th><th>星期二</th><th>星期三</th><th>星期四</th><th>星期五</th><th>星期六</th><th>星期日</th>
+          </tr>
+          <tr>
+            <td>第一二节<br/>08:00-09:40</td>
+            <td>高级语言程序设计<br/>陈志雄<br/>4-16(周)[01-02节]<br/>教4-403</td>
+            <td>英语读写1<br/>(电信1组)<br/>仲喆（晏妮）<br/>15-16(周)[01-02节]<br/>教3-105智慧教室</td>
+            <td></td>
+            <td>
+              电子信息技术导论<br/>杨绪明<br/>4-11(周)[01-02节]<br/>教7-108<br/>
+              ---------------------<br/>
+              高等数学(A1)<br/>陈立<br/>13(周)[01-02节]<br/>教4-102<br/>
+              ---------------------<br/>
+              高级语言程序设计<br/>陈志雄<br/>14-16(周)[01-02节]<br/>双创大楼801
+            </td>
+            <td>英语听说1<br/>(电信1组)<br/>Georgina Lucy Varley<br/>4-15(周)[01-02节]<br/>3栋2楼2室</td>
+            <td></td>
+            <td></td>
+          </tr>
+          <tr>
+            <td>第三四节<br/>09:55-11:35</td>
+            <td></td>
+            <td>大学体育基础选项课<br/>(20304足球)<br/>张涛<br/>4-16(周)[03-04节]<br/>足球场1（1号场）</td>
+            <td></td><td></td><td></td><td></td><td></td>
+          </tr>
+          <tr>
+            <td>第九十一节</td>
+            <td></td>
+            <td>思想道德与法治<br/>田仕兵,田仕兵<br/>4-16(周)[09-10-11节]<br/>教4-102</td>
+            <td></td><td></td><td></td><td></td><td></td>
+          </tr>
+        </table>
+      </body></html>
+    `;
+
+    const parsed = parseHubuHtmlTimetable(hubuRichClipboardHtml, 'html');
+    expect(parsed).toHaveLength(8);
+
+    const engRead = parsed.find((c) => c.name.includes('英语读写1'));
+    expect(engRead).toMatchObject({
+      name: '英语读写1 (电信1组)',
+      teacher: '仲喆（晏妮）',
+      location: '教3-105智慧教室',
+      dayOfWeek: 2,
+      startSection: 1,
+      endSection: 2,
+      weeks: [15, 16],
+    });
+
+    const foreign = parsed.find((c) => c.name.includes('英语听说1'));
+    expect(foreign).toMatchObject({
+      name: '英语听说1 (电信1组)',
+      teacher: 'Georgina Lucy Varley',
+      location: '3栋2楼2室',
+      dayOfWeek: 5,
+      startSection: 1,
+      endSection: 2,
+    });
+
+    const football = parsed.find((c) => c.name.includes('足球'));
+    expect(football).toMatchObject({
+      name: '大学体育基础选项课 (20304足球)',
+      teacher: '张涛',
+      location: '足球场1（1号场）',
+      dayOfWeek: 2,
+      startSection: 3,
+      endSection: 4,
+    });
+
+    const thuMath = parsed.find((c) => c.name === '高等数学(A1)' && c.dayOfWeek === 4);
+    expect(thuMath?.weeks).toEqual([13]);
+
+    const politics = parsed.find((c) => c.name === '思想道德与法治');
+    expect(politics).toMatchObject({
+      teacher: '田仕兵,田仕兵',
+      location: '教4-102',
+      dayOfWeek: 2,
+      startSection: 9,
+      endSection: 11,
+    });
+  });
+
+  it('detects Chrome DevTools ellipsis truncation in pasted payloads', () => {
+    const truncated =
+      '{"url":"https://jwxt.hubu.edu.cn/jsxsd/xskb/xskb_list.do","htmlParts":["<html><script src=\\"/jsxsd/framework/studen...&zc="]}';
+    expect(isLikelyTruncatedConsolePayload(truncated)).toBe(true);
+    expect(isLikelyTruncatedConsolePayload('<table id="kbtable">...</table>')).toBe(false);
   });
 });

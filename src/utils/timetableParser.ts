@@ -19,48 +19,117 @@ function makeCourseId(prefix = 'c'): string {
 }
 
 /**
- * 强智教务系统页面一键提取脚本（可在桌面浏览器控制台/书签栏中执行，支持穿透同源 iframe）
+ * 强智教务系统页面一键提取脚本（支持浏览器控制台 copy() 特权复制 + 网页内置悬浮复制/下载兜底，彻底避免超长字符串截断）
  */
 export const BOOKMARKLET_EXTRACTOR_SCRIPT = `(() => {
+  const cleanHtml = (doc) => {
+    const clone = doc.documentElement.cloneNode(true);
+    clone.querySelectorAll('script,style,svg,link,noscript,iframe').forEach((n) => n.remove());
+    if (doc.querySelector('.kbcontent')) {
+      clone.querySelectorAll('.kbcontent1').forEach((n) => n.remove());
+    }
+    return clone.outerHTML || '';
+  };
+  const hasKb = (doc) => Boolean(
+    doc.querySelector('#kbtable,#kbgrid_table_0,.kbcontent,table[id*="kb"]') ||
+    Array.from(doc.querySelectorAll('table')).some((t) => (t.innerText || '').includes('星期一'))
+  );
   const parts = [];
   const collect = (win) => {
     try {
-      if (win.document && win.document.documentElement) {
-        parts.push(win.document.documentElement.outerHTML);
-      }
-      for (let i = 0; i < win.frames.length; i++) {
-        collect(win.frames[i]);
-      }
+      const doc = win.document;
+      if (doc && doc.documentElement && hasKb(doc)) parts.push(cleanHtml(doc));
+      for (let i = 0; i < win.frames.length; i++) collect(win.frames[i]);
     } catch (e) {}
   };
   collect(window);
-  const payload = JSON.stringify({
-    url: location.href,
-    title: document.title,
-    htmlParts: parts
-  });
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(payload)
-      .then(() => alert('已复制湖大课表数据（含 ' + parts.length + ' 个页面层），请切回「琴园课表」粘贴导入！'))
-      .catch(() => prompt('请全选复制以下课表数据并粘贴到「琴园课表」：', payload));
-  } else {
-    prompt('请全选复制以下课表数据并粘贴到「琴园课表」：', payload);
+  if (!parts.length && document.documentElement) parts.push(cleanHtml(document));
+  const payload = JSON.stringify({ url: location.href, title: document.title, htmlParts: parts });
+
+  let copied = false;
+  try {
+    if (typeof copy === 'function') {
+      copy(payload);
+      copied = true;
+    }
+  } catch (e) {}
+
+  const fallbackCopy = (text) => {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.cssText = 'position:fixed;left:-9999px;top:0';
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      ta.remove();
+      return ok;
+    } catch (e) {
+      return false;
+    }
+  };
+  if (!copied) copied = fallbackCopy(payload);
+  if (!copied && navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(payload).catch(() => {});
   }
+
+  try {
+    const old = document.getElementById('hubu-qinyuan-extractor-panel');
+    if (old) old.remove();
+    const box = document.createElement('div');
+    box.id = 'hubu-qinyuan-extractor-panel';
+    box.style.cssText = 'position:fixed;top:16px;right:16px;z-index:2147483647;width:320px;background:#ffffff;border:2px solid #0B7050;border-radius:14px;box-shadow:0 12px 32px rgba(0,0,0,.22);padding:12px;font-family:sans-serif;color:#0f172a;font-size:12px';
+    box.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;font-weight:700;color:#0B7050;margin-bottom:6px"><span>智慧琴园 · 课表已提取</span><button id="hq-close" style="border:none;background:none;font-size:16px;cursor:pointer">✕</button></div><div id="hq-msg" style="margin-bottom:8px;color:#334155"></div><div style="display:flex;gap:6px;margin-bottom:8px"><button id="hq-copy" style="flex:1;background:#0B7050;color:#fff;border:none;border-radius:8px;padding:7px 8px;font-weight:700;cursor:pointer">📋 一键复制数据</button><button id="hq-dl" style="background:#e2f5ee;color:#0B7050;border:none;border-radius:8px;padding:7px 8px;font-weight:700;cursor:pointer">💾 下载文件</button></div><textarea id="hq-ta" readonly style="width:100%;height:62px;font-size:11px;border:1px solid #cbd5e1;border-radius:6px;padding:4px;box-sizing:border-box"></textarea>';
+    (document.body || document.documentElement).appendChild(box);
+    box.querySelector('#hq-ta').value = payload;
+    box.querySelector('#hq-msg').textContent = copied ? '✅ 已自动写入剪贴板，切回「智慧琴园」Ctrl+V 粘贴导入即可！' : '请点击下方「一键复制数据」或「下载文件」导入到智慧琴园：';
+    box.querySelector('#hq-close').onclick = () => box.remove();
+    box.querySelector('#hq-copy').onclick = async () => {
+      const ok = fallbackCopy(payload) || (await navigator.clipboard.writeText(payload).then(() => true, () => false));
+      box.querySelector('#hq-msg').textContent = ok ? '✅ 复制成功！请切回「智慧琴园」Ctrl+V 粘贴！' : '请全选下方文本框手动 Ctrl+C 复制';
+      box.querySelector('#hq-ta').select();
+    };
+    box.querySelector('#hq-dl').onclick = () => {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([payload], { type: 'application/json' }));
+      a.download = '湖北大学课表.json';
+      a.click();
+    };
+  } catch (e) {}
+  console.log('%c[智慧琴园] 课表提取完成（' + payload.length + ' 字符）' + (copied ? '，已自动复制！' : '，请点击页面右上角绿色浮窗复制！'), 'color:#0B7050;font-weight:bold');
 })();`;
 
-function extractSectionRange(text: string, fallbackRowIndex: number): [number, number] {
-  const match = text.match(/\[(\d{1,2})\s*[-–~]\s*(\d{1,2})节?\]/) ||
-    text.match(/(\d{1,2})\s*[-–~]\s*(\d{1,2})\s*节/);
-  if (match) {
-    const start = Math.max(1, Math.min(12, Number(match[1])));
-    const end = Math.max(start, Math.min(12, Number(match[2])));
+const GROUP_TAG_REGEX = /^[(\（]([^)\）]{1,24})[)\）]$/;
+const WEEK_OR_SECTION_LINE_RE =
+  /(?:\d+.*周|\(周\)|\(单周\)|\(双周\)|（周）|（单周）|（双周）|\[.*?\d+.*?节?\])/;
+
+function extractSectionRange(
+  text: string,
+  fallbackRowIndex: number,
+  rowHintText = '',
+): [number, number] {
+  const multiBracketMatch = text.match(
+    /\[(\d{1,2})(?:[\s\-–~,，、]+\d{1,2})*[\s\-–~,，、]+(\d{1,2})\s*节?\]/,
+  );
+  if (multiBracketMatch) {
+    const start = Math.max(1, Math.min(12, Number(multiBracketMatch[1])));
+    const end = Math.max(start, Math.min(12, Number(multiBracketMatch[2])));
     return [start, end];
   }
-  const singleMatch = text.match(/\[(\d{1,2})节\]/);
+  const multiPlainMatch = text.match(
+    /(\d{1,2})(?:[\s\-–~,，、]+\d{1,2})*[\s\-–~,，、]+(\d{1,2})\s*节/,
+  );
+  if (multiPlainMatch) {
+    const start = Math.max(1, Math.min(12, Number(multiPlainMatch[1])));
+    const end = Math.max(start, Math.min(12, Number(multiPlainMatch[2])));
+    return [start, end];
+  }
+  const singleMatch = text.match(/\[(\d{1,2})\s*节?\]/) || text.match(/第?\s*(\d{1,2})\s*节/);
   if (singleMatch) {
     const sec = Math.max(1, Math.min(12, Number(singleMatch[1])));
     return [sec, sec];
   }
+  if (/九.*十一|九十十一/.test(rowHintText)) return [9, 11];
   const fallbackStart = Math.min(11, fallbackRowIndex * 2 + 1);
   const fallbackEnd = Math.min(12, fallbackStart + 1);
   return [fallbackStart, fallbackEnd];
@@ -71,6 +140,7 @@ function parseQiangzhiCellHtml(
   dayOfWeek: DayOfWeek,
   rowIndex: number,
   source: CourseItem['source'],
+  rowHintText = '',
 ): CourseItem[] {
   const results: CourseItem[] = [];
   // 强智教务中同一格多门课常用 --------------------- 分隔
@@ -106,8 +176,10 @@ function parseQiangzhiCellHtml(
       }
     }
 
-    // 通过将 <br> 替换为换行提取结构化文本行，寻找课程名与缺失字段
-    const htmlWithNewlines = block.replace(/<br\s*\/?>/gi, '\n');
+    // 通过将块级/换行标签替换为换行提取结构化文本行，兼容 <font title> 缺失的富文本粘贴
+    const htmlWithNewlines = block
+      .replace(/<br\s*\/?>/gi, '\n')
+      .replace(/<\/(?:div|p|li|tr)>/gi, '\n');
     const temp = document.createElement('div');
     temp.innerHTML = htmlWithNewlines;
     const lines = (temp.textContent || '')
@@ -118,21 +190,39 @@ function parseQiangzhiCellHtml(
 
     if (lines.length === 0) continue;
 
-    let name = lines[0];
-    // 去掉常见的强智课表前缀符号或通知标记
-    name = name.replace(/^[★☆●◆]\s*/, '').trim();
+    let name = lines[0].replace(/^[★☆●◆]\s*/, '').trim();
     if (!name || name === teacher || name === weekRaw) continue;
 
-    // 兜底提取未通过 font[title] 标注的字段
-    for (let i = 1; i < lines.length; i += 1) {
+    const weekIdx = lines.findIndex((line, i) => i >= 1 && WEEK_OR_SECTION_LINE_RE.test(line));
+    if (weekIdx >= 1) {
+      if (!weekRaw) weekRaw = lines[weekIdx];
+      if (!sectionRaw) sectionRaw = lines[weekIdx];
+    }
+
+    const middleEnd = weekIdx >= 1 ? weekIdx : lines.length;
+    const teacherCandidates: string[] = [];
+    for (let i = 1; i < middleEnd; i += 1) {
       const line = lines[i];
-      if (!weekRaw && (/\d+[-–~]\d+.*周/.test(line) || /\(周\)|\[.*节\]/.test(line))) {
-        weekRaw = line;
-        sectionRaw = line;
-      } else if (!teacher && i === 1 && !/\d/.test(line) && line.length <= 12) {
-        teacher = line;
-      } else if (!location && line !== teacher && line !== weekRaw) {
-        location = line;
+      if (line === teacher || line === weekRaw || line === location) continue;
+      if (GROUP_TAG_REGEX.test(line) && !/\d+\s*周/.test(line)) {
+        if (!name.includes(line)) {
+          name = `${name} ${line}`;
+        }
+        continue;
+      }
+      teacherCandidates.push(line);
+    }
+
+    if (!teacher && teacherCandidates.length > 0) {
+      teacher = teacherCandidates[teacherCandidates.length - 1];
+    }
+
+    if (!location && weekIdx >= 1 && weekIdx + 1 < lines.length) {
+      const afterLines = lines
+        .slice(weekIdx + 1)
+        .filter((l) => l && l !== teacher && l !== weekRaw && !/^-+$/.test(l));
+      if (afterLines.length > 0) {
+        location = afterLines.join(' ');
       }
     }
 
@@ -140,6 +230,7 @@ function parseQiangzhiCellHtml(
     const [startSection, endSection] = extractSectionRange(
       sectionRaw || rawText,
       rowIndex,
+      rowHintText,
     );
 
     results.push({
@@ -178,6 +269,7 @@ function parseQiangzhiDocument(doc: Document, source: CourseItem['source']): Cou
     // 强智课表一般每行有 1 个节次列 + 7 个星期列，或仅 7 个星期列
     const dayCells = cells.length >= 8 ? cells.slice(cells.length - 7) : cells.slice(0, 7);
     if (dayCells.length < 5) continue;
+    const rowHintText = (cells[0]?.textContent || '').replace(/\s+/g, ' ').trim();
 
     let rowHadSlot = false;
     dayCells.forEach((td, colIdx) => {
@@ -194,11 +286,14 @@ function parseQiangzhiDocument(doc: Document, source: CourseItem['source']): Cou
       if (targetDivs.length > 0) {
         rowHadSlot = true;
         for (const div of targetDivs) {
-          courses.push(...parseQiangzhiCellHtml(div.innerHTML, dayOfWeek, sectionRowIndex, source));
+          courses.push(...parseQiangzhiCellHtml(div.innerHTML, dayOfWeek, sectionRowIndex, source, rowHintText));
         }
-      } else if (td.querySelector('font[title]')) {
-        rowHadSlot = true;
-        courses.push(...parseQiangzhiCellHtml(td.innerHTML, dayOfWeek, sectionRowIndex, source));
+      } else {
+        const tdText = (td.textContent || '').replace(/\u00a0/g, ' ').trim();
+        if (td.querySelector('font[title]') || (tdText && WEEK_OR_SECTION_LINE_RE.test(tdText))) {
+          rowHadSlot = true;
+          courses.push(...parseQiangzhiCellHtml(td.innerHTML, dayOfWeek, sectionRowIndex, source, rowHintText));
+        }
       }
     });
 
@@ -373,6 +468,7 @@ function parseGenericTableDocument(doc: Document, source: CourseItem['source']):
     for (let r = headerRowIdx + 1; r < rows.length; r += 1) {
       const cells = Array.from(rows[r].querySelectorAll('td, th'));
       if (cells.length === 0) continue;
+      const rowHintText = (cells[0]?.textContent || '').replace(/\s+/g, ' ').trim();
 
       let rowHasSlot = false;
       dayColumnMap.forEach((dayOfWeek, colIdx) => {
@@ -382,7 +478,7 @@ function parseGenericTableDocument(doc: Document, source: CourseItem['source']):
         if (!txt || txt.length < 2) return;
         if (!HEADER_DAY_REGEX.test(txt)) {
           rowHasSlot = true;
-          courses.push(...parseQiangzhiCellHtml(cell.innerHTML, dayOfWeek, sectionRowIdx, source));
+          courses.push(...parseQiangzhiCellHtml(cell.innerHTML, dayOfWeek, sectionRowIdx, source, rowHintText));
         }
       });
 
@@ -458,6 +554,26 @@ export function parseHubuHtmlTimetable(
   }
 
   return deduplicateCourses(parsePlainTextFallback(trimmed, source));
+}
+
+/**
+ * 检测粘贴内容是否被浏览器控制台折叠省略号 `...` 截断
+ */
+export function isLikelyTruncatedConsolePayload(raw: string): boolean {
+  return raw.includes('...') && (raw.includes('htmlParts') || raw.includes('/jsxsd/'));
+}
+
+/**
+ * 从粘贴事件读取剪贴板里的富文本 HTML 课表表格（支持在教务网页直接 Ctrl+A -> Ctrl+C 后 Ctrl+V 导入）
+ */
+export function extractRichClipboardTimetableHtml(
+  clipboardData: DataTransfer | null | undefined,
+): { html: string; count: number } | null {
+  const clipHtml = clipboardData?.getData('text/html') || '';
+  if (!clipHtml || !/<table/i.test(clipHtml)) return null;
+  const parsed = parseHubuHtmlTimetable(clipHtml, 'html');
+  if (parsed.length === 0) return null;
+  return { html: clipHtml, count: parsed.length };
 }
 
 function splitCsvRow(line: string): string[] {

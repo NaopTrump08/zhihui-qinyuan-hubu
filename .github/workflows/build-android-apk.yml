@@ -60,22 +60,22 @@ jobs:
 
       - name: Package Android APK and HarmonyOS project zip
         run: |
-          cp android/app/build/outputs/apk/release/app-release.apk zhihui-qinyuan-v1.4.0.apk
-          zip -qr zhihui-qinyuan-harmonyos-v1.4.0.zip harmonyos
+          cp android/app/build/outputs/apk/release/app-release.apk zhihui-qinyuan-v1.4.1.apk
+          zip -qr zhihui-qinyuan-harmonyos-v1.4.1.zip harmonyos
 
       - name: Upload Android APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: zhihui-qinyuan-apk
-          path: zhihui-qinyuan-v1.4.0.apk
+          path: zhihui-qinyuan-v1.4.1.apk
 
       - name: Upload HarmonyOS project artifact
         uses: actions/upload-artifact@v4
         with:
           name: zhihui-qinyuan-harmonyos
-          path: zhihui-qinyuan-harmonyos-v1.4.0.zip
+          path: zhihui-qinyuan-harmonyos-v1.4.1.zip
 
-  # 保留 v1.3.2 / v1.3.3 历史 Release，只创建或更新独立的 v1.4.0
+  # 保留历史 Release，只创建或更新独立的 v1.4.1
   publish-release:
     needs: [build-android]
     runs-on: ubuntu-latest
@@ -90,21 +90,21 @@ jobs:
         with:
           name: zhihui-qinyuan-harmonyos
 
-      - name: Publish GitHub Release v1.4.0
+      - name: Publish GitHub Release v1.4.1
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.4.0
-          name: 智慧琴园 v1.4.0（WakeUp 级真·系统常驻灵动岛 & 原子岛/超级岛兼容）
+          tag_name: v1.4.1
+          name: 智慧琴园 v1.4.1（修复湖大教务课表提取截断 & 支持免脚本直接全选复制粘贴导入）
           make_latest: "true"
           fail_on_unmatched_files: true
           body: |
-            智慧琴园 v1.4.0 更新：
-            - 彻底移除安卓原生端应用内假灵动岛，全面切换为独立于 WebView 的系统级常驻守护服务
-            - 新增纯 Java 课表计算状态机 + START_STICKY / stopWithTask="false" / 开机自启广播 + AlarmManager 精确跨段唤醒：退出或划掉后台依然持续显示与刷新
-            - 模仿 WakeUp 课程表：支持「系统级原子岛/媒体岛直连（vivo OriginOS 免悬浮窗直登原子岛，绝不打断音乐）」「全局硬件挖孔融合黑胶囊」「WakeUp 全天常驻下节课状态栏」及四档上岛模式切换
-            - 新增三步系统授权与「忽略电池优化」一键后台保活，内置同一套永久签名，v1.2.0~v1.3.3 用户直接覆盖安装保留全部课表数据
+            智慧琴园 v1.4.1 更新：
+            - 修复桌面浏览器 F12 控制台运行一键提取脚本时因失去页面焦点且超长字符串被控制台 `...` 折叠截断导致导入失败的问题（改用 `copy()` 特权指令 + 瘦身 90% 体积 + 网页右上角可视化一键复制/下载浮窗）
+            - 新增富文本 HTML 课表直贴导入：在湖大「学期理论课表」页面直接 `Ctrl+A` 全选、`Ctrl+C` 复制后切回软件 `Ctrl+V` 即可自动识别导入，完全免开 F12
+            - 精准适配湖大真实课表中的教学分组行（如 `(电信1组)` / `(20304足球)`）、外教长英文姓名、三连节 `[09-10-11节]` 与单周课解析
+            - 完整包含 v1.4.0 的 WakeUp 级真·系统常驻灵动岛与永久签名，可直接覆盖升级保留全部课表
 
             该软件著作权归@余奕铭(2556551772)所有
           files: |
-            zhihui-qinyuan-v1.4.0.apk
-            zhihui-qinyuan-harmonyos-v1.4.0.zip
+            zhihui-qinyuan-v1.4.1.apk
+            zhihui-qinyuan-harmonyos-v1.4.1.zip

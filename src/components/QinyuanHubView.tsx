@@ -13,7 +13,10 @@ import {
 import { HUBU_OFFICIAL_SHORTCUTS } from '../constants/hubuPresets';
 import { isNativeAndroidApp, openQinyuanNativePortal } from '../native/qinyuanBridge';
 import type { CourseItem, PortalShortcut } from '../types/schedule';
-import { parseHubuHtmlTimetable } from '../utils/timetableParser';
+import {
+  extractRichClipboardTimetableHtml,
+  parseHubuHtmlTimetable,
+} from '../utils/timetableParser';
 
 interface QinyuanHubViewProps {
   customShortcuts: PortalShortcut[];
@@ -316,9 +319,17 @@ export const QinyuanHubView: React.FC<QinyuanHubViewProps> = ({
         </div>
         <textarea
           className="form-textarea"
-          placeholder="粘贴课表 HTML 源码或课程文本..."
+          placeholder="在教务课表页按 Ctrl+A → Ctrl+C 后在此 Ctrl+V，或粘贴课表 HTML 源码..."
           value={wxPasteText}
           onChange={(e) => setWxPasteText(e.target.value)}
+          onPaste={(e) => {
+            const rich = extractRichClipboardTimetableHtml(e.clipboardData);
+            if (rich) {
+              e.preventDefault();
+              setWxPasteText(rich.html);
+              onNotify(`已识别剪贴板中的课表表格（共 ${rich.count} 门课），点击「解析粘贴内容」即可导入！`);
+            }
+          }}
         />
         <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
           <button

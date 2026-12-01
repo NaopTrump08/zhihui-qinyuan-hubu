@@ -13,8 +13,11 @@ import { NeumorphicSwitch } from './NeumorphicSwitch';
 import {
   BOOKMARKLET_EXTRACTOR_SCRIPT,
   CSV_TEMPLATE_CONTENT,
+  decodeCsvBuffer,
   exportToCsv,
   exportToIcs,
+  extractRichClipboardTimetableHtml,
+  isLikelyTruncatedConsolePayload,
   parseCsvTimetable,
   parseHubuHtmlTimetable,
 } from '../utils/timetableParser';
@@ -94,7 +97,7 @@ export const ImportView: React.FC<ImportViewProps> = ({
   const handleHtmlFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const text = await file.text();
+    const text = decodeCsvBuffer(await file.arrayBuffer());
     const restored = onRestoreBackup(text);
     if (restored.ok) {
       onNotify(restored.message);
@@ -126,6 +129,10 @@ export const ImportView: React.FC<ImportViewProps> = ({
     if (parsed.length > 0) {
       applyImportedCourses(parsed, '粘贴的网页/脚本提取数据');
       setPasteContent('');
+    } else if (isLikelyTruncatedConsolePayload(pasteContent)) {
+      onNotify(
+        '检测到内容被浏览器控制台省略号 ... 截断！请直接在教务课表页面按 Ctrl+A 全选、Ctrl+C 复制后回到此处 Ctrl+V 粘贴，或点击下方重新复制新版提取脚本运行。',
+      );
     } else {
       onNotify('未能解析到课程，请确保粘贴的是教务课表 HTML、提取 JSON 或全量备份数据。');
     }
@@ -231,11 +238,23 @@ export const ImportView: React.FC<ImportViewProps> = ({
 
         <div className="form-group">
           <label className="form-label">粘贴教务页面 HTML / 提取脚本输出 JSON</label>
+          <p className="muted-text" style={{ margin: '0 0 6px', lineHeight: 1.5 }}>
+            💡 最简方式：在教务「学期理论课表」页面直接按 <strong>Ctrl+A</strong> 全选、
+            <strong>Ctrl+C</strong> 复制，回到下方输入框 <strong>Ctrl+V</strong> 粘贴即可导入！
+          </p>
           <textarea
             className="form-textarea"
-            placeholder="在此粘贴 HTML 源码或一键提取脚本复制的内容..."
+            placeholder="在教务课表页按 Ctrl+A → Ctrl+C 后在此 Ctrl+V，或粘贴一键提取脚本输出..."
             value={pasteContent}
             onChange={(e) => setPasteContent(e.target.value)}
+            onPaste={(e) => {
+              const rich = extractRichClipboardTimetableHtml(e.clipboardData);
+              if (rich) {
+                e.preventDefault();
+                setPasteContent(rich.html);
+                onNotify(`已识别剪贴板中的课表表格（共 ${rich.count} 门课），点击「解析并导入」即可导入！`);
+              }
+            }}
           />
           <div style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
             <button
