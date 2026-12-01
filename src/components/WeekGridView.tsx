@@ -71,10 +71,10 @@ const MOUSE_DRAG_START_PX = 5;
 const TOUCH_CANCEL_PX = 10;
 
 function getResponsiveAxisWidth(): number {
-  if (typeof window === 'undefined') return 44;
-  if (window.innerWidth >= 640) return 54;
-  if (window.innerWidth < 360) return 38;
-  return 44;
+  if (typeof window === 'undefined') return 38;
+  if (window.innerWidth >= 640) return 52;
+  if (window.innerWidth < 380) return 34;
+  return 38;
 }
 
 export const WeekGridView: React.FC<WeekGridViewProps> = ({
@@ -142,9 +142,10 @@ export const WeekGridView: React.FC<WeekGridViewProps> = ({
     const bodyTopInDoc = rect.top + window.scrollY;
     const bottomReserved = window.innerWidth >= 640 ? 92 : 76;
     const avail = window.innerHeight - bottomReserved - bodyTopInDoc;
-    const nextHeight = Math.max(44, Math.min(96, Math.floor(avail / 12)));
+    const periodsCount = Math.max(1, bellSchedule.length);
+    const nextHeight = Math.max(60, Math.min(96, Math.floor(avail / periodsCount)));
     setSlotHeight(nextHeight);
-  }, []);
+  }, [bellSchedule.length]);
 
   useLayoutEffect(() => {
     updateSlotHeight();
@@ -593,30 +594,44 @@ export const WeekGridView: React.FC<WeekGridViewProps> = ({
                   .map((course) => {
                     const isCurrent = course.weeks.includes(selectedWeek);
                     const isOriginDragging = dragState?.course.id === course.id;
+                    const span = Math.max(1, course.endSection - course.startSection + 1);
                     const top = (course.startSection - 1) * slotHeight + 2;
-                    const height =
-                      (course.endSection - course.startSection + 1) * slotHeight - 4;
+                    const height = span * slotHeight - 4;
 
                     const overlapping = dayCourses.filter(
                       (other) =>
                         other.startSection <= course.endSection &&
                         other.endSection >= course.startSection,
                     );
+                    const hasOverlapBadge = overlapping.length > 1 && isCurrent;
+                    const locText = (course.location || '').trim();
+                    const showLocation =
+                      Boolean(locText) &&
+                      locText !== '待定' &&
+                      locText !== '见教务通知' &&
+                      locText !== '见微门户';
+                    const teacherText = (course.teacher || '').trim();
+                    const showTeacher = Boolean(teacherText) && teacherText !== '待定';
 
                     return (
                       <div
                         key={course.id}
                         draggable={false}
                         className={`course-block ${isCurrent ? '' : 'non-current'} ${
+                          hasOverlapBadge ? 'has-overlap' : ''
+                        } ${
                           isOriginDragging ? 'is-dragging-origin' : ''
                         }`}
-                        style={{
-                          top,
-                          height,
-                          background: isCurrent
-                            ? `linear-gradient(155deg, ${course.color}8C 0%, ${course.color}60 100%)`
-                            : undefined,
-                        }}
+                        style={
+                          {
+                            top,
+                            height,
+                            '--title-lines': span >= 3 ? 4 : span === 1 ? 2 : 3,
+                            background: isCurrent
+                              ? `linear-gradient(155deg, ${course.color}EB 0%, ${course.color}CC 100%)`
+                              : undefined,
+                          } as React.CSSProperties
+                        }
                         onDragStart={(e) => e.preventDefault()}
                         onPointerDown={(e) => handleCoursePointerDown(e, course)}
                         onContextMenu={(e) => e.preventDefault()}
@@ -626,16 +641,19 @@ export const WeekGridView: React.FC<WeekGridViewProps> = ({
                           onSelectCourse(course, overlapping);
                         }}
                       >
+                        {overlapping.length > 1 && isCurrent && (
+                          <span className="overlap-badge">+{overlapping.length - 1}</span>
+                        )}
                         <div className="course-block-title">
                           {!isCurrent ? '[非本周] ' : ''}
                           {course.name}
                         </div>
-                        <div className="course-block-footer">
-                          <span className="course-block-loc">@{course.location}</span>
-                          {overlapping.length > 1 && isCurrent && (
-                            <span className="overlap-badge">+{overlapping.length - 1}</span>
-                          )}
-                        </div>
+                        {showLocation && (
+                          <div className="course-block-loc">@{locText}</div>
+                        )}
+                        {showTeacher && (
+                          <div className="course-block-teacher">{teacherText}</div>
+                        )}
                       </div>
                     );
                   })}
@@ -658,17 +676,20 @@ export const WeekGridView: React.FC<WeekGridViewProps> = ({
               transform: `translate3d(${dragState.pointerX - dragState.grabOffsetX}px, ${
                 dragState.pointerY - dragState.grabOffsetY
               }px, 0) scale(1.03)`,
-              background: `linear-gradient(155deg, ${dragState.course.color}99 0%, ${dragState.course.color}70 100%)`,
+              background: `linear-gradient(155deg, ${dragState.course.color}ED 0%, ${dragState.course.color}D4 100%)`,
             }}
           >
+            <span className="overlap-badge">
+              {DAY_LABELS[dragState.targetDay - 1]} {dragState.targetStartSection}-
+              {dragState.targetEndSection}
+            </span>
             <div className="course-block-title">{dragState.course.name}</div>
-            <div className="course-block-footer">
-              <span className="course-block-loc">@{dragState.course.location}</span>
-              <span className="overlap-badge">
-                {DAY_LABELS[dragState.targetDay - 1]} {dragState.targetStartSection}-
-                {dragState.targetEndSection}
-              </span>
-            </div>
+            {dragState.course.location && dragState.course.location !== '待定' && (
+              <div className="course-block-loc">@{dragState.course.location}</div>
+            )}
+            {dragState.course.teacher && dragState.course.teacher !== '待定' && (
+              <div className="course-block-teacher">{dragState.course.teacher}</div>
+            )}
           </div>,
           document.body,
         )}

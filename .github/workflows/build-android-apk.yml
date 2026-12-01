@@ -60,22 +60,22 @@ jobs:
 
       - name: Package Android APK and HarmonyOS project zip
         run: |
-          cp android/app/build/outputs/apk/release/app-release.apk zhihui-qinyuan-v1.4.1.apk
-          zip -qr zhihui-qinyuan-harmonyos-v1.4.1.zip harmonyos
+          cp android/app/build/outputs/apk/release/app-release.apk zhihui-qinyuan-v1.4.2.apk
+          zip -qr zhihui-qinyuan-harmonyos-v1.4.2.zip harmonyos
 
       - name: Upload Android APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: zhihui-qinyuan-apk
-          path: zhihui-qinyuan-v1.4.1.apk
+          path: zhihui-qinyuan-v1.4.2.apk
 
       - name: Upload HarmonyOS project artifact
         uses: actions/upload-artifact@v4
         with:
           name: zhihui-qinyuan-harmonyos
-          path: zhihui-qinyuan-harmonyos-v1.4.1.zip
+          path: zhihui-qinyuan-harmonyos-v1.4.2.zip
 
-  # 保留历史 Release，只创建或更新独立的 v1.4.1
+  # 保留历史 Release，只创建或更新独立的 v1.4.2
   publish-release:
     needs: [build-android]
     runs-on: ubuntu-latest
@@ -90,21 +90,20 @@ jobs:
         with:
           name: zhihui-qinyuan-harmonyos
 
-      - name: Publish GitHub Release v1.4.1
+      - name: Publish GitHub Release v1.4.2
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.4.1
-          name: 智慧琴园 v1.4.1（修复湖大教务课表提取截断 & 支持免脚本直接全选复制粘贴导入）
+          tag_name: v1.4.2
+          name: 智慧琴园 v1.4.2（周课表清晰显示上课地点与授课老师 + 自动去重合并）
           make_latest: "true"
           fail_on_unmatched_files: true
           body: |
-            智慧琴园 v1.4.1 更新：
-            - 修复桌面浏览器 F12 控制台运行一键提取脚本时因失去页面焦点且超长字符串被控制台 `...` 折叠截断导致导入失败的问题（改用 `copy()` 特权指令 + 瘦身 90% 体积 + 网页右上角可视化一键复制/下载浮窗）
-            - 新增富文本 HTML 课表直贴导入：在湖大「学期理论课表」页面直接 `Ctrl+A` 全选、`Ctrl+C` 复制后切回软件 `Ctrl+V` 即可自动识别导入，完全免开 F12
-            - 精准适配湖大真实课表中的教学分组行（如 `(电信1组)` / `(20304足球)`）、外教长英文姓名、三连节 `[09-10-11节]` 与单周课解析
-            - 完整包含 v1.4.0 的 WakeUp 级真·系统常驻灵动岛与永久签名，可直接覆盖升级保留全部课表
+            智慧琴园 v1.4.2 更新：
+            - 重构周课表卡片排版：模仿 WakeUp 课程表自上而下完整显示「课程名称 + @上课地点 + 授课老师」，去掉单行截断并把 `+1` 角标移至右上角绝不遮挡教室与老师，同时提升卡片透明度与单节行高
+            - 智能去重与无损修复：打开新版即自动合并此前因隐藏 DOM 或多次合并导入产生的重复 `+1` 影子课程及错位重叠节次（如 `9-10` 与 `10-11` 自动合回 `9-11` 三连节），并净化 `田仕兵,田仕兵` 类重复教师名
+            - 完整包含 v1.4.1（强智课表 Ctrl+A / Ctrl+V 免脚本直贴导入）与 v1.4.0（WakeUp 级真·系统常驻灵动岛），内置同一套永久签名，直接覆盖安装保留全部课表
 
             该软件著作权归@余奕铭(2556551772)所有
           files: |
-            zhihui-qinyuan-v1.4.1.apk
-            zhihui-qinyuan-harmonyos-v1.4.1.zip
+            zhihui-qinyuan-v1.4.2.apk
+            zhihui-qinyuan-harmonyos-v1.4.2.zip

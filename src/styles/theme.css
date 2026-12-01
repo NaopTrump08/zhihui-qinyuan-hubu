@@ -916,30 +916,31 @@ code {
   background: transparent;
 }
 
-/* 清透宝石玻璃课程块（去除单块像素回读，保持 120fps 顺滑） */
+/* 清透宝石玻璃课程块（自上而下完整显示课程名 + @地点 + 授课老师） */
 .course-block {
   position: absolute;
-  left: 2px;
-  right: 2px;
-  border-radius: 11px;
-  padding: 5px 5px;
+  left: 1.5px;
+  right: 1.5px;
+  border-radius: 10px;
+  padding: 4px 3.5px;
   color: #ffffff;
   font-size: 10.5px;
-  line-height: 1.25;
+  line-height: 1.18;
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
+  justify-content: flex-start;
+  gap: 2px;
   cursor: pointer;
   user-select: none;
   -webkit-user-select: none;
   touch-action: pan-y;
   border: 1px solid rgba(255, 255, 255, 0.56);
   box-shadow:
-    inset 0 1.5px 0.5px rgba(255, 255, 255, 0.7),
+    inset 0 1.5px 0.5px rgba(255, 255, 255, 0.65),
     inset 1px 0 0.5px rgba(255, 255, 255, 0.35),
     inset 0 -1px 1px rgba(0, 0, 0, 0.14),
-    0 5px 14px rgba(15, 23, 42, 0.16);
+    0 4px 12px rgba(15, 23, 42, 0.16);
   z-index: 2;
   transition:
     transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1),
@@ -973,51 +974,77 @@ code {
 }
 
 .course-block-title {
+  font-size: 10.5px;
   font-weight: 700;
+  line-height: 1.18;
+  word-break: break-all;
   display: -webkit-box;
-  -webkit-line-clamp: 3;
+  -webkit-line-clamp: var(--title-lines, 3);
   -webkit-box-orient: vertical;
   overflow: hidden;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.42);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.36);
+}
+
+.course-block.has-overlap .course-block-title {
+  padding-right: 17px;
 }
 
 .course-block.non-current .course-block-title {
   text-shadow: none;
 }
 
-.course-block-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 3px;
-  min-width: 0;
-}
-
 .course-block-loc {
-  flex: 1;
   min-width: 0;
   font-size: 9.5px;
+  font-weight: 600;
+  line-height: 1.16;
+  margin-top: 1px;
   opacity: 0.96;
-  white-space: nowrap;
+  word-break: break-all;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   overflow: hidden;
-  text-overflow: ellipsis;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.36);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.32);
 }
 
 .course-block.non-current .course-block-loc {
   text-shadow: none;
 }
 
-.overlap-badge {
-  flex-shrink: 0;
-  background: rgba(0, 0, 0, 0.4);
-  color: #ffffff;
+.course-block-teacher {
+  min-width: 0;
   font-size: 9px;
+  font-weight: 500;
+  line-height: 1.15;
+  opacity: 0.92;
+  word-break: break-all;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
+}
+
+.course-block.non-current .course-block-teacher {
+  text-shadow: none;
+  color: var(--text-sub);
+}
+
+.overlap-badge {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  z-index: 3;
+  background: rgba(0, 0, 0, 0.45);
+  color: #ffffff;
+  font-size: 8.5px;
   font-weight: 700;
   line-height: 1.2;
-  padding: 1px 4.5px;
+  padding: 0 3.5px;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.38);
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  pointer-events: none;
 }
 
 /* 长按拖动目标槽位发光吸附预览 */
@@ -1072,14 +1099,15 @@ code {
   z-index: 120;
   pointer-events: none;
   will-change: transform;
-  border-radius: 11px;
-  padding: 5px 5px;
+  border-radius: 10px;
+  padding: 4px 3.5px;
   color: #ffffff;
   font-size: 10.5px;
-  line-height: 1.25;
+  line-height: 1.18;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
+  justify-content: flex-start;
+  gap: 2px;
   backdrop-filter: url(#lg-drag-refract) saturate(182%) contrast(1.05);
   -webkit-backdrop-filter: blur(6px) saturate(175%);
   border: 1.5px solid rgba(255, 255, 255, 0.88);

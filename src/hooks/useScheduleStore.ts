@@ -12,6 +12,7 @@ import type {
   TabKey,
 } from '../types/schedule';
 import { resolveStoredBellSchedule } from '../utils/bellScheduleMigrate';
+import { deduplicateAndMergeCourses } from '../utils/timetableParser';
 
 const VALID_TABS: TabKey[] = ['today', 'week', 'portal', 'import', 'settings'];
 
@@ -42,7 +43,7 @@ export function normalizeScheduleState(
     parsed.settings?.bellSchedule,
   );
   return {
-    courses: Array.isArray(parsed.courses) ? parsed.courses : [],
+    courses: deduplicateAndMergeCourses(Array.isArray(parsed.courses) ? parsed.courses : []),
     settings: {
       ...DEFAULT_SETTINGS,
       ...(parsed.settings || {}),
@@ -84,7 +85,7 @@ export function normalizeScheduleState(
 export function buildFullBackupPayload(state: ScheduleStoreState): string {
   const payload = {
     app: 'zhihui-qinyuan',
-    version: '1.4.1',
+    version: '1.4.2',
     exportedAt: new Date().toISOString(),
     courses: state.courses,
     settings: {
@@ -175,27 +176,19 @@ export function useScheduleStore() {
   const replaceCourses = useCallback((courses: CourseItem[]) => {
     setState((prev) => ({
       ...prev,
-      courses,
+      courses: deduplicateAndMergeCourses(courses),
       initialized: true,
       lastImportedAt: new Date().toISOString(),
     }));
   }, []);
 
   const mergeCourses = useCallback((incoming: CourseItem[]) => {
-    setState((prev) => {
-      const existingKeys = new Set(
-        prev.courses.map((c) => `${c.name}|${c.dayOfWeek}|${c.startSection}|${c.endSection}`),
-      );
-      const added = incoming.filter(
-        (c) => !existingKeys.has(`${c.name}|${c.dayOfWeek}|${c.startSection}|${c.endSection}`),
-      );
-      return {
-        ...prev,
-        courses: [...prev.courses, ...added],
-        initialized: true,
-        lastImportedAt: new Date().toISOString(),
-      };
-    });
+    setState((prev) => ({
+      ...prev,
+      courses: deduplicateAndMergeCourses([...prev.courses, ...incoming]),
+      initialized: true,
+      lastImportedAt: new Date().toISOString(),
+    }));
   }, []);
 
   const upsertCourse = useCallback((course: CourseItem) => {

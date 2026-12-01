@@ -102,6 +102,128 @@ export const BOOKMARKLET_EXTRACTOR_SCRIPT = `(() => {
 const GROUP_TAG_REGEX = /^[(\（]([^)\）]{1,24})[)\）]$/;
 const WEEK_OR_SECTION_LINE_RE =
   /(?:\d+.*周|\(周\)|\(单周\)|\(双周\)|（周）|（单周）|（双周）|\[.*?\d+.*?节?\])/;
+const TEACHER_PLACEHOLDERS = new Set(['', '待定']);
+const LOCATION_PLACEHOLDERS = new Set(['', '待定', '见教务通知', '见微门户']);
+
+/**
+ * 清洗并去重教师姓名（如将强智系统导出的 "田仕兵,田仕兵" 合并为 "田仕兵"）
+ */
+export function cleanTeacherName(raw: string): string {
+  const cleaned = (raw || '').replace(/\u00a0/g, ' ').trim();
+  if (!cleaned) return '待定';
+  const parts = cleaned
+    .split(/[,，、;/|]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (parts.length === 0) return '待定';
+  const unique: string[] = [];
+  const seen = new Set<string>();
+  for (const part of parts) {
+    if (!seen.has(part)) {
+      seen.add(part);
+      unique.push(part);
+    }
+  }
+  return unique.join('、') || '待定';
+}
+
+function normalizeBaseCourseName(name: string): string {
+  return (name || '')
+    .replace(
+      /\s*[(\（](?:[^)\）]*?(?:组|班|体育|足球|篮球|排球|羽毛球|乒乓球|网球|游泳|武术|太极|瑜伽|健美操|田径)[^)\）]*|\d{3,}[^)\）]*)[)\）]\s*$/g,
+      '',
+    )
+    .replace(/\s+/g, '')
+    .trim();
+}
+
+function isSameCourseEntry(nameA: string, nameB: string): boolean {
+  const a = normalizeBaseCourseName(nameA);
+  const b = normalizeBaseCourseName(nameB);
+  if (!a || !b) return false;
+  if (a === b) return true;
+  return (
+    a.startsWith(`${b}(`) ||
+    a.startsWith(`${b}（`) ||
+    b.startsWith(`${a}(`) ||
+    b.startsWith(`${a}（`)
+  );
+}
+
+function isBetterLocation(candidate: string, current: string): boolean {
+  const c = (candidate || '').trim();
+  const cur = (current || '').trim();
+  const cEmpty = LOCATION_PLACEHOLDERS.has(c);
+  const curEmpty = LOCATION_PLACEHOLDERS.has(cur);
+  if (cEmpty !== curEmpty) return !cEmpty;
+  const cGroupOnly = GROUP_TAG_REGEX.test(c);
+  const curGroupOnly = GROUP_TAG_REGEX.test(cur);
+  if (cGroupOnly !== curGroupOnly) return !cGroupOnly;
+  return c.length > cur.length;
+}
+
+function mergeTwoCourses(existing: CourseItem, incoming: CourseItem): CourseItem {
+  const mergedName =
+    incoming.name.trim().length > existing.name.trim().length
+      ? incoming.name.trim()
+      : existing.name.trim();
+
+  const existingTeacher = cleanTeacherName(existing.teacher);
+  const incomingTeacher = cleanTeacherName(incoming.teacher);
+  const mergedTeacher =
+    TEACHER_PLACEHOLDERS.has(existingTeacher) && !TEACHER_PLACEHOLDERS.has(incomingTeacher)
+      ? incomingTeacher
+      : !TEACHER_PLACEHOLDERS.has(existingTeacher) && TEACHER_PLACEHOLDERS.has(incomingTeacher)
+        ? existingTeacher
+        : incomingTeacher.length > existingTeacher.length
+          ? incomingTeacher
+          : existingTeacher;
+
+  const mergedLocation = isBetterLocation(incoming.location, existing.location)
+    ? incoming.location.trim()
+    : existing.location.trim();
+
+  const mergedWeekText =
+    (existing.weekText || '').length >= (incoming.weekText || '').length
+      ? existing.weekText
+      : incoming.weekText;
+
+  return {
+    ...existing,
+    name: mergedName,
+    teacher: mergedTeacher,
+    location: mergedLocation || '见教务通知',
+    startSection: Math.min(existing.startSection, incoming.startSection),
+    endSection: Math.max(existing.endSection, incoming.endSection),
+    weekText: mergedWeekText,
+    note: existing.note || incoming.note,
+    color: existing.color || pickCourseColor(normalizeBaseCourseName(mergedName) || mergedName),
+  };
+}
+
+/**
+ * 过滤掉 display:none / aria-hidden 等隐藏副本 DOM（防 .kbcontent1 产生重复课程）
+ */
+function extractVisibleCellHtml(cell: Element): string {
+  const clone = cell.cloneNode(true) as Element;
+  clone
+    .querySelectorAll('[hidden], [aria-hidden="true"], [style]')
+    .forEach((el) => {
+      if (el.hasAttribute('hidden') || el.getAttribute('aria-hidden') === 'true') {
+        el.remove();
+        return;
+      }
+      const style = el.getAttribute('style') || '';
+      if (/display\s*:\s*none/i.test(style)) {
+        el.remove();
+      }
+    });
+  if (clone.querySelector('.kbcontent')) {
+    clone.querySelectorAll('.kbcontent1').forEach((el) => el.remove());
+  }
+  const visibleText = (clone.textContent || '').replace(/\u00a0/g, ' ').trim();
+  return visibleText.length > 0 ? clone.innerHTML : cell.innerHTML;
+}
 
 function extractSectionRange(
   text: string,
@@ -236,14 +358,14 @@ function parseQiangzhiCellHtml(
     results.push({
       id: makeCourseId('qz'),
       name,
-      teacher: teacher || '待定',
+      teacher: cleanTeacherName(teacher),
       location: location || '见教务通知',
       dayOfWeek,
       startSection,
       endSection,
       weeks: weeks.length > 0 ? weeks : Array.from({ length: 16 }, (_, i) => i + 1),
       weekText: weekRaw || formatWeeksCompact(weeks),
-      color: pickCourseColor(name),
+      color: pickCourseColor(normalizeBaseCourseName(name) || name),
       source,
     });
   }
@@ -286,13 +408,24 @@ function parseQiangzhiDocument(doc: Document, source: CourseItem['source']): Cou
       if (targetDivs.length > 0) {
         rowHadSlot = true;
         for (const div of targetDivs) {
-          courses.push(...parseQiangzhiCellHtml(div.innerHTML, dayOfWeek, sectionRowIndex, source, rowHintText));
+          courses.push(
+            ...parseQiangzhiCellHtml(
+              extractVisibleCellHtml(div),
+              dayOfWeek,
+              sectionRowIndex,
+              source,
+              rowHintText,
+            ),
+          );
         }
       } else {
-        const tdText = (td.textContent || '').replace(/\u00a0/g, ' ').trim();
+        const visibleHtml = extractVisibleCellHtml(td);
+        const visibleWrap = doc.createElement('div');
+        visibleWrap.innerHTML = visibleHtml;
+        const tdText = (visibleWrap.textContent || '').replace(/\u00a0/g, ' ').trim();
         if (td.querySelector('font[title]') || (tdText && WEEK_OR_SECTION_LINE_RE.test(tdText))) {
           rowHadSlot = true;
-          courses.push(...parseQiangzhiCellHtml(td.innerHTML, dayOfWeek, sectionRowIndex, source, rowHintText));
+          courses.push(...parseQiangzhiCellHtml(visibleHtml, dayOfWeek, sectionRowIndex, source, rowHintText));
         }
       }
     });
@@ -412,21 +545,32 @@ function parsePlainTextFallback(rawText: string, source: CourseItem['source']): 
   return courses;
 }
 
-function deduplicateCourses(courses: CourseItem[]): CourseItem[] {
-  const seen = new Set<string>();
+/**
+ * 按「同星期 + 同周次 + 节次重叠 + 基础课名一致」智能去重并合并残缺/跨节重复课程
+ */
+export function deduplicateAndMergeCourses(courses: CourseItem[]): CourseItem[] {
   const result: CourseItem[] = [];
-  for (const c of courses) {
-    const key = [
-      c.name,
-      c.dayOfWeek,
-      c.startSection,
-      c.endSection,
-      c.location,
-      c.weeks.join(','),
-    ].join('|');
-    if (!seen.has(key)) {
-      seen.add(key);
-      result.push(c);
+  for (const rawCourse of courses) {
+    const normalizedWeeks = Array.from(new Set(rawCourse.weeks || [])).sort((a, b) => a - b);
+    const course: CourseItem = {
+      ...rawCourse,
+      teacher: cleanTeacherName(rawCourse.teacher),
+      location: (rawCourse.location || '').trim() || '见教务通知',
+      weeks: normalizedWeeks,
+    };
+    const weeksKey = normalizedWeeks.join(',');
+    const matchIdx = result.findIndex(
+      (existing) =>
+        existing.dayOfWeek === course.dayOfWeek &&
+        existing.weeks.join(',') === weeksKey &&
+        existing.startSection <= course.endSection &&
+        existing.endSection >= course.startSection &&
+        isSameCourseEntry(existing.name, course.name),
+    );
+    if (matchIdx >= 0) {
+      result[matchIdx] = mergeTwoCourses(result[matchIdx], course);
+    } else {
+      result.push(course);
     }
   }
   return result;
@@ -474,11 +618,14 @@ function parseGenericTableDocument(doc: Document, source: CourseItem['source']):
       dayColumnMap.forEach((dayOfWeek, colIdx) => {
         const cell = cells[colIdx];
         if (!cell) return;
-        const txt = (cell.textContent || '').replace(/\u00a0/g, ' ').trim();
+        const visibleHtml = extractVisibleCellHtml(cell);
+        const visibleWrap = doc.createElement('div');
+        visibleWrap.innerHTML = visibleHtml;
+        const txt = (visibleWrap.textContent || '').replace(/\u00a0/g, ' ').trim();
         if (!txt || txt.length < 2) return;
         if (!HEADER_DAY_REGEX.test(txt)) {
           rowHasSlot = true;
-          courses.push(...parseQiangzhiCellHtml(cell.innerHTML, dayOfWeek, sectionRowIdx, source, rowHintText));
+          courses.push(...parseQiangzhiCellHtml(visibleHtml, dayOfWeek, sectionRowIdx, source, rowHintText));
         }
       });
 
@@ -550,10 +697,10 @@ export function parseHubuHtmlTimetable(
   }
 
   if (collected.length > 0) {
-    return deduplicateCourses(collected);
+    return deduplicateAndMergeCourses(collected);
   }
 
-  return deduplicateCourses(parsePlainTextFallback(trimmed, source));
+  return deduplicateAndMergeCourses(parsePlainTextFallback(trimmed, source));
 }
 
 /**
@@ -661,7 +808,7 @@ export function parseCsvTimetable(bufferOrText: ArrayBuffer | string): CourseIte
 
     const startSection = Math.max(1, Math.min(12, Number(cols[startIdx]) || 1));
     const endSection = Math.max(startSection, Math.min(12, Number(cols[endIdx]) || startSection + 1));
-    const teacher = (cols[teacherIdx] || '待定').trim() || '待定';
+    const teacher = cleanTeacherName(cols[teacherIdx] || '');
     const location = (cols[locationIdx] || '待定').trim() || '待定';
     const weekRaw = (cols[weekIdx] || '1-16').trim();
     const weeks = parseWeekExpression(weekRaw);
@@ -676,12 +823,12 @@ export function parseCsvTimetable(bufferOrText: ArrayBuffer | string): CourseIte
       endSection,
       weeks: weeks.length > 0 ? weeks : Array.from({ length: 16 }, (_, i) => i + 1),
       weekText: weekRaw || formatWeeksCompact(weeks),
-      color: pickCourseColor(name),
+      color: pickCourseColor(normalizeBaseCourseName(name) || name),
       source: 'csv',
     });
   }
 
-  return deduplicateCourses(courses);
+  return deduplicateAndMergeCourses(courses);
 }
 
 function escapeCsvCell(value: string): string {

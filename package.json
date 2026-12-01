@@ -3,7 +3,7 @@
   "displayName": "智慧琴园",
   "author": "余奕铭 (2556551772)",
   "private": true,
-  "version": "1.4.1",
+  "version": "1.4.2",
   "type": "module",
   "scripts": {
     "dev": "vite",

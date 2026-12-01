@@ -4,7 +4,11 @@ import {
   DEFAULT_SETTINGS,
   DEMO_HUBU_COURSES,
 } from '../../constants/hubuPresets';
-import { buildFullBackupPayload, parseFullBackupPayload } from '../../hooks/useScheduleStore';
+import {
+  buildFullBackupPayload,
+  normalizeScheduleState,
+  parseFullBackupPayload,
+} from '../../hooks/useScheduleStore';
 import {
   generateBatchBellSchedule,
   getBreakAfterPeriod,
@@ -14,6 +18,8 @@ import {
 } from '../bellMath';
 import { getTodayScheduleStatus } from '../todayEngine';
 import {
+  cleanTeacherName,
+  deduplicateAndMergeCourses,
   exportToCsv,
   exportToIcs,
   isLikelyTruncatedConsolePayload,
@@ -364,12 +370,123 @@ describe('bellMath', () => {
 
     const politics = parsed.find((c) => c.name === '思想道德与法治');
     expect(politics).toMatchObject({
-      teacher: '田仕兵,田仕兵',
+      teacher: '田仕兵',
       location: '教4-102',
       dayOfWeek: 2,
       startSection: 9,
       endSection: 11,
     });
+  });
+
+  it('cleans duplicate teacher names and strips display:none hidden duplicates', () => {
+    expect(cleanTeacherName('田仕兵,田仕兵')).toBe('田仕兵');
+    expect(cleanTeacherName('张老师、张老师，李老师')).toBe('张老师、李老师');
+
+    const htmlWithHidden = `
+      <table>
+        <tr><th></th><th>星期一</th><th>星期二</th><th>星期三</th><th>星期四</th><th>星期五</th></tr>
+        <tr>
+          <td>第一二节</td>
+          <td>
+            <div style="display:none">高等数学(A1)<br/>陈立<br/>4-16(周)[01-02节]</div>
+            <div>高等数学(A1)<br/>陈立<br/>4-16(周)[01-02节]<br/>教4-307</div>
+          </td>
+          <td></td><td></td><td></td><td></td>
+        </tr>
+      </table>
+    `;
+    const parsed = parseHubuHtmlTimetable(htmlWithHidden, 'html');
+    expect(parsed).toHaveLength(1);
+    expect(parsed[0].location).toBe('教4-307');
+  });
+
+  it('auto-merges legacy fragmented duplicates while preserving distinct multi-week slot siblings', () => {
+    const legacyState = normalizeScheduleState({
+      courses: [
+        {
+          id: 'dup-1',
+          name: '思想道德与法治',
+          teacher: '待定',
+          location: '见教务通知',
+          dayOfWeek: 3,
+          startSection: 9,
+          endSection: 10,
+          weeks: [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
+          color: '#0891B2',
+        },
+        {
+          id: 'dup-2',
+          name: '思想道德与法治',
+          teacher: '田仕兵,田仕兵',
+          location: '教4-102',
+          dayOfWeek: 3,
+          startSection: 10,
+          endSection: 11,
+          weeks: [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
+          color: '#059669',
+        },
+        {
+          id: 'eng-short',
+          name: '英语读写1',
+          teacher: '待定',
+          location: '见教务通知',
+          dayOfWeek: 3,
+          startSection: 1,
+          endSection: 2,
+          weeks: [4, 5, 6],
+          color: '#DB2777',
+        },
+        {
+          id: 'eng-full',
+          name: '英语读写1 (电信1组)',
+          teacher: '仲喆',
+          location: '教3-105智慧教室',
+          dayOfWeek: 3,
+          startSection: 1,
+          endSection: 2,
+          weeks: [4, 5, 6],
+          color: '#DB2777',
+        },
+        {
+          id: 'thu-1',
+          name: '电子信息技术导论',
+          teacher: '杨绪明',
+          location: '教7-108',
+          dayOfWeek: 4,
+          startSection: 1,
+          endSection: 2,
+          weeks: [4, 5, 6, 7, 8, 9, 10, 11],
+          color: '#2563EB',
+        },
+        {
+          id: 'thu-2',
+          name: '高等数学(A1)',
+          teacher: '陈立',
+          location: '教4-102',
+          dayOfWeek: 4,
+          startSection: 1,
+          endSection: 2,
+          weeks: [13],
+          color: '#D97706',
+        },
+      ],
+    });
+
+    expect(legacyState.courses).toHaveLength(4);
+    const mergedPolitics = legacyState.courses.find((c) => c.name === '思想道德与法治');
+    expect(mergedPolitics).toMatchObject({
+      teacher: '田仕兵',
+      location: '教4-102',
+      startSection: 9,
+      endSection: 11,
+    });
+    const mergedEng = legacyState.courses.find((c) => c.name.includes('英语读写1'));
+    expect(mergedEng).toMatchObject({
+      name: '英语读写1 (电信1组)',
+      teacher: '仲喆',
+      location: '教3-105智慧教室',
+    });
+    expect(deduplicateAndMergeCourses(legacyState.courses)).toHaveLength(4);
   });
 
   it('detects Chrome DevTools ellipsis truncation in pasted payloads', () => {

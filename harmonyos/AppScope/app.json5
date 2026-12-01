@@ -2,8 +2,8 @@
   "app": {
     "bundleName": "edu.hubu.qinyuan.hm",
     "vendor": "yuyiming",
-    "versionCode": 10401,
-    "versionName": "1.4.1",
+    "versionCode": 10402,
+    "versionName": "1.4.2",
     "icon": "$media:app_icon",
     "label": "$string:app_name"
   }
