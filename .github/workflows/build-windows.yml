@@ -1,0 +1,52 @@
+name: Build Windows desktop
+
+# 只在手动运行和 pull request 上打包。不监听 push，因此不会跟着 main
+# 的安卓发布走，也不会创建或覆盖 GitHub Release。
+on:
+  workflow_dispatch:
+  pull_request:
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: windows-desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package-windows:
+    name: Package Windows x64
+    runs-on: windows-latest
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: false
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Test and build Windows packages
+        run: |
+          npm test
+          npm run desktop:dist
+
+      - name: Reject signing material inside the desktop bundle
+        run: node scripts/assert-desktop-bundle.mjs
+
+      - name: Upload installer and portable exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: zhihui-qinyuan-windows-x64
+          if-no-files-found: error
+          retention-days: 14
+          path: |
+            release/windows/zhihui-qinyuan-setup-*.exe
+            release/windows/zhihui-qinyuan-portable-*.exe

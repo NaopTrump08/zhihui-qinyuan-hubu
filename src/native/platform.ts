@@ -1,6 +1,7 @@
 import { Capacitor } from '@capacitor/core';
+import { getDesktopBridge } from './desktopBridge';
 
-export type RuntimePlatform = 'harmony' | 'ios' | 'android' | 'web';
+export type RuntimePlatform = 'harmony' | 'ios' | 'android' | 'windows' | 'web';
 
 export interface HarmonyBridgeApi {
   getSafeInsets?: () => string;
@@ -26,6 +27,7 @@ export function getHarmonyBridge(): HarmonyBridgeApi | undefined {
 }
 
 export function getRuntimePlatform(): RuntimePlatform {
+  if (getDesktopBridge()) return 'windows';
   if (getHarmonyBridge()) {
     return 'harmony';
   }
@@ -38,7 +40,12 @@ export function getRuntimePlatform(): RuntimePlatform {
 }
 
 export function isNativeApp(): boolean {
-  return getRuntimePlatform() !== 'web';
+  const platform = getRuntimePlatform();
+  return platform === 'harmony' || platform === 'ios' || platform === 'android';
+}
+
+export function isDesktopApp(): boolean {
+  return getRuntimePlatform() === 'windows';
 }
 
 export function isAndroidApp(): boolean {

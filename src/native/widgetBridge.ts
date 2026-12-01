@@ -100,7 +100,7 @@ export async function syncNativeDesktopWidget(
   maxWeeks = 20,
 ): Promise<void> {
   const platform = getRuntimePlatform();
-  if (platform === 'web') return;
+  if (platform === 'web' || platform === 'windows') return;
 
   const now = new Date();
   const day = getIsoDayOfWeek(now);

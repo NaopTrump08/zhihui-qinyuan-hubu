@@ -2,6 +2,8 @@ import { registerPlugin } from '@capacitor/core';
 import type { BellPeriod, CourseItem } from '../types/schedule';
 import { formatRemainUntil, listUpcomingClasses } from '../utils/todayEngine';
 import { getIsoDayOfWeek } from '../utils/weekParser';
+import { getDesktopBridge } from './desktopBridge';
+import { buildWindowsDayReminders } from './desktopReminders';
 import { getHarmonyBridge, getRuntimePlatform, isAndroidApp, isNativeApp } from './platform';
 
 export interface IslandTriggerPayload {
@@ -17,6 +19,7 @@ export interface IslandTriggerPayload {
   badge?: string;
   subtitle?: string;
   countdownText?: string;
+  isPreview?: boolean;
 }
 
 export interface IslandPermissionStatus {
@@ -64,6 +67,10 @@ export async function getIslandPermissionStatus(): Promise<IslandPermissionStatu
     const ok = Boolean(getHarmonyBridge()?.requestNotificationPermission?.() ?? true);
     return { notificationsGranted: ok, overlayGranted: false, canScheduleExact: true };
   }
+  if (platform === 'windows') {
+    const ok = Boolean(await getDesktopBridge()?.notificationSupported());
+    return { notificationsGranted: ok, overlayGranted: false, canScheduleExact: true };
+  }
   const webOk = typeof Notification !== 'undefined' && Notification.permission === 'granted';
   return { notificationsGranted: webOk, overlayGranted: false, canScheduleExact: true };
 }
@@ -96,6 +103,9 @@ export async function requestIslandNotificationPermission(): Promise<boolean> {
       return false;
     }
   }
+  if (platform === 'windows') {
+    return Boolean(await getDesktopBridge()?.notificationSupported());
+  }
   if (typeof Notification === 'undefined') return false;
   if (Notification.permission === 'granted') return true;
   if (Notification.permission === 'denied') return false;
@@ -118,6 +128,21 @@ export async function triggerSystemIslandNotification(
     } catch {
       return false;
     }
+  }
+
+  if (platform === 'windows') {
+    const bridge = getDesktopBridge();
+    if (!bridge) return false;
+    // 课前、上课、下课由主进程定时发出。这里只负责设置页的预览，避免和定时通知各响一次。
+    if (!payload.isPreview) return true;
+    const minutesLeft = Math.max(0, Math.ceil((payload.targetTimestamp - Date.now()) / 60_000));
+    const remain = payload.countdownText || formatRemainUntil(minutesLeft);
+    return bridge.notify({
+      title: `课前提醒预览：${payload.courseName}`,
+      body: `${payload.location} · ${payload.startTime}-${payload.endTime} · ${remain}`,
+      kind: 'preview',
+      dedupeKey: `preview:${payload.courseName}:${Date.now()}`,
+    });
   }
 
   if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
@@ -154,7 +179,19 @@ export async function clearSystemIslandNotification(): Promise<void> {
     } catch {
       // ignore
     }
+    return;
   }
+  if (platform === 'windows') {
+    await getDesktopBridge()?.closeActiveNotification();
+  }
+}
+
+export async function clearDesktopScheduledReminders(): Promise<void> {
+  await getDesktopBridge()?.clearScheduledReminders();
+}
+
+export async function openDesktopNotificationSettings(): Promise<void> {
+  await getDesktopBridge()?.openNotificationSettings();
 }
 
 export async function syncNativeDayReminders(
@@ -165,6 +202,17 @@ export async function syncNativeDayReminders(
 ): Promise<number> {
   const platform = getRuntimePlatform();
   if (platform === 'web') return 0;
+  if (platform === 'windows') {
+    const bridge = getDesktopBridge();
+    if (!bridge) return 0;
+    const items = buildWindowsDayReminders({
+      courses,
+      currentWeek,
+      bellSchedule,
+      leadMinutes,
+    });
+    return bridge.scheduleReminders(items);
+  }
 
   const now = new Date();
   const todayDay = getIsoDayOfWeek(now);

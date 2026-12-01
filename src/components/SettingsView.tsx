@@ -23,8 +23,10 @@ import {
 import {
   getIslandPermissionStatus,
   isAndroidNative,
+  openDesktopNotificationSettings,
   requestIslandNotificationPermission,
 } from '../native/islandBridge';
+import { isDesktopApp } from '../native/platform';
 import type { AppSettings, CourseItem, TabKey } from '../types/schedule';
 import { BellScheduleEditor } from './BellScheduleEditor';
 import { DesktopWidgetCard } from './DesktopWidgetCard';
@@ -106,6 +108,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const widget = settings.widget;
 
   const nativeAndroid = isAndroidNative();
+  const desktop = isDesktopApp();
 
   const updateIsland = (patch: Partial<typeof island>) => {
     onUpdateSettings({
@@ -560,9 +563,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
 
         <p className="muted-text" style={{ margin: '0 0 10px', lineHeight: 1.55 }}>
-          倒计时按实际上课时间计算。安卓用系统常驻通知：状态栏倒计时、Android 16
-          实时活动、小米焦点通知和 OPPO 流体云。iPhone 用系统时敏通知；装上 Live Activity
-          扩展后由系统灵动岛显示。
+          {desktop
+            ? '倒计时按实际上课时间计算。Windows 在课前、开始上课和下课时发送系统通知，不使用悬浮窗。请打开系统「设置 → 系统 → 通知」，允许「智慧琴园」。关掉窗口后程序留在右下角托盘里继续提醒，右键托盘图标选「退出」才会停止。'
+            : '倒计时按实际上课时间计算。安卓用系统常驻通知：状态栏倒计时、Android 16 实时活动、小米焦点通知和 OPPO 流体云。iPhone 用系统时敏通知；装上 Live Activity 扩展后由系统灵动岛显示。'}
         </p>
 
         <div style={{ display: 'grid', gap: 4, marginBottom: 12 }}>
@@ -608,10 +611,24 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   onNotify('已发送系统实时通知，倒计时对准实际的上课时间');
                 }
               }
+              if (desktop && island.enableSystemNotification) {
+                onNotify('已发送 Windows 系统通知。若没有弹出，请到系统通知设置里允许「智慧琴园」。');
+              }
             }}
           >
             <Play size={13} /> 预览课前提醒
           </button>
+          {desktop && (
+            <button
+              type="button"
+              className="btn btn-outline btn-sm"
+              onClick={() => {
+                void openDesktopNotificationSettings();
+              }}
+            >
+              打开 Windows 通知设置
+            </button>
+          )}
         </div>
       </div>
 
@@ -819,6 +836,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <img src="./logo.png" alt="智慧琴园" className="brand-copyright-logo" />
         <div className="brand-copyright-body">
           <div className="brand-copyright-name">智慧琴园 · v1.3.3</div>
+          {desktop && (
+            <div className="muted-text" style={{ fontSize: 11.5, marginTop: 2 }}>
+              Windows 桌面版
+            </div>
+          )}
           <div className="brand-copyright-text">该软件著作权归@余奕铭(2556551772)所有</div>
           <a
             href="./privacy.html"
