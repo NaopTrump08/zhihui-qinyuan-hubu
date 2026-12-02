@@ -23,6 +23,7 @@ import {
 import {
   getIslandPermissionStatus,
   isAndroidNative,
+  openNativeCalendarIcs,
   openSystemNotificationSettings,
   requestIslandNotificationPermission,
   requestSystemBatteryKeepAlive,
@@ -34,6 +35,7 @@ import type {
   IslandDisplayMode,
   TabKey,
 } from '../types/schedule';
+import { exportToIcs } from '../utils/timetableParser';
 import { BellScheduleEditor } from './BellScheduleEditor';
 import { DesktopWidgetCard } from './DesktopWidgetCard';
 import { NeumorphicSwitch } from './NeumorphicSwitch';
@@ -66,18 +68,18 @@ const ISLAND_MODE_OPTIONS: Array<{
 }> = [
   {
     id: 'system-hybrid',
-    label: '智能系统岛（自动避让听歌 · 推荐）',
-    hint: '100% Android SystemUI 原生托管（已彻底移除悬浮窗）：平时直登 vivo 原子岛/系统媒体岛；一旦检测到听歌毫秒级自动让出原子岛给音乐，平滑切换为系统实况通知栏，绝不遮挡冲突。',
+    label: 'Android 16 实况原子岛 / 系统常驻（推荐）',
+    hint: '优先调用 Android 16 原生实况通知（支持 OriginOS 6 原子岛 / 澎湃焦点岛 / 流体云），与听歌完全独立不冲突；旧版安卓自动运行常驻状态栏倒计时，也可点击下方直接导入系统原子日历。',
   },
   {
     id: 'wakeup-classic',
-    label: 'WakeUp 原生实况通知栏',
-    hint: '与 WakeUp 课程表一致：仅使用系统状态栏倒计时与常驻实况通知（支持 Android 16 实况、OriginOS 原子通知、澎湃焦点岛、流体云），完全不进媒体岛，与听歌彻底互不干扰。',
+    label: 'WakeUp 经典常驻通知栏',
+    hint: '纯系统状态栏倒计时 + 下拉实况卡片，稳定省电、全机型兼容。',
   },
   {
     id: 'origin-media',
-    label: '常驻原子岛（与音乐岛内并列切换）',
-    hint: '始终通过系统媒体会话驻留 vivo OriginOS 原子岛（不抢音频焦点、绝不打断听歌）；听歌时由系统原子岛原生收纳为双卡片，可在原子岛上左右滑动切换音乐与下节课。',
+    label: '媒体随身听桥接（实验性）',
+    hint: '以媒体卡片形态展示于通知中心与锁屏控制区，不抢音频焦点。',
   },
 ];
 
@@ -699,29 +701,61 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         {nativeAndroid && (
           <div style={{ marginBottom: 12 }}>
             <div className="form-label" style={{ marginBottom: 6 }}>
-              系统级常驻 · 两步权限设置（零悬浮窗、不挡听歌）
+              系统级常驻 · 实况原子岛与权限诊断
+            </div>
+            <div
+              className="muted-text"
+              style={{
+                fontSize: 11.5,
+                lineHeight: 1.55,
+                padding: '8px 10px',
+                borderRadius: 10,
+                background: 'var(--bg-page)',
+                marginBottom: 8,
+              }}
+            >
+              {permStatus.sdkInt
+                ? permStatus.supportsPromotedLiveUpdates
+                  ? permStatus.canPostPromotedNotifications
+                    ? `✓ 当前系统为 Android ${permStatus.androidRelease || '16'}（API ${permStatus.sdkInt}），系统「实况更新 / 原子岛」权限已开启！`
+                    : `当前系统为 Android ${permStatus.androidRelease || '16'}（API ${permStatus.sdkInt}）支持原生实况通知，请点击下方第 1 步在系统设置中打开「实况通知 / 原子岛」开关即可上岛！`
+                  : `当前系统为 Android ${permStatus.androidRelease || '15 及以下'}（API ${permStatus.sdkInt}）：未到 Android 16 时，${
+                      /vivo|iqoo/i.test(permStatus.manufacturer || '')
+                        ? 'vivo OriginOS 5 仅对自带「原子日历」及少数签约白名单 App 开放顶部原子岛；除常驻状态栏倒计时外，推荐点击下方「导入系统原子日历」直接联动 vivo 原生原子岛！'
+                        : '系统将通过状态栏实时倒计时 + 锁屏实况卡片提醒，也可点击下方「导入系统日历」联动系统日程提醒！'
+                    }`
+                : '点按下方按钮授予系统通知、实况开关与后台保活，或一键导入系统原子日历。'}
             </div>
             <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap' }}>
               <button
                 type="button"
                 className={`btn btn-sm ${
-                  permStatus.notificationsGranted ? 'btn-outline' : 'btn-primary'
+                  permStatus.notificationsGranted &&
+                  (!permStatus.supportsPromotedLiveUpdates || permStatus.canPostPromotedNotifications)
+                    ? 'btn-outline'
+                    : 'btn-primary'
                 }`}
                 onClick={async () => {
                   const ok = await requestIslandNotificationPermission();
                   const st = await getIslandPermissionStatus();
                   setPermStatus(st);
+                  await openSystemNotificationSettings();
                   if (ok) {
-                    await openSystemNotificationSettings();
-                    onNotify('可在系统通知页确认「原子通知 / 锁屏通知 / 实况通知」均已开启');
-                  } else {
-                    await openSystemNotificationSettings();
+                    onNotify(
+                      st.supportsPromotedLiveUpdates
+                        ? '请在通知设置中开启「实况更新 / 原子岛显示」开关！'
+                        : '可在系统通知页确认「锁屏通知 / 横幅 / 原子通知」均已开启',
+                    );
                   }
                 }}
               >
-                {permStatus.notificationsGranted
-                  ? '✓ 1. 系统通知已开启（点此检查原子通知）'
-                  : '1. 授权系统通知与实况窗'}
+                {permStatus.supportsPromotedLiveUpdates
+                  ? permStatus.canPostPromotedNotifications
+                    ? '✓ 1. 实况原子岛已开启'
+                    : '1. 开启 Android 16 实况原子岛权限'
+                  : permStatus.notificationsGranted
+                    ? '✓ 1. 系统通知已开启（点此检查）'
+                    : '1. 授权系统通知'}
               </button>
 
               <button
@@ -761,18 +795,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 const st = await getIslandPermissionStatus();
                 setPermStatus(st);
                 if (st.notificationsGranted) {
-                  const currentMode = island.islandMode;
-                  if (currentMode === 'wakeup-classic') {
-                    onNotify(
-                      '已发送系统实况常驻通知（持续 3 分钟），请按 Home 键看顶部状态栏与下拉通知栏！',
-                    );
-                  } else if (currentMode === 'origin-media') {
-                    onNotify(
-                      '已上 vivo 原子岛（持续 3 分钟），听歌时系统会自动并列收纳，可在岛上左右滑动切换！',
-                    );
+                  if (st.supportsPromotedLiveUpdates && !st.canPostPromotedNotifications) {
+                    onNotify('已发送测试提醒；请先点击上方「1. 开启 Android 16 实况原子岛权限」才能上岛！');
+                  } else if (island.islandMode === 'origin-media') {
+                    onNotify('已发送媒体岛测试通知（持续 3 分钟），可下拉通知栏/锁屏查看！');
                   } else {
                     onNotify(
-                      '已激活真·系统灵动岛（持续 3 分钟）：未听歌时登系统原子岛，听歌时自动让位切为实况通知！',
+                      '已发送系统实况倒计时提醒（持续 3 分钟），请查看顶部状态栏与下拉通知栏；vivo OriginOS 5 机型可点右侧导入「原子日历」上顶部原子岛！',
                     );
                   }
                 }
@@ -781,8 +810,42 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           >
             <Play size={13} />{' '}
             {nativeAndroid
-              ? '立即测试系统灵动岛（点后退回桌面查看）'
+              ? '立即测试实况提醒'
               : '立即预览灵动岛提醒'}
+          </button>
+
+          <button
+            type="button"
+            className="btn btn-soft btn-sm"
+            onClick={async () => {
+              if (courses.length === 0) {
+                onNotify('请先导入课程表，再导出到系统原子日历');
+                return;
+              }
+              const ics = exportToIcs(
+                courses,
+                settings.semesterStartMonday,
+                settings.bellSchedule,
+                island.leadMinutes,
+              );
+              if (nativeAndroid) {
+                const opened = await openNativeCalendarIcs(ics);
+                onNotify(
+                  opened
+                    ? '已唤起系统日历导入课表（含提前提醒），确认导入后可触发 vivo 原生原子岛/iOS 日程提醒！'
+                    : '未找到系统日历导入器，可前往「导入 → 导出系统日历 (.ics)」手动导入',
+                );
+              } else {
+                const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
+                const a = document.createElement('a');
+                a.href = URL.createObjectURL(blob);
+                a.download = '智慧琴园课表.ics';
+                a.click();
+                onNotify('已下载 .ics 日历文件，用系统日历打开即可同步并触发系统提醒');
+              }
+            }}
+          >
+            <Calendar size={13} /> 一键导入系统原子日历（联动原子岛）
           </button>
         </div>
       </div>
@@ -990,7 +1053,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       <div className="card brand-copyright-card">
         <img src="./logo.png" alt="智慧琴园" className="brand-copyright-logo" />
         <div className="brand-copyright-body">
-          <div className="brand-copyright-name">智慧琴园 · v1.4.6</div>
+          <div className="brand-copyright-name">智慧琴园 · v1.4.7</div>
           <div className="brand-copyright-text">该软件著作权归@余奕铭(2556551772)所有</div>
           <a
             href="./privacy.html"

@@ -375,20 +375,12 @@ public class SystemIslandService extends Service {
     private void renderActiveModel(IslandRenderModel model) {
         currentModel = model;
         String mode = normalizeIslandMode(model.islandMode);
-        boolean musicActive = isExternalMusicPlaying();
-        lastMusicActive = musicActive;
+        lastMusicActive = isExternalMusicPlaying();
 
-        boolean useMediaIsland;
-        if ("origin-media".equals(mode)) {
-            // 用户显式选择始终驻留原子岛：听歌时由 OriginOS 原子岛原生收纳多媒体卡片并列切换
-            useMediaIsland = true;
-        } else if ("wakeup-classic".equals(mode)) {
-            // WakeUp 原生系统实况通知栏：永不占用媒体会话
-            useMediaIsland = false;
-        } else {
-            // system-hybrid 智能系统岛：未听歌直登原子岛；检测到听歌自动让出原子岛给音乐，无缝切换系统实况通知
-            useMediaIsland = !musicActive;
-        }
+        // Android 16 实况通知 / 原子岛（system-hybrid）必须使用非 MediaStyle 的 ProgressStyle/BigText 实况通道，
+        // 因为 MediaStyle 会被系统从状态栏实况胶囊（Promoted Live Updates）和部分厂商原子岛降级排除。
+        // 仅当用户显式选择 origin-media 时才使用媒体随身听卡片。
+        boolean useMediaIsland = "origin-media".equals(mode);
 
         Notification notification;
         int fgsType = 0;
@@ -409,7 +401,8 @@ public class SystemIslandService extends Service {
                 model.isOngoing,
                 model.targetEpochMs,
                 model.shortChip,
-                model.silentUpdate
+                model.silentUpdate,
+                model.progressPercent
             );
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 fgsType = ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE;
@@ -662,7 +655,9 @@ public class SystemIslandService extends Service {
                     long startEpoch = p.optLong("startEpochMs", nowMs - 10 * 60_000L);
                     long targetMs = p.optLong("targetTimestamp", nowMs + leadMinutes * 60_000L);
                     long effectiveTarget = targetMs > nowMs ? targetMs : (nowMs + leadMinutes * 60_000L);
-                    String remain = formatMinutesRemain((int) Math.max(1L, (effectiveTarget - nowMs + 30_000L) / 60_000L));
+                    long effMs = effectiveTarget > nowMs ? effectiveTarget : (nowMs + leadMinutes * 60_000L);
+                    int remainMins = (int) Math.max(1L, (effMs - nowMs + 30_000L) / 60_000L);
+                    String remain = formatMinutesRemain(remainMins);
 
                     IslandRenderModel m = new IslandRenderModel();
                     m.slotKey = "preview_" + previewUntil;
@@ -670,7 +665,7 @@ public class SystemIslandService extends Service {
                     m.teacher = teacher;
                     m.badge = isOngoing ? "正在上课 · 预览" : "即将上课 · 预览";
                     m.compactTimeText = isOngoing ? ("距下课 " + remain) : (remain + "后上课");
-                    m.shortChip = isOngoing ? ("剩" + remain) : (remain + "后");
+                    m.shortChip = formatShortChipText(remainMins, isOngoing, 0);
                     m.timeRangeText = startTime + "-" + endTime;
                     m.subtitle = buildSubtitle(loc, startTime, endTime, teacher, "");
                     m.isOngoing = isOngoing;
@@ -829,7 +824,7 @@ public class SystemIslandService extends Service {
                 m.teacher = ongoing.teacher;
                 m.badge = "正在上课";
                 m.compactTimeText = "距下课 " + formatMinutesRemain(leftMins);
-                m.shortChip = "剩" + formatMinutesRemain(leftMins);
+                m.shortChip = formatShortChipText(leftMins, true, 0);
                 m.timeRangeText = ongoing.startTime + "-" + ongoing.endTime;
                 m.subtitle = buildSubtitle(ongoing.location, ongoing.startTime, ongoing.endTime, ongoing.teacher, "");
                 m.isOngoing = true;
@@ -877,7 +872,7 @@ public class SystemIslandService extends Service {
                         ? "即将上课"
                         : (upcoming.dayOffset == 0 ? "今日下节" : "明日首节");
                     m.compactTimeText = prefix + remainStr + "后上课";
-                    m.shortChip = (upcoming.dayOffset == 1 ? "明" : "") + remainStr + "后";
+                    m.shortChip = formatShortChipText(untilMins, false, upcoming.dayOffset);
                     m.timeRangeText = upcoming.startTime + "-" + upcoming.endTime;
                     m.subtitle = buildSubtitle(upcoming.location, upcoming.startTime, upcoming.endTime, upcoming.teacher, "");
                     m.isOngoing = false;
@@ -1014,6 +1009,19 @@ public class SystemIslandService extends Service {
         if (hours > 0) sb.append(hours).append("小时");
         if (m > 0 && days == 0) sb.append(m).append("分");
         return sb.toString();
+    }
+
+    private static String formatShortChipText(int mins, boolean isOngoing, int dayOffset) {
+        int safeMins = Math.max(1, mins);
+        if (safeMins < 60) {
+            return isOngoing ? ("剩" + safeMins + "分") : (safeMins + "分后");
+        }
+        int hours = safeMins / 60;
+        int m = safeMins % 60;
+        if (dayOffset >= 1) {
+            return hours >= 10 ? ("明" + hours + "h") : ("明" + hours + "h+");
+        }
+        return hours + "h" + (m > 0 ? (m + "m") : "");
     }
 
     private static String buildSubtitle(

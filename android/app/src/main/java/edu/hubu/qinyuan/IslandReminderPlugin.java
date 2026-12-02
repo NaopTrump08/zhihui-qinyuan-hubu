@@ -21,6 +21,7 @@ import android.view.View;
 import android.view.Window;
 import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
+import androidx.core.content.FileProvider;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.JSArray;
@@ -32,6 +33,10 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
 import org.json.JSONObject;
 
 @CapacitorPlugin(
@@ -92,6 +97,10 @@ public class IslandReminderPlugin extends Plugin {
         ret.put("overlayGranted", false);
         ret.put("canScheduleExact", exactAlarm);
         ret.put("ignoringBatteryOptimizations", ignoringBattery);
+        ret.put("sdkInt", Build.VERSION.SDK_INT);
+        ret.put("androidRelease", Build.VERSION.RELEASE != null ? Build.VERSION.RELEASE : "");
+        ret.put("supportsPromotedLiveUpdates", Build.VERSION.SDK_INT >= 36);
+        ret.put("canPostPromotedNotifications", canPostPromotedNotifications(ctx));
         ret.put("manufacturer", Build.MANUFACTURER != null ? Build.MANUFACTURER : "");
         call.resolve(ret);
     }
@@ -105,15 +114,27 @@ public class IslandReminderPlugin extends Plugin {
     public void openNotificationChannelSettings(PluginCall call) {
         Context ctx = getContext();
         boolean opened = false;
-        try {
-            if (Build.VERSION.SDK_INT >= 36) {
-                Intent promo = new Intent("android.settings.APP_NOTIFICATION_PROMOTION_SETTINGS");
-                promo.putExtra("android.provider.extra.APP_PACKAGE", ctx.getPackageName());
-                promo.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                ctx.startActivity(promo);
-                opened = true;
+        if (Build.VERSION.SDK_INT >= 36) {
+            String[] promoActions = new String[]{
+                "android.settings.APP_NOTIFICATION_PROMOTION_SETTINGS",
+                "android.settings.MANAGE_APP_PROMOTED_NOTIFICATIONS"
+            };
+            for (String act : promoActions) {
+                try {
+                    Intent promo = new Intent(act);
+                    promo.putExtra("android.provider.extra.APP_PACKAGE", ctx.getPackageName());
+                    if ("android.settings.MANAGE_APP_PROMOTED_NOTIFICATIONS".equals(act)) {
+                        promo.setData(Uri.fromParts("package", ctx.getPackageName(), null));
+                    }
+                    promo.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    if (promo.resolveActivity(ctx.getPackageManager()) != null) {
+                        ctx.startActivity(promo);
+                        opened = true;
+                        break;
+                    }
+                } catch (Throwable ignored) {}
             }
-        } catch (Throwable ignored) {}
+        }
 
         if (!opened) {
             try {
@@ -131,6 +152,41 @@ public class IslandReminderPlugin extends Plugin {
             } catch (Exception ignored) {}
         }
 
+        JSObject ret = new JSObject();
+        ret.put("opened", opened);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void openCalendarIcs(PluginCall call) {
+        Context ctx = getContext();
+        String icsContent = call.getString("icsContent", "");
+        if (icsContent == null || icsContent.trim().isEmpty()) {
+            JSObject err = new JSObject();
+            err.put("opened", false);
+            call.resolve(err);
+            return;
+        }
+        boolean opened = false;
+        try {
+            File outFile = new File(ctx.getCacheDir(), "zhihui-qinyuan-schedule.ics");
+            try (FileOutputStream fos = new FileOutputStream(outFile)) {
+                fos.write(icsContent.getBytes(StandardCharsets.UTF_8));
+            }
+            Uri uri = FileProvider.getUriForFile(ctx, ctx.getPackageName() + ".fileprovider", outFile);
+            Intent intent = new Intent(Intent.ACTION_VIEW);
+            intent.setDataAndType(uri, "text/calendar");
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            if (intent.resolveActivity(ctx.getPackageManager()) != null) {
+                ctx.startActivity(intent);
+                opened = true;
+            } else {
+                Intent chooser = Intent.createChooser(intent, "选择系统日历导入课表（触发原子日历/原子岛）");
+                chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                ctx.startActivity(chooser);
+                opened = true;
+            }
+        } catch (Throwable ignored) {}
         JSObject ret = new JSObject();
         ret.put("opened", opened);
         call.resolve(ret);
@@ -525,6 +581,67 @@ public class IslandReminderPlugin extends Plugin {
         return oemExtras;
     }
 
+    public static boolean canPostPromotedNotifications(Context ctx) {
+        if (ctx == null || Build.VERSION.SDK_INT < 36) {
+            return false;
+        }
+        try {
+            NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm == null) return false;
+            Method m = NotificationManager.class.getMethod("canPostPromotedNotifications");
+            Object res = m.invoke(nm);
+            return res instanceof Boolean && (Boolean) res;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static String clampCriticalChip(String chip, String fallback) {
+        String s = (chip != null && !chip.trim().isEmpty()) ? chip.trim() : fallback;
+        if (s == null) return "上课";
+        return s.length() > 7 ? s.substring(0, 7) : s;
+    }
+
+    private static void applyAndroid16LiveUpdate(
+        Notification.Builder builder,
+        String shortChip,
+        int progressPercent,
+        String bigTextFallback
+    ) {
+        boolean styled = false;
+        try {
+            Method reqPromoted = Notification.Builder.class.getMethod("setRequestPromotedOngoing", boolean.class);
+            reqPromoted.invoke(builder, true);
+        } catch (Throwable ignored) {}
+
+        String critical = clampCriticalChip(shortChip, "即将上课");
+        try {
+            Method setCrit = Notification.Builder.class.getMethod("setShortCriticalText", String.class);
+            setCrit.invoke(builder, critical);
+        } catch (Throwable e1) {
+            try {
+                Method setCritCs = Notification.Builder.class.getMethod("setShortCriticalText", CharSequence.class);
+                setCritCs.invoke(builder, critical);
+            } catch (Throwable ignored) {}
+        }
+
+        try {
+            Class<?> progressStyleCls = Class.forName("android.app.Notification$ProgressStyle");
+            Object progressStyle = progressStyleCls.getDeclaredConstructor().newInstance();
+            Method setStyled = progressStyleCls.getMethod("setStyledByProgress", boolean.class);
+            setStyled.invoke(progressStyle, true);
+            Method setProg = progressStyleCls.getMethod("setProgress", int.class);
+            setProg.invoke(progressStyle, Math.max(0, Math.min(100, progressPercent)));
+            Method setStyle = Notification.Builder.class.getMethod("setStyle", Notification.Style.class);
+            setStyle.invoke(builder, progressStyle);
+            styled = true;
+        } catch (Throwable ignored) {}
+
+        if (!styled) {
+            builder.setStyle(new Notification.BigTextStyle().bigText(bigTextFallback));
+        }
+    }
+
     public static Notification buildIslandNotification(
         Context ctx,
         String title,
@@ -534,7 +651,7 @@ public class IslandReminderPlugin extends Plugin {
         long targetEpochMs
     ) {
         return buildIslandNotification(
-            ctx, title, subtitle, badge, isOngoing, targetEpochMs, badge, false
+            ctx, title, subtitle, badge, isOngoing, targetEpochMs, badge, false, isOngoing ? 50 : 25
         );
     }
 
@@ -547,6 +664,22 @@ public class IslandReminderPlugin extends Plugin {
         long targetEpochMs,
         String shortChip,
         boolean silentUpdate
+    ) {
+        return buildIslandNotification(
+            ctx, title, subtitle, badge, isOngoing, targetEpochMs, shortChip, silentUpdate, isOngoing ? 50 : 25
+        );
+    }
+
+    public static Notification buildIslandNotification(
+        Context ctx,
+        String title,
+        String subtitle,
+        String badge,
+        boolean isOngoing,
+        long targetEpochMs,
+        String shortChip,
+        boolean silentUpdate,
+        int progressPercent
     ) {
         ensureChannel(ctx);
 
@@ -576,6 +709,50 @@ public class IslandReminderPlugin extends Plugin {
             ctx, oemDisplayTitle, subtitle, subBadge, safeChip.isEmpty() ? subBadge : safeChip, silentUpdate, contentPending
         );
 
+        // Android 16+ (API 36+, OriginOS 6 / HyperOS 3 / ColorOS 16): 原生 Promoted Live Updates + ProgressStyle
+        if (Build.VERSION.SDK_INT >= 36) {
+            Notification.Builder b36 = new Notification.Builder(ctx, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_stat_qinyuan)
+                .setLargeIcon(BitmapFactory.decodeResource(ctx.getResources(), R.mipmap.ic_launcher))
+                .setContentTitle(compactTitle)
+                .setContentText(subtitle)
+                .setSubText(subBadge)
+                .setColor(0xFF0B7050)
+                .setCategory(Notification.CATEGORY_PROGRESS)
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .setGroupSummary(false)
+                .setVisibility(Notification.VISIBILITY_PUBLIC)
+                .setContentIntent(contentPending)
+                .setDeleteIntent(dismissPending)
+                .setExtras(oemExtras);
+
+            if (targetEpochMs > System.currentTimeMillis()) {
+                b36.setWhen(targetEpochMs)
+                    .setShowWhen(true)
+                    .setUsesChronometer(true)
+                    .setChronometerCountDown(true);
+            } else {
+                b36.setWhen(System.currentTimeMillis()).setShowWhen(true);
+            }
+
+            Notification.Action openAct = new Notification.Action.Builder(
+                Icon.createWithResource(ctx, R.drawable.ic_island_open),
+                "打开课表",
+                contentPending
+            ).build();
+            Notification.Action closeAct = new Notification.Action.Builder(
+                Icon.createWithResource(ctx, R.drawable.ic_island_close),
+                "本节收起",
+                dismissPending
+            ).build();
+            b36.addAction(openAct);
+            b36.addAction(closeAct);
+
+            applyAndroid16LiveUpdate(b36, safeChip.isEmpty() ? subBadge : safeChip, progressPercent, subtitle);
+            return b36.build();
+        }
+
         NotificationCompat.Builder builder = new NotificationCompat.Builder(ctx, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_qinyuan)
             .setLargeIcon(BitmapFactory.decodeResource(ctx.getResources(), R.mipmap.ic_launcher))
@@ -592,7 +769,8 @@ public class IslandReminderPlugin extends Plugin {
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setContentIntent(contentPending)
             .setDeleteIntent(dismissPending)
-            .addAction(0, "本节收起", dismissPending)
+            .addAction(R.drawable.ic_island_open, "打开课表", contentPending)
+            .addAction(R.drawable.ic_island_close, "本节收起", dismissPending)
             .addExtras(oemExtras);
 
         if (targetEpochMs > System.currentTimeMillis()) {

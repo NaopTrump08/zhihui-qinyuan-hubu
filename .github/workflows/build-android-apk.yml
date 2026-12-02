@@ -60,22 +60,22 @@ jobs:
 
       - name: Package Android APK and HarmonyOS project zip
         run: |
-          cp android/app/build/outputs/apk/release/app-release.apk zhihui-qinyuan-v1.4.6.apk
-          zip -qr zhihui-qinyuan-harmonyos-v1.4.6.zip harmonyos
+          cp android/app/build/outputs/apk/release/app-release.apk zhihui-qinyuan-v1.4.7.apk
+          zip -qr zhihui-qinyuan-harmonyos-v1.4.7.zip harmonyos
 
       - name: Upload Android APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: zhihui-qinyuan-apk
-          path: zhihui-qinyuan-v1.4.6.apk
+          path: zhihui-qinyuan-v1.4.7.apk
 
       - name: Upload HarmonyOS project artifact
         uses: actions/upload-artifact@v4
         with:
           name: zhihui-qinyuan-harmonyos
-          path: zhihui-qinyuan-harmonyos-v1.4.6.zip
+          path: zhihui-qinyuan-harmonyos-v1.4.7.zip
 
-  # 保留历史 Release，只创建或更新独立的 v1.4.6
+  # 保留历史 Release，只创建或更新独立的 v1.4.7
   publish-release:
     needs: [build-android]
     runs-on: ubuntu-latest
@@ -90,21 +90,23 @@ jobs:
         with:
           name: zhihui-qinyuan-harmonyos
 
-      - name: Publish GitHub Release v1.4.6
+      - name: Publish GitHub Release v1.4.7
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.4.6
-          name: 智慧琴园 v1.4.6（修复通知栏白色方块 · 全新 4 款桌面大尺寸多样式小组件 · 彻底合并截断幽灵课）
+          tag_name: v1.4.7
+          name: 智慧琴园 v1.4.7（通透液态玻璃透明底栏 · Android 16 原生实况原子岛 · 一键同步原子日历）
           make_latest: "true"
           fail_on_unmatched_files: true
           body: |
-            智慧琴园 v1.4.6 更新：
-            - 修复通知栏白色小方块问题：将媒体通知操作按钮与状态栏小图标替换为纯白矢量透明镂空图标（`ic_stat_qinyuan` / `ic_island_open` / `ic_island_close`），解决 `MediaStyle` 将不透明校徽渲染成白色方块的问题，同时去掉重复倒计时文字让提醒条单行更清爽
-            - 全新 4 款大尺寸桌面小组件（可自由拖大缩放）：桌面添加小组件支持「本周课表网格 (4×4 WakeUp 风格)」「今日全景大卡片 (4×4 带下节课焦点卡+全天+明日预告)」「今日课表 (4×2)」「下节课倒计时 (2×2)」四款独立组件；大幅提升渲染分辨率与字体占比，并自动跳过已下课早课防晚上课被截断，新增 WakeUp 纯白与樱粉晚霞 2 套皮肤
-            - 彻底消灭「高等数学(.. · 见教务通知」截断幽灵叠课：前端与原生小组件双端增强截断名称去重与合并逻辑
-            - 完整保留永久签名，直接覆盖安装即可升级并自动清洗旧存档
+            智慧琴园 v1.4.7 更新：
+            - 恢复真·透明液态玻璃底部导航条：将悬浮底栏磨砂底座恢复为通透高透光学玻璃态（24% 透明度 + 边缘高光折射透镜 + 清晰文字柔光描边），滑过彩色课表卡片时呈现出自然的毛玻璃透明折射质感
+            - 修复灵动岛/原子岛默认无法上岛问题：
+              1. 取消默认模式对 `MediaStyle` 媒体通知的绑定（`MediaStyle` 会被 Android 16 Live Updates 官方实况通道排除）
+              2. 为 Android 16 (OriginOS 6 / 澎湃 3 / ColorOS 16) 真正反射调用 `setRequestPromotedOngoing(true)`、`setShortCriticalText`（<=7字状态栏胶囊短文本）与 `Notification.ProgressStyle`，并在设置页新增「实况原子岛权限诊断与一键直达开关」
+              3. 针对 OriginOS 5 (Android 15) 等将顶部硬件原子岛仅限系统/白名单 App 的机型，新增「一键导入系统原子日历」功能，直接呼起系统日历写入课程日程，同步联动 vivo 原生原子岛与锁屏提醒
+            - 完整保留永久签名，直接覆盖安装即可升级
 
             该软件著作权归@余奕铭(2556551772)所有
           files: |
-            zhihui-qinyuan-v1.4.6.apk
-            zhihui-qinyuan-harmonyos-v1.4.6.zip
+            zhihui-qinyuan-v1.4.7.apk
+            zhihui-qinyuan-harmonyos-v1.4.7.zip

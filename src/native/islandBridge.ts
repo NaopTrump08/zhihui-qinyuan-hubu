@@ -23,6 +23,10 @@ export interface IslandPermissionStatus {
   notificationsGranted: boolean;
   canScheduleExact: boolean;
   ignoringBatteryOptimizations?: boolean;
+  sdkInt?: number;
+  androidRelease?: string;
+  supportsPromotedLiveUpdates?: boolean;
+  canPostPromotedNotifications?: boolean;
   manufacturer?: string;
 }
 
@@ -47,6 +51,7 @@ export interface IslandReminderPlugin {
   checkPermissionsStatus(): Promise<IslandPermissionStatus>;
   openNotificationChannelSettings(): Promise<{ opened: boolean }>;
   requestIgnoreBatteryOptimizations(): Promise<{ opened: boolean }>;
+  openCalendarIcs(options: { icsContent: string }): Promise<{ opened: boolean }>;
   setStatusBarAppearance(options: { isDarkSurface: boolean }): Promise<void>;
   showLiveNotification(payload: IslandTriggerPayload): Promise<{ shown: boolean }>;
   syncIslandDaemon(options: IslandDaemonSyncOptions): Promise<{ synced: boolean }>;
@@ -114,6 +119,16 @@ export async function requestSystemBatteryKeepAlive(): Promise<boolean> {
   if (!isAndroidApp()) return false;
   try {
     const res = await IslandReminder.requestIgnoreBatteryOptimizations();
+    return Boolean(res.opened);
+  } catch {
+    return false;
+  }
+}
+
+export async function openNativeCalendarIcs(icsContent: string): Promise<boolean> {
+  if (!isAndroidApp()) return false;
+  try {
+    const res = await IslandReminder.openCalendarIcs({ icsContent });
     return Boolean(res.opened);
   } catch {
     return false;
