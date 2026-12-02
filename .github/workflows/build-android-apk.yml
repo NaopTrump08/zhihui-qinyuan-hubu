@@ -60,22 +60,22 @@ jobs:
 
       - name: Package Android APK and HarmonyOS project zip
         run: |
-          cp android/app/build/outputs/apk/release/app-release.apk zhihui-qinyuan-v1.4.7.apk
-          zip -qr zhihui-qinyuan-harmonyos-v1.4.7.zip harmonyos
+          cp android/app/build/outputs/apk/release/app-release.apk zhihui-qinyuan-v1.4.8.apk
+          zip -qr zhihui-qinyuan-harmonyos-v1.4.8.zip harmonyos
 
       - name: Upload Android APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: zhihui-qinyuan-apk
-          path: zhihui-qinyuan-v1.4.7.apk
+          path: zhihui-qinyuan-v1.4.8.apk
 
       - name: Upload HarmonyOS project artifact
         uses: actions/upload-artifact@v4
         with:
           name: zhihui-qinyuan-harmonyos
-          path: zhihui-qinyuan-harmonyos-v1.4.7.zip
+          path: zhihui-qinyuan-harmonyos-v1.4.8.zip
 
-  # 保留历史 Release，只创建或更新独立的 v1.4.7
+  # 保留历史 Release，只创建或更新独立的 v1.4.8
   publish-release:
     needs: [build-android]
     runs-on: ubuntu-latest
@@ -90,23 +90,20 @@ jobs:
         with:
           name: zhihui-qinyuan-harmonyos
 
-      - name: Publish GitHub Release v1.4.7
+      - name: Publish GitHub Release v1.4.8
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.4.7
-          name: 智慧琴园 v1.4.7（通透液态玻璃透明底栏 · Android 16 原生实况原子岛 · 一键同步原子日历）
+          tag_name: v1.4.8
+          name: 智慧琴园 v1.4.8（全品牌灵动岛协议与自适应诊断 · 魅族 Flyme 实况通知 · 全品牌一键系统日历联动）
           make_latest: "true"
           fail_on_unmatched_files: true
           body: |
-            智慧琴园 v1.4.7 更新：
-            - 恢复真·透明液态玻璃底部导航条：将悬浮底栏磨砂底座恢复为通透高透光学玻璃态（24% 透明度 + 边缘高光折射透镜 + 清晰文字柔光描边），滑过彩色课表卡片时呈现出自然的毛玻璃透明折射质感
-            - 修复灵动岛/原子岛默认无法上岛问题：
-              1. 取消默认模式对 `MediaStyle` 媒体通知的绑定（`MediaStyle` 会被 Android 16 Live Updates 官方实况通道排除）
-              2. 为 Android 16 (OriginOS 6 / 澎湃 3 / ColorOS 16) 真正反射调用 `setRequestPromotedOngoing(true)`、`setShortCriticalText`（<=7字状态栏胶囊短文本）与 `Notification.ProgressStyle`，并在设置页新增「实况原子岛权限诊断与一键直达开关」
-              3. 针对 OriginOS 5 (Android 15) 等将顶部硬件原子岛仅限系统/白名单 App 的机型，新增「一键导入系统原子日历」功能，直接呼起系统日历写入课程日程，同步联动 vivo 原生原子岛与锁屏提醒
+            智慧琴园 v1.4.8 更新：
+            - 新增魅族 Flyme AIOS 实况通知 / 灵动胶囊协议字段（`is_live`、`notification_capsule`、`flyme.live`），与 Android 16 原生 `Promoted Live Updates`、vivo `notification.superx` 原子岛、小米 `miui.focus.param` 超级岛、OPPO / 一加 `is_fluid_cloud` 流体云及荣耀实况通道并存兼容
+            - 新增全品牌机型智能识别（vivo / iQOO 原子岛、小米 / Redmi 超级岛、OPPO / 一加 / 真我流体云、荣耀灵动胶囊、华为实况窗、魅族 Flyme 实况通知、三星 Now Bar），设置页诊断信息、权限引导与「一键导入系统日历」按钮自动按用户手机品牌自适应展示
             - 完整保留永久签名，直接覆盖安装即可升级
 
             该软件著作权归@余奕铭(2556551772)所有
           files: |
-            zhihui-qinyuan-v1.4.7.apk
-            zhihui-qinyuan-harmonyos-v1.4.7.zip
+            zhihui-qinyuan-v1.4.8.apk
+            zhihui-qinyuan-harmonyos-v1.4.8.zip
