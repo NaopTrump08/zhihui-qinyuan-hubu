@@ -92,6 +92,8 @@ public class IslandReminderPlugin extends Plugin {
             PowerManager pm = (PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
             ignoringBattery = pm != null && pm.isIgnoringBatteryOptimizations(ctx.getPackageName());
         }
+        String manufacturer = Build.MANUFACTURER != null ? Build.MANUFACTURER : "";
+        String brand = Build.BRAND != null ? Build.BRAND : "";
         JSObject ret = new JSObject();
         ret.put("notificationsGranted", notifGranted);
         ret.put("overlayGranted", false);
@@ -101,8 +103,22 @@ public class IslandReminderPlugin extends Plugin {
         ret.put("androidRelease", Build.VERSION.RELEASE != null ? Build.VERSION.RELEASE : "");
         ret.put("supportsPromotedLiveUpdates", Build.VERSION.SDK_INT >= 36);
         ret.put("canPostPromotedNotifications", canPostPromotedNotifications(ctx));
-        ret.put("manufacturer", Build.MANUFACTURER != null ? Build.MANUFACTURER : "");
+        ret.put("manufacturer", manufacturer);
+        ret.put("brand", brand);
+        ret.put("islandBrandName", resolveBrandIslandLabel(manufacturer, brand));
         call.resolve(ret);
+    }
+
+    private static String resolveBrandIslandLabel(String manufacturer, String brand) {
+        String key = ((manufacturer != null ? manufacturer : "") + " " + (brand != null ? brand : "")).toLowerCase();
+        if (key.contains("vivo") || key.contains("iqoo")) return "原子岛";
+        if (key.contains("xiaomi") || key.contains("redmi") || key.contains("poco")) return "超级岛 / 焦点通知";
+        if (key.contains("oppo") || key.contains("oneplus") || key.contains("realme")) return "流体云";
+        if (key.contains("honor")) return "灵动胶囊";
+        if (key.contains("huawei")) return "实况窗";
+        if (key.contains("meizu")) return "实况通知";
+        if (key.contains("samsung")) return "Now Bar 实况";
+        return "实况灵动岛";
     }
 
     @PluginMethod
@@ -181,7 +197,7 @@ public class IslandReminderPlugin extends Plugin {
                 ctx.startActivity(intent);
                 opened = true;
             } else {
-                Intent chooser = Intent.createChooser(intent, "选择系统日历导入课表（触发原子日历/原子岛）");
+                Intent chooser = Intent.createChooser(intent, "选择系统日历导入课表（联动原子岛 / 超级岛 / 流体云 / 灵动胶囊）");
                 chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 ctx.startActivity(chooser);
                 opened = true;
@@ -577,6 +593,32 @@ public class IslandReminderPlugin extends Plugin {
         oemExtras.putString("notification.live.shortCriticalText", safeChip);
         oemExtras.putString("oppo_notification_template_type", "capsule");
         oemExtras.putBoolean("is_fluid_cloud", true);
+
+        // 5. 魅族 Flyme AIOS 实况通知 / 灵动胶囊协议
+        oemExtras.putBoolean("is_live", true);
+        oemExtras.putInt("live_type", 1);
+        oemExtras.putInt("notification_live_operation", silentUpdate ? 1 : 0);
+        Bundle flymeCapsule = new Bundle();
+        flymeCapsule.putInt("capsule_status", 1);
+        flymeCapsule.putInt("capsule_type", 1);
+        flymeCapsule.putString("capsule_content", safeChip);
+        flymeCapsule.putInt("capsule_bg_color", 0xFF0B7050);
+        flymeCapsule.putInt("capsule_content_color", 0xFFFFFFFF);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            try {
+                flymeCapsule.putParcelable(
+                    "capsule_icon",
+                    Icon.createWithResource(ctx, R.drawable.ic_stat_qinyuan)
+                );
+            } catch (Throwable ignored) {}
+        }
+        oemExtras.putBundle("notification_capsule", flymeCapsule);
+        Bundle flymeLive = new Bundle();
+        flymeLive.putBoolean("is_live", true);
+        flymeLive.putString("title", displayTitle);
+        flymeLive.putString("content", subtitle);
+        flymeLive.putString("capsule_title", safeChip);
+        oemExtras.putBundle("flyme.live", flymeLive);
 
         return oemExtras;
     }

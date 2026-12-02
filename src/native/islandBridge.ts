@@ -28,6 +28,8 @@ export interface IslandPermissionStatus {
   supportsPromotedLiveUpdates?: boolean;
   canPostPromotedNotifications?: boolean;
   manufacturer?: string;
+  brand?: string;
+  islandBrandName?: string;
 }
 
 export interface IslandDaemonSyncOptions {

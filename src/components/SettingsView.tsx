@@ -68,8 +68,8 @@ const ISLAND_MODE_OPTIONS: Array<{
 }> = [
   {
     id: 'system-hybrid',
-    label: 'Android 16 实况原子岛 / 系统常驻（推荐）',
-    hint: '优先调用 Android 16 原生实况通知（支持 OriginOS 6 原子岛 / 澎湃焦点岛 / 流体云），与听歌完全独立不冲突；旧版安卓自动运行常驻状态栏倒计时，也可点击下方直接导入系统原子日历。',
+    label: 'Android 16 实况灵动岛 / 系统常驻（推荐）',
+    hint: '优先调用 Android 16 原生实况通知（兼容原子岛 / 超级岛 / 流体云 / 灵动胶囊 / Flyme 实况 / Now Bar），与听歌完全独立不冲突；旧版安卓自动运行常驻状态栏倒计时，也可一键导入系统日历触发原生提醒。',
   },
   {
     id: 'wakeup-classic',
@@ -82,6 +82,78 @@ const ISLAND_MODE_OPTIONS: Array<{
     hint: '以媒体卡片形态展示于通知中心与锁屏控制区，不抢音频焦点。',
   },
 ];
+
+interface IslandBrandCopy {
+  islandName: string;
+  calendarBtn: string;
+  legacyDetail: string;
+}
+
+function resolveIslandBrandCopy(status: IslandPermissionStatus): IslandBrandCopy {
+  const key = `${status.manufacturer || ''} ${status.brand || ''}`.toLowerCase();
+  if (/vivo|iqoo/.test(key)) {
+    return {
+      islandName: '原子岛',
+      calendarBtn: '一键导入系统日历（联动原子岛）',
+      legacyDetail:
+        'vivo OriginOS 5 仅对自带「原子日历」及签约白名单 App 开放顶部原子岛；除常驻状态栏倒计时外，推荐点下方「一键导入系统日历」由原子日历原生上岛！',
+    };
+  }
+  if (/xiaomi|redmi|poco/.test(key)) {
+    return {
+      islandName: '超级岛 / 焦点通知',
+      calendarBtn: '一键导入系统日历（联动超级岛）',
+      legacyDetail:
+        '小米 HyperOS 2 及以下对第三方焦点通知 / 超级岛有开放平台白名单限制；除常驻状态栏与锁屏倒计时外，推荐点下方「一键导入系统日历」由系统日历联动提醒！',
+    };
+  }
+  if (/oppo|oneplus|realme/.test(key)) {
+    return {
+      islandName: '流体云',
+      calendarBtn: '一键导入系统日历（联动流体云）',
+      legacyDetail:
+        'OPPO / 一加 ColorOS 15 流体云仅对合作白名单开放；除常驻状态栏倒计时外，推荐点下方「一键导入系统日历」由系统日历联动流体云提醒！',
+    };
+  }
+  if (/honor/.test(key)) {
+    return {
+      islandName: '灵动胶囊',
+      calendarBtn: '一键导入系统日历（联动灵动胶囊）',
+      legacyDetail:
+        '荣耀 MagicOS 8/9 灵动胶囊需厂商实况窗白名单；除常驻状态栏与锁屏卡片外，推荐点下方「一键导入系统日历」由系统日程联动提醒！',
+    };
+  }
+  if (/huawei/.test(key)) {
+    return {
+      islandName: '实况窗',
+      calendarBtn: '一键导入系统日历（联动日程提醒）',
+      legacyDetail:
+        '华为实况窗需开放平台 LiveViewKit 白名单；当前通过常驻状态栏倒计时 + 锁屏卡片 + 桌面小组件提醒，也可一键导入系统日历联动！',
+    };
+  }
+  if (/meizu/.test(key)) {
+    return {
+      islandName: 'Flyme 实况通知',
+      calendarBtn: '一键导入系统日历（联动实况通知）',
+      legacyDetail:
+        '已写入 Flyme 实况胶囊协议与常驻状态栏倒计时，如未弹出顶部胶囊可同时点下方「一键导入系统日历」联动提醒！',
+    };
+  }
+  if (/samsung/.test(key)) {
+    return {
+      islandName: 'Now Bar 实况',
+      calendarBtn: '一键导入系统日历（联动日程提醒）',
+      legacyDetail:
+        '升级至 One UI 8（Android 16）可直连 Now Bar 实况胶囊；当前版本走状态栏倒计时 + 锁屏通知，也可一键导入系统日历！',
+    };
+  }
+  return {
+    islandName: status.islandBrandName || '系统灵动岛',
+    calendarBtn: '一键导入系统日历（全品牌联动灵动岛）',
+    legacyDetail:
+      '系统将通过状态栏实时倒计时 + 锁屏实况卡片提醒，也可点击下方「一键导入系统日历」借系统日历触发原子岛 / 超级岛 / 流体云 / 灵动胶囊提醒！',
+  };
+}
 
 function compressImageFile(
   file: File,
@@ -160,6 +232,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [nativeAndroid]);
+
+  const islandBrand = resolveIslandBrandCopy(permStatus);
 
   const updateIsland = (patch: Partial<typeof island>) => {
     onUpdateSettings({
@@ -701,7 +775,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         {nativeAndroid && (
           <div style={{ marginBottom: 12 }}>
             <div className="form-label" style={{ marginBottom: 6 }}>
-              系统级常驻 · 实况原子岛与权限诊断
+              系统级常驻 · {islandBrand.islandName}与权限诊断
             </div>
             <div
               className="muted-text"
@@ -717,14 +791,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               {permStatus.sdkInt
                 ? permStatus.supportsPromotedLiveUpdates
                   ? permStatus.canPostPromotedNotifications
-                    ? `✓ 当前系统为 Android ${permStatus.androidRelease || '16'}（API ${permStatus.sdkInt}），系统「实况更新 / 原子岛」权限已开启！`
-                    : `当前系统为 Android ${permStatus.androidRelease || '16'}（API ${permStatus.sdkInt}）支持原生实况通知，请点击下方第 1 步在系统设置中打开「实况通知 / 原子岛」开关即可上岛！`
-                  : `当前系统为 Android ${permStatus.androidRelease || '15 及以下'}（API ${permStatus.sdkInt}）：未到 Android 16 时，${
-                      /vivo|iqoo/i.test(permStatus.manufacturer || '')
-                        ? 'vivo OriginOS 5 仅对自带「原子日历」及少数签约白名单 App 开放顶部原子岛；除常驻状态栏倒计时外，推荐点击下方「导入系统原子日历」直接联动 vivo 原生原子岛！'
-                        : '系统将通过状态栏实时倒计时 + 锁屏实况卡片提醒，也可点击下方「导入系统日历」联动系统日程提醒！'
-                    }`
-                : '点按下方按钮授予系统通知、实况开关与后台保活，或一键导入系统原子日历。'}
+                    ? `✓ 当前系统为 Android ${permStatus.androidRelease || '16'}（API ${permStatus.sdkInt}），系统「实况更新 / ${islandBrand.islandName}」权限已开启！`
+                    : `当前系统为 Android ${permStatus.androidRelease || '16'}（API ${permStatus.sdkInt}）支持原生实况通知，请点击下方第 1 步在系统设置中打开「实况通知 / ${islandBrand.islandName}」开关即可上岛！`
+                  : `当前系统为 Android ${permStatus.androidRelease || '15 及以下'}（API ${permStatus.sdkInt}）：未到 Android 16 时，${islandBrand.legacyDetail}`
+                : '点按下方按钮授予系统通知、实况开关与后台保活，或一键导入系统日历（全品牌适配）。'}
             </div>
             <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap' }}>
               <button
@@ -741,18 +811,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   setPermStatus(st);
                   await openSystemNotificationSettings();
                   if (ok) {
+                    const bName = resolveIslandBrandCopy(st).islandName;
                     onNotify(
                       st.supportsPromotedLiveUpdates
-                        ? '请在通知设置中开启「实况更新 / 原子岛显示」开关！'
-                        : '可在系统通知页确认「锁屏通知 / 横幅 / 原子通知」均已开启',
+                        ? `请在通知设置中开启「实况更新 / ${bName}显示」开关！`
+                        : `可在系统通知页确认「锁屏通知 / 横幅 / ${bName}」均已开启`,
                     );
                   }
                 }}
               >
                 {permStatus.supportsPromotedLiveUpdates
                   ? permStatus.canPostPromotedNotifications
-                    ? '✓ 1. 实况原子岛已开启'
-                    : '1. 开启 Android 16 实况原子岛权限'
+                    ? `✓ 1. ${islandBrand.islandName}已开启`
+                    : `1. 开启 Android 16 ${islandBrand.islandName}权限`
                   : permStatus.notificationsGranted
                     ? '✓ 1. 系统通知已开启（点此检查）'
                     : '1. 授权系统通知'}
@@ -794,14 +865,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               if (nativeAndroid) {
                 const st = await getIslandPermissionStatus();
                 setPermStatus(st);
+                const bName = resolveIslandBrandCopy(st).islandName;
                 if (st.notificationsGranted) {
                   if (st.supportsPromotedLiveUpdates && !st.canPostPromotedNotifications) {
-                    onNotify('已发送测试提醒；请先点击上方「1. 开启 Android 16 实况原子岛权限」才能上岛！');
+                    onNotify(`已发送测试提醒；请先点击上方「1. 开启 Android 16 ${bName}权限」才能上岛！`);
                   } else if (island.islandMode === 'origin-media') {
                     onNotify('已发送媒体岛测试通知（持续 3 分钟），可下拉通知栏/锁屏查看！');
                   } else {
                     onNotify(
-                      '已发送系统实况倒计时提醒（持续 3 分钟），请查看顶部状态栏与下拉通知栏；vivo OriginOS 5 机型可点右侧导入「原子日历」上顶部原子岛！',
+                      `已发送系统实况倒计时提醒（持续 3 分钟），请查看顶部状态栏与下拉通知栏；Android 15 及以下机型可点右侧一键导入系统日历联动 ${bName}！`,
                     );
                   }
                 }
@@ -819,7 +891,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             className="btn btn-soft btn-sm"
             onClick={async () => {
               if (courses.length === 0) {
-                onNotify('请先导入课程表，再导出到系统原子日历');
+                onNotify('请先导入课程表，再导出到系统日历');
                 return;
               }
               const ics = exportToIcs(
@@ -832,7 +904,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 const opened = await openNativeCalendarIcs(ics);
                 onNotify(
                   opened
-                    ? '已唤起系统日历导入课表（含提前提醒），确认导入后可触发 vivo 原生原子岛/iOS 日程提醒！'
+                    ? `已唤起系统日历导入课表（含提前 ${island.leadMinutes} 分钟提醒），确认导入后可联动 ${islandBrand.islandName} / 系统日程提醒！`
                     : '未找到系统日历导入器，可前往「导入 → 导出系统日历 (.ics)」手动导入',
                 );
               } else {
@@ -841,11 +913,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 a.href = URL.createObjectURL(blob);
                 a.download = '智慧琴园课表.ics';
                 a.click();
-                onNotify('已下载 .ics 日历文件，用系统日历打开即可同步并触发系统提醒');
+                onNotify(`已下载 .ics 日历文件（含提前 ${island.leadMinutes} 分钟提醒），用系统日历打开即可同步提醒`);
               }
             }}
           >
-            <Calendar size={13} /> 一键导入系统原子日历（联动原子岛）
+            <Calendar size={13} />{' '}
+            {nativeAndroid ? islandBrand.calendarBtn : '一键导入系统日历（全品牌联动提醒）'}
           </button>
         </div>
       </div>
@@ -1053,7 +1126,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       <div className="card brand-copyright-card">
         <img src="./logo.png" alt="智慧琴园" className="brand-copyright-logo" />
         <div className="brand-copyright-body">
-          <div className="brand-copyright-name">智慧琴园 · v1.4.7</div>
+          <div className="brand-copyright-name">智慧琴园 · v1.4.8</div>
           <div className="brand-copyright-text">该软件著作权归@余奕铭(2556551772)所有</div>
           <a
             href="./privacy.html"
