@@ -137,17 +137,40 @@ function normalizeBaseCourseName(name: string): string {
     .trim();
 }
 
+function isTruncatedCourseName(name: string): boolean {
+  return /(?:\.{2,}|…+|。{2,})$/.test((name || '').trim());
+}
+
+function stripTruncatedCourseTail(name: string): string {
+  return (name || '')
+    .trim()
+    .replace(/（/g, '(')
+    .replace(/）/g, ')')
+    .replace(/(?:\.{2,}|…+|。{2,})$/, '')
+    .replace(/[(\s]+$/, '')
+    .replace(/\s+/g, '');
+}
+
 function isSameCourseEntry(nameA: string, nameB: string): boolean {
   const a = normalizeBaseCourseName(nameA);
   const b = normalizeBaseCourseName(nameB);
   if (!a || !b) return false;
   if (a === b) return true;
-  return (
+  if (
     a.startsWith(`${b}(`) ||
     a.startsWith(`${b}（`) ||
     b.startsWith(`${a}(`) ||
     b.startsWith(`${a}（`)
-  );
+  ) {
+    return true;
+  }
+
+  // 兼容旧存档/窄列导入时被截断的名称（如 "高等数学(.." vs "高等数学(A1)"）
+  const ta = stripTruncatedCourseTail(nameA);
+  const tb = stripTruncatedCourseTail(nameB);
+  if (isTruncatedCourseName(nameA) && ta.length >= 2 && tb.startsWith(ta)) return true;
+  if (isTruncatedCourseName(nameB) && tb.length >= 2 && ta.startsWith(tb)) return true;
+  return false;
 }
 
 function isBetterLocation(candidate: string, current: string): boolean {
@@ -176,10 +199,18 @@ function weeksOverlap(a: number[], b: number[]): boolean {
 }
 
 function mergeTwoCourses(existing: CourseItem, incoming: CourseItem): CourseItem {
+  const existingName = existing.name.trim();
+  const incomingName = incoming.name.trim();
+  const existingTrunc = isTruncatedCourseName(existingName);
+  const incomingTrunc = isTruncatedCourseName(incomingName);
   const mergedName =
-    incoming.name.trim().length > existing.name.trim().length
-      ? incoming.name.trim()
-      : existing.name.trim();
+    existingTrunc !== incomingTrunc
+      ? incomingTrunc
+        ? existingName
+        : incomingName
+      : incomingName.length > existingName.length
+        ? incomingName
+        : existingName;
 
   const existingTeacher = cleanTeacherName(existing.teacher);
   const incomingTeacher = cleanTeacherName(incoming.teacher);

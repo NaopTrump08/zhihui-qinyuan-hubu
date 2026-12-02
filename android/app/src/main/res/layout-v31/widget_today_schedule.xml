@@ -11,12 +11,12 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:contentDescription="@null"
-        android:scaleType="centerCrop" />
+        android:visibility="gone" />
 
     <ImageView
         android:id="@+id/widget_canvas_view"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:contentDescription="智慧琴园今日课表小组件"
-        android:scaleType="fitCenter" />
+        android:contentDescription="智慧琴园桌面课表小组件"
+        android:scaleType="fitXY" />
 </FrameLayout>

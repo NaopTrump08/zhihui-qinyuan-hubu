@@ -100,7 +100,7 @@ function mixRgb(
   )}, ${Math.round(b1 * w1 + b2 * weightSecond)})`;
 }
 
-function getWakeUpCardPalette(hexColor: string, isDark: boolean) {
+export function getWakeUpCardPalette(hexColor: string, isDark: boolean) {
   const [r, g, b] = parseHexRgb(hexColor);
   if (isDark) {
     return {

@@ -19,7 +19,7 @@ export interface IslandReminderSettings {
 }
 
 export interface WidgetSettings {
-  size: 'compact' | 'medium';
+  size: 'compact' | 'medium' | 'large' | 'week';
   skinId: string;
   customBgImage?: string;
   customBgIsDark?: boolean;

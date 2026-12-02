@@ -554,11 +554,16 @@ public class SystemIslandService extends Service {
             contentPending
         );
 
+        if (cachedLogoBitmap == null) {
+            cachedLogoBitmap = BitmapFactory.decodeResource(getResources(), R.mipmap.ic_launcher);
+        }
+
         Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
             ? new Notification.Builder(this, IslandReminderPlugin.CHANNEL_ID)
             : new Notification.Builder(this);
 
-        builder.setSmallIcon(R.mipmap.ic_launcher)
+        builder.setSmallIcon(R.drawable.ic_stat_qinyuan)
+            .setLargeIcon(cachedLogoBitmap)
             .setContentTitle(model.shortChip + " · " + model.title)
             .setContentText(model.subtitle)
             .setSubText(model.badge)
@@ -580,23 +585,35 @@ public class SystemIslandService extends Service {
             builder.setWhen(System.currentTimeMillis()).setShowWhen(true);
         }
 
+        Notification.Action openAction = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+            ? new Notification.Action.Builder(
+                Icon.createWithResource(this, R.drawable.ic_island_open),
+                "打开课表",
+                contentPending
+            ).build()
+            : new Notification.Action.Builder(
+                R.drawable.ic_island_open,
+                "打开课表",
+                contentPending
+            ).build();
         Notification.Action dismissAction = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
             ? new Notification.Action.Builder(
-                Icon.createWithResource(this, R.mipmap.ic_launcher),
+                Icon.createWithResource(this, R.drawable.ic_island_close),
                 "本节收起",
                 dismissPending
             ).build()
             : new Notification.Action.Builder(
-                R.mipmap.ic_launcher,
+                R.drawable.ic_island_close,
                 "本节收起",
                 dismissPending
             ).build();
+        builder.addAction(openAction);
         builder.addAction(dismissAction);
 
         if (mediaSession != null) {
             Notification.MediaStyle mediaStyle = new Notification.MediaStyle()
                 .setMediaSession(mediaSession.getSessionToken())
-                .setShowActionsInCompactView(0);
+                .setShowActionsInCompactView(0, 1);
             builder.setStyle(mediaStyle);
         }
 
@@ -655,7 +672,7 @@ public class SystemIslandService extends Service {
                     m.compactTimeText = isOngoing ? ("距下课 " + remain) : (remain + "后上课");
                     m.shortChip = isOngoing ? ("剩" + remain) : (remain + "后");
                     m.timeRangeText = startTime + "-" + endTime;
-                    m.subtitle = buildSubtitle(loc, startTime, endTime, teacher, m.compactTimeText);
+                    m.subtitle = buildSubtitle(loc, startTime, endTime, teacher, "");
                     m.isOngoing = isOngoing;
                     m.isPreview = true;
                     m.progressPercent = isOngoing ? 45 : 30;
@@ -814,7 +831,7 @@ public class SystemIslandService extends Service {
                 m.compactTimeText = "距下课 " + formatMinutesRemain(leftMins);
                 m.shortChip = "剩" + formatMinutesRemain(leftMins);
                 m.timeRangeText = ongoing.startTime + "-" + ongoing.endTime;
-                m.subtitle = buildSubtitle(ongoing.location, ongoing.startTime, ongoing.endTime, ongoing.teacher, m.compactTimeText);
+                m.subtitle = buildSubtitle(ongoing.location, ongoing.startTime, ongoing.endTime, ongoing.teacher, "");
                 m.isOngoing = true;
                 m.isPreview = false;
                 m.progressPercent = pct;
@@ -862,7 +879,7 @@ public class SystemIslandService extends Service {
                     m.compactTimeText = prefix + remainStr + "后上课";
                     m.shortChip = (upcoming.dayOffset == 1 ? "明" : "") + remainStr + "后";
                     m.timeRangeText = upcoming.startTime + "-" + upcoming.endTime;
-                    m.subtitle = buildSubtitle(upcoming.location, upcoming.startTime, upcoming.endTime, upcoming.teacher, m.compactTimeText);
+                    m.subtitle = buildSubtitle(upcoming.location, upcoming.startTime, upcoming.endTime, upcoming.teacher, "");
                     m.isOngoing = false;
                     m.isPreview = false;
                     m.progressPercent = inLeadWindow

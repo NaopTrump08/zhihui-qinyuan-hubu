@@ -11,6 +11,8 @@ const SKIN_GRADIENT_COLORS: Record<string, [string, string, string]> = {
   'morning-porcelain': ['#F8FAFC', '#E6F4EF', '#EFF6FF'],
   'shahu-azure': ['#1E3A8A', '#2563EB', '#0EA5E9'],
   'sunset-amber': ['#7C2D12', '#D97706', '#F59E0B'],
+  'wakeup-macaron': ['#FFFFFF', '#F4FBF8', '#EEF6FF'],
+  'sakura-blossom': ['#FFF1F2', '#FCE7F3', '#FEF3C7'],
 };
 
 const LIGHT_TEXT_ACCENTS: Record<string, string> = {
@@ -19,6 +21,8 @@ const LIGHT_TEXT_ACCENTS: Record<string, string> = {
   'morning-porcelain': '#6EE7B7',
   'shahu-azure': '#BAE6FD',
   'sunset-amber': '#FDE68A',
+  'wakeup-macaron': '#6EE7B7',
+  'sakura-blossom': '#FBCFE8',
 };
 
 const DARK_TEXT_ACCENTS: Record<string, string> = {
@@ -27,6 +31,8 @@ const DARK_TEXT_ACCENTS: Record<string, string> = {
   'morning-porcelain': '#0B7050',
   'shahu-azure': '#1D4ED8',
   'sunset-amber': '#B45309',
+  'wakeup-macaron': '#0B7050',
+  'sakura-blossom': '#BE185D',
 };
 
 const WEEKDAY_NAMES = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
@@ -35,6 +41,7 @@ export interface WidgetCourseLite {
   id: string;
   name: string;
   location: string;
+  teacher: string;
   dayOfWeek: number;
   startSection: number;
   endSection: number;
@@ -47,7 +54,7 @@ export interface WidgetSyncPayload {
   subTitle: string;
   datePillText: string;
   statusPillText: string;
-  size: 'compact' | 'medium';
+  size: 'compact' | 'medium' | 'large' | 'week';
   skinId: string;
   gradColors: [string, string, string];
   isLightText: boolean;
@@ -63,6 +70,7 @@ export interface WidgetSyncPayload {
   semesterStartMonday: string;
   maxWeeks: number;
   currentWeek: number;
+  showWeekend: boolean;
   isTomorrowMode: boolean;
   bellSchedule: BellPeriod[];
   courses: WidgetCourseLite[];
@@ -98,6 +106,7 @@ export async function syncNativeDesktopWidget(
   widget: WidgetSettings,
   semesterStartMonday = '2026-09-07',
   maxWeeks = 20,
+  showWeekend = false,
 ): Promise<void> {
   const platform = getRuntimePlatform();
   if (platform === 'web') return;
@@ -186,12 +195,14 @@ export async function syncNativeDesktopWidget(
     semesterStartMonday,
     maxWeeks,
     currentWeek,
+    showWeekend,
     isTomorrowMode,
     bellSchedule,
     courses: courses.map((c) => ({
       id: c.id,
       name: c.name,
       location: c.location,
+      teacher: c.teacher,
       dayOfWeek: c.dayOfWeek,
       startSection: c.startSection,
       endSection: c.endSection,

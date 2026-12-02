@@ -60,22 +60,22 @@ jobs:
 
       - name: Package Android APK and HarmonyOS project zip
         run: |
-          cp android/app/build/outputs/apk/release/app-release.apk zhihui-qinyuan-v1.4.5.apk
-          zip -qr zhihui-qinyuan-harmonyos-v1.4.5.zip harmonyos
+          cp android/app/build/outputs/apk/release/app-release.apk zhihui-qinyuan-v1.4.6.apk
+          zip -qr zhihui-qinyuan-harmonyos-v1.4.6.zip harmonyos
 
       - name: Upload Android APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: zhihui-qinyuan-apk
-          path: zhihui-qinyuan-v1.4.5.apk
+          path: zhihui-qinyuan-v1.4.6.apk
 
       - name: Upload HarmonyOS project artifact
         uses: actions/upload-artifact@v4
         with:
           name: zhihui-qinyuan-harmonyos
-          path: zhihui-qinyuan-harmonyos-v1.4.5.zip
+          path: zhihui-qinyuan-harmonyos-v1.4.6.zip
 
-  # 保留历史 Release，只创建或更新独立的 v1.4.5
+  # 保留历史 Release，只创建或更新独立的 v1.4.6
   publish-release:
     needs: [build-android]
     runs-on: ubuntu-latest
@@ -90,20 +90,21 @@ jobs:
         with:
           name: zhihui-qinyuan-harmonyos
 
-      - name: Publish GitHub Release v1.4.5
+      - name: Publish GitHub Release v1.4.6
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.4.5
-          name: 智慧琴园 v1.4.5（校园门户持久化免重复登录扫码 · 真·系统原子岛与听歌智能共存）
+          tag_name: v1.4.6
+          name: 智慧琴园 v1.4.6（修复通知栏白色方块 · 全新 4 款桌面大尺寸多样式小组件 · 彻底合并截断幽灵课）
           make_latest: "true"
           fail_on_unmatched_files: true
           body: |
-            智慧琴园 v1.4.5 更新：
-            - 校园统一身份认证（SSO / 教务 / 智慧后勤）持久化保活：复用常驻内置 WebView（关闭弹窗不再销毁会话）+ 冷启动自动还原 `sso.hubu.edu.cn` / `CASTGC` / `session` / `JSESSIONID` 会话 Cookie 保险箱 + 默认全站 HTTPS 直连 + 自动勾选「记住登录」+ 支持系统密码自动填充；门户顶部新增「个人课表 / 智慧后勤 / 办事大厅 / 退出重登」一键切换条，登录一次持续免重复输密码扫码
-            - 包含 v1.4.4 全部系统级灵动岛升级：彻底移除悬浮窗权限（`SYSTEM_ALERT_WINDOW` / `TYPE_APPLICATION_OVERLAY`），100% 由 Android SystemUI 原生托管（支持 vivo 原子岛 `playbackSpeed = 1.0f` 与听歌智能避让共存、WakeUp 实况通知栏），修复「5天8小时后」选课预览 Bug
-            - 完整保留永久签名，直接覆盖安装即可升级
+            智慧琴园 v1.4.6 更新：
+            - 修复通知栏白色小方块问题：将媒体通知操作按钮与状态栏小图标替换为纯白矢量透明镂空图标（`ic_stat_qinyuan` / `ic_island_open` / `ic_island_close`），解决 `MediaStyle` 将不透明校徽渲染成白色方块的问题，同时去掉重复倒计时文字让提醒条单行更清爽
+            - 全新 4 款大尺寸桌面小组件（可自由拖大缩放）：桌面添加小组件支持「本周课表网格 (4×4 WakeUp 风格)」「今日全景大卡片 (4×4 带下节课焦点卡+全天+明日预告)」「今日课表 (4×2)」「下节课倒计时 (2×2)」四款独立组件；大幅提升渲染分辨率与字体占比，并自动跳过已下课早课防晚上课被截断，新增 WakeUp 纯白与樱粉晚霞 2 套皮肤
+            - 彻底消灭「高等数学(.. · 见教务通知」截断幽灵叠课：前端与原生小组件双端增强截断名称去重与合并逻辑
+            - 完整保留永久签名，直接覆盖安装即可升级并自动清洗旧存档
 
             该软件著作权归@余奕铭(2556551772)所有
           files: |
-            zhihui-qinyuan-v1.4.5.apk
-            zhihui-qinyuan-harmonyos-v1.4.5.zip
+            zhihui-qinyuan-v1.4.6.apk
+            zhihui-qinyuan-harmonyos-v1.4.6.zip

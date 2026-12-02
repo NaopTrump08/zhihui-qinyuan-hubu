@@ -108,6 +108,7 @@ export function App() {
       state.settings.widget,
       state.settings.semesterStartMonday,
       state.settings.maxWeeks,
+      state.settings.showWeekend,
     );
   }, [
     state.courses,
@@ -116,6 +117,7 @@ export function App() {
     state.settings.widget,
     state.settings.semesterStartMonday,
     state.settings.maxWeeks,
+    state.settings.showWeekend,
   ]);
 
   const switchTab = useCallback(

@@ -526,6 +526,42 @@ describe('bellMath', () => {
     });
   });
 
+  it('merges truncated ellipsis ghost rows (高等数学(.., 见教务通知) into real HUBU courses', () => {
+    const state = normalizeScheduleState({
+      courses: [
+        {
+          id: 'real-math',
+          name: '高等数学( A1 )',
+          teacher: '陈立',
+          location: '教4-403',
+          dayOfWeek: 3,
+          startSection: 3,
+          endSection: 4,
+          weeks: [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
+          color: '#2563EB',
+        },
+        {
+          id: 'ghost-math-trunc',
+          name: '高等数学(..',
+          teacher: '待定',
+          location: '见教务通知',
+          dayOfWeek: 3,
+          startSection: 3,
+          endSection: 4,
+          weeks: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
+          color: '#EA580C',
+        },
+      ],
+    });
+    expect(state.courses).toHaveLength(1);
+    expect(state.courses[0]).toMatchObject({
+      name: '高等数学( A1 )',
+      teacher: '陈立',
+      location: '教4-403',
+      weeks: [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
+    });
+  });
+
   it('detects Chrome DevTools ellipsis truncation in pasted payloads', () => {
     const truncated =
       '{"url":"https://jwxt.hubu.edu.cn/jsxsd/xskb/xskb_list.do","htmlParts":["<html><script src=\\"/jsxsd/framework/studen...&zc="]}';

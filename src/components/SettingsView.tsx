@@ -287,22 +287,25 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
         <div className="widget-options-grid" style={{ marginBottom: 10 }}>
           <div>
-            <label className="form-label">小组件尺寸</label>
+            <label className="form-label">小组件样式（桌面共提供 4 种可自由拉大尺寸）</label>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-              <button
-                type="button"
-                className={`btn btn-sm ${widget.size === 'compact' ? 'btn-primary' : 'btn-outline'}`}
-                onClick={() => updateWidget({ size: 'compact' })}
-              >
-                2×2 紧凑速览
-              </button>
-              <button
-                type="button"
-                className={`btn btn-sm ${widget.size === 'medium' ? 'btn-primary' : 'btn-outline'}`}
-                onClick={() => updateWidget({ size: 'medium' })}
-              >
-                4×2 今日列表
-              </button>
+              {(
+                [
+                  { id: 'compact', label: '2×2 下节课' },
+                  { id: 'medium', label: '4×2 今日列表' },
+                  { id: 'large', label: '4×4 今日全景' },
+                  { id: 'week', label: '4×4 本周网格' },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  className={`btn btn-sm ${widget.size === opt.id ? 'btn-primary' : 'btn-outline'}`}
+                  onClick={() => updateWidget({ size: opt.id })}
+                >
+                  {opt.label}
+                </button>
+              ))}
             </div>
           </div>
           <div>
@@ -374,6 +377,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </button>
           )}
         </div>
+
+        <p className="muted-text" style={{ margin: '8px 0 0', fontSize: 11.5, lineHeight: 1.5 }}>
+          桌面长按空白处 → 添加小组件，搜索「智慧琴园」即可任选 <strong>4×4 本周课表网格</strong>、
+          <strong>4×4 今日全景大卡片</strong>、<strong>4×2 今日列表</strong> 或{' '}
+          <strong>2×2 下节课倒计时</strong>，添加到桌面后也可长按边缘自由拖大；上方选择的皮肤与文字颜色会同步到全部桌面小组件。
+        </p>
 
         {widget.customBgImage && (
           <div style={{ marginTop: 10 }}>
@@ -981,7 +990,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       <div className="card brand-copyright-card">
         <img src="./logo.png" alt="智慧琴园" className="brand-copyright-logo" />
         <div className="brand-copyright-body">
-          <div className="brand-copyright-name">智慧琴园 · v1.4.3</div>
+          <div className="brand-copyright-name">智慧琴园 · v1.4.6</div>
           <div className="brand-copyright-text">该软件著作权归@余奕铭(2556551772)所有</div>
           <a
             href="./privacy.html"

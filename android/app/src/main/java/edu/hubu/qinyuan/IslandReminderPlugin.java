@@ -577,7 +577,7 @@ public class IslandReminderPlugin extends Plugin {
         );
 
         NotificationCompat.Builder builder = new NotificationCompat.Builder(ctx, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_qinyuan)
             .setLargeIcon(BitmapFactory.decodeResource(ctx.getResources(), R.mipmap.ic_launcher))
             .setContentTitle(compactTitle)
             .setContentText(subtitle)

@@ -231,6 +231,20 @@ export const WIDGET_SKIN_PRESETS: WidgetSkinPreset[] = [
     accentColor: '#FEF3C7',
     defaultText: 'light',
   },
+  {
+    id: 'wakeup-macaron',
+    name: 'WakeUp 纯白',
+    backgroundCss: 'linear-gradient(135deg, #FFFFFF 0%, #F4FBF8 55%, #EEF6FF 100%)',
+    accentColor: '#0B7050',
+    defaultText: 'dark',
+  },
+  {
+    id: 'sakura-blossom',
+    name: '樱粉晚霞',
+    backgroundCss: 'linear-gradient(135deg, #FFF1F2 0%, #FCE7F3 55%, #FEF3C7 100%)',
+    accentColor: '#BE185D',
+    defaultText: 'dark',
+  },
 ];
 
 export const WALLPAPER_PRESETS: WallpaperPreset[] = [

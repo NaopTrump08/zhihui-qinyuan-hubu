@@ -20,6 +20,8 @@ import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.os.Build;
 import android.os.Bundle;
+import android.text.Layout;
+import android.text.StaticLayout;
 import android.text.TextPaint;
 import android.text.TextUtils;
 import android.util.SizeF;
@@ -43,19 +45,30 @@ import org.json.JSONObject;
 
 public class TodayScheduleWidgetProvider extends AppWidgetProvider {
 
+    public enum WidgetStyle {
+        TODAY_MEDIUM,
+        TODAY_LARGE,
+        WEEK_GRID,
+        SPOTLIGHT_2X2
+    }
+
     private static final String[] WEEKDAY_NAMES = {"周一", "周二", "周三", "周四", "周五", "周六", "周日"};
+    private static final String[] WEEKDAY_SHORT = {"一", "二", "三", "四", "五", "六", "日"};
 
     private static class WidgetItemModel {
         String startTime;
         String endTime;
         String name;
         String location;
+        String teacher;
         String sectionText;
         String statusTag;
         boolean isFinished;
         boolean isOngoing;
         int accentColor;
         int startSection;
+        int endSection;
+        int dayOfWeek;
         int minutesLeft;
         int minutesUntilStart;
     }
@@ -71,21 +84,26 @@ public class TodayScheduleWidgetProvider extends AppWidgetProvider {
             Color.parseColor("#13223D"),
             Color.parseColor("#0C2D27")
         };
-        boolean isCompact = false;
         boolean hasCustomBg = false;
+        boolean showWeekend = false;
+        int currentWeek = 1;
+        int isoToday = 1;
         String datePillText = buildDefaultDatePill();
         String statusPillText = "今日无课";
         boolean isTomorrowMode = false;
         List<WidgetItemModel> items = new ArrayList<>();
+        List<WidgetItemModel> tomorrowItems = new ArrayList<>();
+        List<WidgetItemModel> weekItems = new ArrayList<>();
         String spotlightStatus;
         String spotlightName;
         String spotlightLoc;
+        String spotlightMeta;
     }
 
     @Override
     public void onUpdate(Context context, AppWidgetManager appWidgetManager, int[] appWidgetIds) {
         for (int appWidgetId : appWidgetIds) {
-            renderWidget(context, appWidgetManager, appWidgetId);
+            renderWidgetForStyle(context, appWidgetManager, appWidgetId, WidgetStyle.TODAY_MEDIUM);
         }
     }
 
@@ -97,22 +115,44 @@ public class TodayScheduleWidgetProvider extends AppWidgetProvider {
         Bundle newOptions
     ) {
         super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions);
-        renderWidget(context, appWidgetManager, appWidgetId);
+        renderWidgetForStyle(context, appWidgetManager, appWidgetId, WidgetStyle.TODAY_MEDIUM);
     }
 
     public static void updateAllWidgets(Context context) {
         AppWidgetManager manager = AppWidgetManager.getInstance(context);
-        ComponentName componentName = new ComponentName(context, TodayScheduleWidgetProvider.class);
-        int[] ids = manager.getAppWidgetIds(componentName);
-        if (ids != null && ids.length > 0) {
-            for (int id : ids) {
-                renderWidget(context, manager, id);
+        if (manager == null) return;
+
+        Class<?>[] classes = new Class<?>[]{
+            TodayScheduleWidgetProvider.class,
+            LargeTodayWidgetProvider.class,
+            WeekGridWidgetProvider.class,
+            NextClassSpotlightWidgetProvider.class
+        };
+        WidgetStyle[] styles = new WidgetStyle[]{
+            WidgetStyle.TODAY_MEDIUM,
+            WidgetStyle.TODAY_LARGE,
+            WidgetStyle.WEEK_GRID,
+            WidgetStyle.SPOTLIGHT_2X2
+        };
+
+        for (int i = 0; i < classes.length; i++) {
+            ComponentName cn = new ComponentName(context, classes[i]);
+            int[] ids = manager.getAppWidgetIds(cn);
+            if (ids != null) {
+                for (int id : ids) {
+                    renderWidgetForStyle(context, manager, id, styles[i]);
+                }
             }
         }
     }
 
     @SuppressWarnings("deprecation")
-    private static void renderWidget(Context context, AppWidgetManager manager, int appWidgetId) {
+    public static void renderWidgetForStyle(
+        Context context,
+        AppWidgetManager manager,
+        int appWidgetId,
+        WidgetStyle style
+    ) {
         SharedPreferences prefs = context.getSharedPreferences(
             ScheduleWidgetPlugin.PREFS_NAME,
             Context.MODE_PRIVATE
@@ -121,18 +161,22 @@ public class TodayScheduleWidgetProvider extends AppWidgetProvider {
         ParsedWidgetData parsed = parsePayload(payloadStr);
         Bundle options = manager.getAppWidgetOptions(appWidgetId);
 
+        float defW = style == WidgetStyle.SPOTLIGHT_2X2 ? 160f : 320f;
+        float defH = (style == WidgetStyle.TODAY_LARGE || style == WidgetStyle.WEEK_GRID)
+            ? 320f
+            : (style == WidgetStyle.SPOTLIGHT_2X2 ? 160f : 176f);
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && options != null) {
             ArrayList<SizeF> sizes = options.getParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES);
             if (sizes != null && !sizes.isEmpty()) {
                 Map<SizeF, RemoteViews> viewMap = new LinkedHashMap<>();
                 int maxEntries = Math.min(4, sizes.size());
-                float densityScale = sizes.size() > 1 ? 1.85f : 2.3f;
                 for (int i = 0; i < maxEntries; i++) {
                     SizeF sz = sizes.get(i);
-                    float wDp = sz.getWidth() > 60f ? sz.getWidth() : 320f;
-                    float hDp = sz.getHeight() > 60f ? sz.getHeight() : 184f;
+                    float wDp = sz.getWidth() > 50f ? sz.getWidth() : defW;
+                    float hDp = sz.getHeight() > 50f ? sz.getHeight() : defH;
                     RemoteViews rv = buildRemoteViewsForDp(
-                        context, appWidgetId, parsed, wDp, hDp, densityScale, false
+                        context, appWidgetId, parsed, style, wDp, hDp, false
                     );
                     viewMap.put(sz, rv);
                 }
@@ -141,18 +185,17 @@ public class TodayScheduleWidgetProvider extends AppWidgetProvider {
             }
         }
 
-        int minWidthDp = options != null ? options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 320) : 320;
-        // 竖屏实际高度对应 OPTION_APPWIDGET_MAX_HEIGHT（OPTION_APPWIDGET_MIN_HEIGHT 是横屏高度）
+        int minWidthDp = options != null ? options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, (int) defW) : (int) defW;
         int portraitHeightDp = options != null ? options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0) : 0;
         if (portraitHeightDp <= 0 && options != null) {
-            portraitHeightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 184);
+            portraitHeightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, (int) defH);
         }
-        if (minWidthDp < 160) minWidthDp = 320;
-        if (portraitHeightDp < 110) portraitHeightDp = 184;
+        if (minWidthDp < 80) minWidthDp = (int) defW;
+        if (portraitHeightDp < 80) portraitHeightDp = (int) defH;
 
         boolean clipBg = Build.VERSION.SDK_INT < Build.VERSION_CODES.S;
         RemoteViews views = buildRemoteViewsForDp(
-            context, appWidgetId, parsed, minWidthDp, portraitHeightDp, 2.2f, clipBg
+            context, appWidgetId, parsed, style, minWidthDp, portraitHeightDp, clipBg
         );
         manager.updateAppWidget(appWidgetId, views);
     }
@@ -161,23 +204,22 @@ public class TodayScheduleWidgetProvider extends AppWidgetProvider {
         Context context,
         int appWidgetId,
         ParsedWidgetData data,
+        WidgetStyle style,
         float widthDp,
         float heightDp,
-        float scale,
         boolean clipBgRounded
     ) {
-        int bgW = clampInt(Math.round(widthDp * Math.min(scale, 2.0f)), 420, 720);
-        int bgH = clampInt(Math.round(heightDp * Math.min(scale, 2.0f)), 240, 480);
+        // 控制总像素量在 ~560K px 内（高分清晰且安全低于 Binder RemoteViews 内存上限）
+        float scale = (float) Math.min(2.6, Math.sqrt(560_000.0 / Math.max(1.0, widthDp * heightDp)));
+        scale = Math.max(1.4f, scale);
 
-        int fgW = clampInt(Math.round(widthDp * scale), 480, 880);
-        int fgH = clampInt(Math.round(heightDp * scale), 260, 560);
+        int bmpW = clampInt(Math.round(widthDp * scale), 300, 960);
+        int bmpH = clampInt(Math.round(heightDp * scale), 260, 980);
 
-        Bitmap bgBitmap = drawBackgroundBitmap(context, data, bgW, bgH, clipBgRounded);
-        Bitmap fgBitmap = drawForegroundBitmap(data, fgW, fgH, clipBgRounded);
+        Bitmap combined = drawCombinedBitmap(context, data, style, bmpW, bmpH, widthDp, clipBgRounded);
 
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_today_schedule);
-        views.setImageViewBitmap(R.id.widget_bg_view, bgBitmap);
-        views.setImageViewBitmap(R.id.widget_canvas_view, fgBitmap);
+        views.setImageViewBitmap(R.id.widget_canvas_view, combined);
 
         Intent launch = new Intent(context, MainActivity.class);
         launch.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
@@ -191,87 +233,27 @@ public class TodayScheduleWidgetProvider extends AppWidgetProvider {
         return views;
     }
 
-    private static ParsedWidgetData parsePayload(String payloadStr) {
-        ParsedWidgetData data = new ParsedWidgetData();
-        try {
-            if (payloadStr == null || payloadStr.isEmpty()) return data;
-            JSONObject json = new JSONObject(payloadStr);
-            data.isCompact = "compact".equals(json.optString("size", "medium"));
-            data.isLightText = json.optBoolean("isLightText", true);
-            data.hasScrim = json.optBoolean("hasScrim", false);
-            data.scrimColor = safeColor(json.optString("scrimColorHex", "#060D1A"), Color.parseColor("#060D1A"));
-            data.scrimAlpha = (float) json.optDouble("scrimAlpha", 0.3);
-            data.accentColor = safeColor(json.optString("accentHex", "#34D399"), Color.parseColor("#34D399"));
-            data.hasCustomBg = json.optBoolean("hasCustomBg", false);
-
-            JSONArray gradArr = json.optJSONArray("gradColors");
-            if (gradArr != null && gradArr.length() >= 3) {
-                data.gradColors = new int[]{
-                    safeColor(gradArr.optString(0), data.gradColors[0]),
-                    safeColor(gradArr.optString(1), data.gradColors[1]),
-                    safeColor(gradArr.optString(2), data.gradColors[2])
-                };
-            }
-
-            if (json.has("courses") && json.has("bellSchedule")) {
-                LiveComputed computed = computeLiveSchedule(json);
-                data.datePillText = computed.datePillText;
-                data.statusPillText = computed.statusPillText;
-                data.isTomorrowMode = computed.isTomorrowMode;
-                data.items = computed.items;
-                data.spotlightStatus = computed.spotlightStatus;
-                data.spotlightName = computed.spotlightName;
-                data.spotlightLoc = computed.spotlightLoc;
-            } else {
-                data.datePillText = json.optString("datePillText", data.datePillText);
-                data.statusPillText = json.optString("statusPillText", data.statusPillText);
-                data.isTomorrowMode = json.optBoolean("isTomorrowMode", false);
-                JSONObject spot = json.optJSONObject("spotlight");
-                if (spot != null) {
-                    data.spotlightStatus = spot.optString("statusText", "");
-                    data.spotlightName = spot.optString("name", "");
-                    data.spotlightLoc = spot.optString("locationText", "");
-                }
-                JSONArray arr = json.optJSONArray("items");
-                if (arr != null) {
-                    for (int i = 0; i < arr.length() && i < 4; i++) {
-                        JSONObject it = arr.getJSONObject(i);
-                        WidgetItemModel m = new WidgetItemModel();
-                        m.startTime = it.optString("startTime", "08:00");
-                        m.endTime = it.optString("endTime", "09:40");
-                        m.name = it.optString("name", "");
-                        m.location = it.optString("location", "");
-                        m.sectionText = it.optString("sectionText", "");
-                        m.statusTag = it.optString("statusTag", "");
-                        m.isFinished = it.optBoolean("isFinished", false);
-                        m.isOngoing = it.optBoolean("isOngoing", false);
-                        m.accentColor = safeColor(it.optString("accentHex", "#0B7050"), Color.parseColor("#0B7050"));
-                        data.items.add(m);
-                    }
-                }
-            }
-        } catch (Exception ignored) {}
-        return data;
-    }
-
-    private static Bitmap drawBackgroundBitmap(
+    private static Bitmap drawCombinedBitmap(
         Context context,
         ParsedWidgetData data,
+        WidgetStyle style,
         int width,
         int height,
+        float widthDp,
         boolean clipRounded
     ) {
         Bitmap bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(bmp);
-        float s = Math.min(width / 320f, height / 184f);
+        float dp = width / Math.max(90f, widthDp);
         RectF rootRect = new RectF(0f, 0f, width, height);
 
         if (clipRounded) {
             Path clipPath = new Path();
-            clipPath.addRoundRect(rootRect, 22f * s, 22f * s, Path.Direction.CW);
+            clipPath.addRoundRect(rootRect, 22f * dp, 22f * dp, Path.Direction.CW);
             canvas.clipPath(clipPath);
         }
 
+        // 1. 绘制背景皮肤 / 自定义图片 / 半透对比度遮罩
         boolean drewCustom = false;
         if (data.hasCustomBg) {
             File bgFile = new File(context.getFilesDir(), ScheduleWidgetPlugin.BG_FILE_NAME);
@@ -310,60 +292,59 @@ public class TodayScheduleWidgetProvider extends AppWidgetProvider {
         if (clipRounded) {
             Paint borderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
             borderPaint.setStyle(Paint.Style.STROKE);
-            borderPaint.setStrokeWidth(Math.max(1.5f, 1.1f * s));
+            borderPaint.setStrokeWidth(Math.max(1.5f, 1.1f * dp));
             borderPaint.setColor(data.isLightText ? Color.argb(54, 255, 255, 255) : Color.argb(38, 15, 23, 42));
-            canvas.drawRoundRect(new RectF(1f, 1f, width - 1f, height - 1f), 22f * s, 22f * s, borderPaint);
+            canvas.drawRoundRect(new RectF(1f, 1f, width - 1f, height - 1f), 22f * dp, 22f * dp, borderPaint);
+        }
+
+        // 2. 按小组件样式绘制对应高清晰度内容
+        if (style == WidgetStyle.WEEK_GRID) {
+            drawWeekGridWidget(canvas, data, width, height, dp);
+        } else if (style == WidgetStyle.SPOTLIGHT_2X2) {
+            drawSpotlightWidget(canvas, data, width, height, dp);
+        } else if (style == WidgetStyle.TODAY_LARGE) {
+            drawLargeTodayWidget(canvas, data, width, height, dp);
+        } else {
+            drawMediumTodayWidget(canvas, data, width, height, dp);
         }
 
         return bmp;
     }
 
-    private static Bitmap drawForegroundBitmap(
+    private static float drawTopHeader(
+        Canvas canvas,
         ParsedWidgetData data,
         int width,
-        int height,
-        boolean clipRounded
+        float dp,
+        float padH,
+        float padV,
+        String leftText,
+        String rightPillText
     ) {
-        Bitmap bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
-        Canvas canvas = new Canvas(bmp);
-        float s = Math.min(width / 320f, height / 184f);
-
-        if (clipRounded) {
-            Path clipPath = new Path();
-            clipPath.addRoundRect(new RectF(0f, 0f, width, height), 22f * s, 22f * s, Path.Direction.CW);
-            canvas.clipPath(clipPath);
-        }
-
-        float padH = 15f * s;
-        float padV = 13f * s;
         int mainTextColor = data.isLightText ? Color.parseColor("#F8FAFC") : Color.parseColor("#0F172A");
-        int subTextColor = data.isLightText ? Color.argb(215, 226, 232, 240) : Color.argb(195, 51, 65, 85);
-        int pillBgColor = data.isLightText ? Color.argb(52, 255, 255, 255) : Color.argb(24, 15, 23, 42);
+        int pillBgColor = data.isLightText ? Color.argb(54, 255, 255, 255) : Color.argb(24, 15, 23, 42);
         int textShadowColor = Color.argb(105, 0, 0, 0);
 
+        float headerCenterY = padV + 10f * dp;
         Paint dotPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         dotPaint.setColor(data.accentColor);
-        float headerCenterY = padV + 10f * s;
-        canvas.drawCircle(padH + 4f * s, headerCenterY, 3.6f * s, dotPaint);
+        canvas.drawCircle(padH + 4f * dp, headerCenterY, 3.8f * dp, dotPaint);
 
         TextPaint datePaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
         datePaint.setColor(mainTextColor);
-        datePaint.setTextSize(11.8f * s);
+        datePaint.setTextSize(12.2f * dp);
         datePaint.setTypeface(Typeface.DEFAULT_BOLD);
         if (data.isLightText) {
-            datePaint.setShadowLayer(3.5f * s, 0f, 1f * s, textShadowColor);
+            datePaint.setShadowLayer(3.5f * dp, 0f, 1f * dp, textShadowColor);
         }
-        Paint.FontMetrics dm = datePaint.getFontMetrics();
-        float dateBaseline = headerCenterY - (dm.ascent + dm.descent) / 2f;
-        canvas.drawText(data.datePillText, padH + 13f * s, dateBaseline, datePaint);
 
         TextPaint pillTextPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
         pillTextPaint.setColor(mainTextColor);
-        pillTextPaint.setTextSize(10f * s);
+        pillTextPaint.setTextSize(10.5f * dp);
         pillTextPaint.setTypeface(Typeface.DEFAULT_BOLD);
-        float pillTextWidth = pillTextPaint.measureText(data.statusPillText);
-        float pillW = pillTextWidth + 16f * s;
-        float pillH = 19f * s;
+        float pillTextWidth = pillTextPaint.measureText(rightPillText);
+        float pillW = pillTextWidth + 16f * dp;
+        float pillH = 20f * dp;
         RectF pillRect = new RectF(
             width - padH - pillW,
             headerCenterY - pillH / 2f,
@@ -373,171 +354,590 @@ public class TodayScheduleWidgetProvider extends AppWidgetProvider {
         Paint pillBgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         pillBgPaint.setColor(pillBgColor);
         canvas.drawRoundRect(pillRect, pillH / 2f, pillH / 2f, pillBgPaint);
+
         Paint.FontMetrics pm = pillTextPaint.getFontMetrics();
         canvas.drawText(
-            data.statusPillText,
-            pillRect.left + 8f * s,
+            rightPillText,
+            pillRect.left + 8f * dp,
             pillRect.centerY() - (pm.ascent + pm.descent) / 2f,
             pillTextPaint
         );
 
-        float contentTop = headerCenterY + 16f * s;
+        float maxLeftW = Math.max(40f * dp, pillRect.left - (padH + 14f * dp) - 8f * dp);
+        String leftEllip = TextUtils.ellipsize(leftText, datePaint, maxLeftW, TextUtils.TruncateAt.END).toString();
+        Paint.FontMetrics dm = datePaint.getFontMetrics();
+        canvas.drawText(leftEllip, padH + 13f * dp, headerCenterY - (dm.ascent + dm.descent) / 2f, datePaint);
+
+        return headerCenterY + 14f * dp;
+    }
+
+    private static void drawSpotlightWidget(
+        Canvas canvas,
+        ParsedWidgetData data,
+        int width,
+        int height,
+        float dp
+    ) {
+        float padH = 13f * dp;
+        float padV = 12f * dp;
+        int mainTextColor = data.isLightText ? Color.parseColor("#F8FAFC") : Color.parseColor("#0F172A");
+        int subTextColor = data.isLightText ? Color.argb(218, 226, 232, 240) : Color.argb(198, 51, 65, 85);
+
+        String shortDate = data.datePillText;
+        float contentTop = drawTopHeader(canvas, data, width, dp, padH, padV, shortDate, data.statusPillText);
         float contentBottom = height - padV;
 
-        if (data.isCompact) {
-            if (data.spotlightName != null && !data.spotlightName.isEmpty()) {
-                float availW = width - padH * 2f;
-                TextPaint stPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-                stPaint.setColor(data.accentColor);
-                stPaint.setTextSize(12f * s);
-                stPaint.setTypeface(Typeface.DEFAULT_BOLD);
+        if (TextUtils.isEmpty(data.spotlightName)) {
+            drawEmptyState(canvas, width, contentTop, contentBottom, dp, subTextColor, data.isLightText);
+            return;
+        }
 
-                TextPaint namePaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-                namePaint.setColor(mainTextColor);
-                namePaint.setTextSize(17.5f * s);
-                namePaint.setTypeface(Typeface.DEFAULT_BOLD);
+        float availW = width - padH * 2f;
 
-                TextPaint locPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-                locPaint.setColor(subTextColor);
-                locPaint.setTextSize(11.5f * s);
+        TextPaint badgePaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        badgePaint.setColor(data.accentColor);
+        badgePaint.setTextSize(11.5f * dp);
+        badgePaint.setTypeface(Typeface.DEFAULT_BOLD);
 
-                if (data.isLightText) {
-                    stPaint.setShadowLayer(3.5f * s, 0f, 1f * s, textShadowColor);
-                    namePaint.setShadowLayer(4.5f * s, 0f, 1.5f * s, textShadowColor);
-                    locPaint.setShadowLayer(3.5f * s, 0f, 1f * s, textShadowColor);
-                }
+        String stText = data.spotlightStatus != null ? data.spotlightStatus : "下一节";
+        float pillW = Math.min(availW, badgePaint.measureText(stText) + 16f * dp);
+        float pillH = 21f * dp;
+        float pillY = contentTop + 6f * dp;
+        RectF stRect = new RectF(padH, pillY, padH + pillW, pillY + pillH);
+        Paint stBg = new Paint(Paint.ANTI_ALIAS_FLAG);
+        stBg.setColor(applyAlpha(data.accentColor, data.isLightText ? 0.22f : 0.16f));
+        canvas.drawRoundRect(stRect, 10.5f * dp, 10.5f * dp, stBg);
 
-                String stEllip = TextUtils.ellipsize(
-                    data.spotlightStatus != null ? data.spotlightStatus : "",
-                    stPaint, availW, TextUtils.TruncateAt.END
+        Paint.FontMetrics bm = badgePaint.getFontMetrics();
+        String stEllip = TextUtils.ellipsize(stText, badgePaint, availW - 14f * dp, TextUtils.TruncateAt.END).toString();
+        canvas.drawText(stEllip, padH + 8f * dp, stRect.centerY() - (bm.ascent + bm.descent) / 2f, badgePaint);
+
+        TextPaint namePaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        namePaint.setColor(mainTextColor);
+        namePaint.setTextSize(16.8f * dp);
+        namePaint.setTypeface(Typeface.DEFAULT_BOLD);
+
+        TextPaint locPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        locPaint.setColor(subTextColor);
+        locPaint.setTextSize(11.2f * dp);
+
+        String metaStr = !TextUtils.isEmpty(data.spotlightMeta) ? data.spotlightMeta : "";
+        String locStr = data.spotlightLoc != null ? data.spotlightLoc : "";
+
+        float locBaseline = contentBottom - 3f * dp;
+        float metaBaseline = !TextUtils.isEmpty(metaStr) ? (locBaseline - 15f * dp) : locBaseline;
+
+        float titleTop = stRect.bottom + 8f * dp;
+        StaticLayout titleLayout = buildStaticLayout(data.spotlightName, namePaint, Math.round(availW));
+        canvas.save();
+        canvas.translate(padH, titleTop);
+        int maxLines = titleLayout.getLineCount() > 1 && (metaBaseline - titleTop > 46f * dp) ? 2 : 1;
+        for (int line = 0; line < Math.min(maxLines, titleLayout.getLineCount()); line++) {
+            int start = titleLayout.getLineStart(line);
+            int end = titleLayout.getLineEnd(line);
+            String lineStr = data.spotlightName.substring(start, end).trim();
+            if (line == maxLines - 1 && titleLayout.getLineCount() > maxLines) {
+                lineStr = TextUtils.ellipsize(
+                    data.spotlightName.substring(start), namePaint, availW, TextUtils.TruncateAt.END
                 ).toString();
-                String nmEllip = TextUtils.ellipsize(
-                    data.spotlightName, namePaint, availW, TextUtils.TruncateAt.END
-                ).toString();
-                String lcEllip = TextUtils.ellipsize(
-                    data.spotlightLoc != null ? data.spotlightLoc : "",
-                    locPaint, availW, TextUtils.TruncateAt.END
-                ).toString();
-
-                // 与 App 内 compact 预览一致：底部对齐留出顶部呼吸留白
-                float locBaseline = contentBottom - 4f * s;
-                float nameBaseline = locBaseline - 21f * s;
-                float statusBaseline = nameBaseline - 22f * s;
-
-                canvas.drawText(stEllip, padH, statusBaseline, stPaint);
-                canvas.drawText(nmEllip, padH, nameBaseline, namePaint);
-                canvas.drawText(lcEllip, padH, locBaseline, locPaint);
-            } else {
-                drawEmptyState(canvas, width, contentTop, contentBottom, s, subTextColor, data.isLightText);
             }
-        } else {
-            if (data.items.isEmpty()) {
-                drawEmptyState(canvas, width, contentTop, contentBottom, s, subTextColor, data.isLightText);
+            canvas.drawText(lineStr, 0f, titleLayout.getLineBaseline(line), namePaint);
+        }
+        canvas.restore();
+
+        if (!TextUtils.isEmpty(metaStr)) {
+            String metaEllip = TextUtils.ellipsize(metaStr, locPaint, availW, TextUtils.TruncateAt.END).toString();
+            canvas.drawText(metaEllip, padH, metaBaseline, locPaint);
+        }
+        String locEllip = TextUtils.ellipsize(locStr, locPaint, availW, TextUtils.TruncateAt.END).toString();
+        canvas.drawText(locEllip, padH, locBaseline, locPaint);
+    }
+
+    private static void drawMediumTodayWidget(
+        Canvas canvas,
+        ParsedWidgetData data,
+        int width,
+        int height,
+        float dp
+    ) {
+        float padH = 14f * dp;
+        float padV = 12f * dp;
+        float contentTop = drawTopHeader(canvas, data, width, dp, padH, padV, data.datePillText, data.statusPillText);
+        float contentBottom = height - padV;
+
+        int subTextColor = data.isLightText ? Color.argb(215, 226, 232, 240) : Color.argb(195, 51, 65, 85);
+        if (data.items.isEmpty()) {
+            drawEmptyState(canvas, width, contentTop, contentBottom, dp, subTextColor, data.isLightText);
+            return;
+        }
+
+        float availH = Math.max(44f * dp, contentBottom - contentTop);
+        float gap = 5.5f * dp;
+        int maxFit = clampInt((int) ((availH + gap) / (38f * dp)), 2, 6);
+        List<WidgetItemModel> visible = selectVisibleTodayRows(data.items, maxFit);
+        drawCourseRows(canvas, data, visible, padH, contentTop, width - padH * 2f, availH, gap, dp);
+    }
+
+    private static void drawLargeTodayWidget(
+        Canvas canvas,
+        ParsedWidgetData data,
+        int width,
+        int height,
+        float dp
+    ) {
+        float padH = 15f * dp;
+        float padV = 13f * dp;
+        float contentTop = drawTopHeader(canvas, data, width, dp, padH, padV, data.datePillText, data.statusPillText);
+        float contentBottom = height - padV;
+        int mainTextColor = data.isLightText ? Color.parseColor("#F8FAFC") : Color.parseColor("#0F172A");
+        int subTextColor = data.isLightText ? Color.argb(215, 226, 232, 240) : Color.argb(195, 51, 65, 85);
+
+        float yCursor = contentTop + 2f * dp;
+
+        // 1. 顶部下一节/正在上课焦点大卡片（如有）
+        if (!TextUtils.isEmpty(data.spotlightName) && height > 240f * dp) {
+            float heroH = 60f * dp;
+            RectF heroRect = new RectF(padH, yCursor, width - padH, yCursor + heroH);
+            Paint heroBg = new Paint(Paint.ANTI_ALIAS_FLAG);
+            heroBg.setColor(applyAlpha(data.accentColor, data.isLightText ? 0.19f : 0.13f));
+            canvas.drawRoundRect(heroRect, 13f * dp, 13f * dp, heroBg);
+
+            Paint heroBorder = new Paint(Paint.ANTI_ALIAS_FLAG);
+            heroBorder.setStyle(Paint.Style.STROKE);
+            heroBorder.setStrokeWidth(Math.max(1.2f, 1f * dp));
+            heroBorder.setColor(applyAlpha(data.accentColor, 0.48f));
+            canvas.drawRoundRect(heroRect, 13f * dp, 13f * dp, heroBorder);
+
+            TextPaint stP = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+            stP.setColor(data.accentColor);
+            stP.setTextSize(10.8f * dp);
+            stP.setTypeface(Typeface.DEFAULT_BOLD);
+            String stLine = TextUtils.ellipsize(
+                data.spotlightStatus != null ? data.spotlightStatus : "课程提醒",
+                stP, heroRect.width() - 22f * dp, TextUtils.TruncateAt.END
+            ).toString();
+            canvas.drawText(stLine, heroRect.left + 11f * dp, heroRect.top + 16f * dp, stP);
+
+            TextPaint nmP = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+            nmP.setColor(mainTextColor);
+            nmP.setTextSize(14.5f * dp);
+            nmP.setTypeface(Typeface.DEFAULT_BOLD);
+            String nmLine = TextUtils.ellipsize(
+                data.spotlightName, nmP, heroRect.width() - 22f * dp, TextUtils.TruncateAt.END
+            ).toString();
+            canvas.drawText(nmLine, heroRect.left + 11f * dp, heroRect.top + 35f * dp, nmP);
+
+            TextPaint lcP = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+            lcP.setColor(subTextColor);
+            lcP.setTextSize(10.2f * dp);
+            String lcFull = (data.spotlightLoc != null ? data.spotlightLoc : "")
+                + (!TextUtils.isEmpty(data.spotlightMeta) ? " · " + data.spotlightMeta : "");
+            String lcLine = TextUtils.ellipsize(lcFull, lcP, heroRect.width() - 22f * dp, TextUtils.TruncateAt.END).toString();
+            canvas.drawText(lcLine, heroRect.left + 11f * dp, heroRect.top + 51f * dp, lcP);
+
+            yCursor = heroRect.bottom + 8f * dp;
+        }
+
+        if (data.items.isEmpty()) {
+            drawEmptyState(canvas, width, yCursor, contentBottom, dp, subTextColor, data.isLightText);
+            return;
+        }
+
+        // 若今天课程 <= 3 且明天有课且不是明日模式，在底部留出明日课程预告区
+        boolean showTomorrowPreview = !data.isTomorrowMode
+            && data.items.size() <= 3
+            && !data.tomorrowItems.isEmpty()
+            && (contentBottom - yCursor) > 150f * dp;
+
+        float tomorrowBlockH = showTomorrowPreview ? (24f * dp + Math.min(2, data.tomorrowItems.size()) * 36f * dp) : 0f;
+        float todayAvailH = Math.max(50f * dp, contentBottom - yCursor - (showTomorrowPreview ? (tomorrowBlockH + 8f * dp) : 0f));
+        float gap = 5.5f * dp;
+        int maxTodayFit = clampInt((int) ((todayAvailH + gap) / (40f * dp)), 2, 7);
+        List<WidgetItemModel> visibleToday = selectVisibleTodayRows(data.items, maxTodayFit);
+
+        float usedTodayH = drawCourseRows(canvas, data, visibleToday, padH, yCursor, width - padH * 2f, todayAvailH, gap, dp);
+
+        if (showTomorrowPreview) {
+            float tomTitleY = yCursor + usedTodayH + 14f * dp;
+            TextPaint sectionPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+            sectionPaint.setColor(subTextColor);
+            sectionPaint.setTextSize(10.5f * dp);
+            sectionPaint.setTypeface(Typeface.DEFAULT_BOLD);
+            canvas.drawText("明日课程预告 (" + data.tomorrowItems.size() + " 门)", padH + 2f * dp, tomTitleY, sectionPaint);
+
+            float tomTop = tomTitleY + 6f * dp;
+            float tomAvailH = Math.max(36f * dp, contentBottom - tomTop);
+            List<WidgetItemModel> tomSlice = data.tomorrowItems.size() > 2
+                ? data.tomorrowItems.subList(0, 2)
+                : data.tomorrowItems;
+            drawCourseRows(canvas, data, tomSlice, padH, tomTop, width - padH * 2f, tomAvailH, 5f * dp, dp);
+        }
+    }
+
+    private static float drawCourseRows(
+        Canvas canvas,
+        ParsedWidgetData data,
+        List<WidgetItemModel> list,
+        float left,
+        float top,
+        float availW,
+        float availH,
+        float gap,
+        float dp
+    ) {
+        if (list.isEmpty()) return 0f;
+        int count = list.size();
+        float idealRowH = count <= 2 ? 48f * dp : 42f * dp;
+        float rowH = Math.min(idealRowH, (availH - gap * Math.max(0, count - 1)) / count);
+        rowH = Math.max(30f * dp, rowH);
+
+        int mainTextColor = data.isLightText ? Color.parseColor("#F8FAFC") : Color.parseColor("#0F172A");
+        int subTextColor = data.isLightText ? Color.argb(215, 226, 232, 240) : Color.argb(195, 51, 65, 85);
+        int pillBgColor = data.isLightText ? Color.argb(52, 255, 255, 255) : Color.argb(24, 15, 23, 42);
+
+        int cardBgColor = data.isLightText
+            ? Color.argb(50, 15, 23, 42)
+            : Color.argb(198, 255, 255, 255);
+        int cardStrokeColor = data.isLightText
+            ? Color.argb(52, 255, 255, 255)
+            : Color.argb(30, 15, 23, 42);
+
+        Paint cardPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        Paint cardStroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+        cardStroke.setStyle(Paint.Style.STROKE);
+        cardStroke.setStrokeWidth(Math.max(1f, 0.85f * dp));
+        cardStroke.setColor(cardStrokeColor);
+
+        TextPaint timeStartPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        timeStartPaint.setTextSize(10.8f * dp);
+        timeStartPaint.setTypeface(Typeface.DEFAULT_BOLD);
+
+        TextPaint timeEndPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        timeEndPaint.setTextSize(9.2f * dp);
+
+        TextPaint coursePaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        coursePaint.setTextSize(12.2f * dp);
+        coursePaint.setTypeface(Typeface.DEFAULT_BOLD);
+
+        TextPaint locPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        locPaint.setTextSize(9.8f * dp);
+
+        TextPaint badgePaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        badgePaint.setTextSize(9.2f * dp);
+        badgePaint.setTypeface(Typeface.DEFAULT_BOLD);
+
+        for (int i = 0; i < count; i++) {
+            WidgetItemModel item = list.get(i);
+            float y = top + i * (rowH + gap);
+            RectF cardRect = new RectF(left, y, left + availW, y + rowH);
+            float alphaFactor = (item.isFinished && !data.isTomorrowMode) ? 0.54f : 1f;
+
+            cardPaint.setColor(applyAlpha(cardBgColor, alphaFactor));
+            canvas.drawRoundRect(cardRect, 11.5f * dp, 11.5f * dp, cardPaint);
+            canvas.drawRoundRect(cardRect, 11.5f * dp, 11.5f * dp, cardStroke);
+
+            Paint barPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            barPaint.setColor(applyAlpha(item.accentColor, alphaFactor));
+            RectF barRect = new RectF(
+                cardRect.left + 7f * dp,
+                cardRect.top + 6f * dp,
+                cardRect.left + 10.5f * dp,
+                cardRect.bottom - 6f * dp
+            );
+            canvas.drawRoundRect(barRect, 2f * dp, 2f * dp, barPaint);
+
+            float timeX = cardRect.left + 16f * dp;
+            timeStartPaint.setColor(applyAlpha(mainTextColor, alphaFactor));
+            timeEndPaint.setColor(applyAlpha(subTextColor, alphaFactor));
+            canvas.drawText(item.startTime, timeX, cardRect.centerY() - 2f * dp, timeStartPaint);
+            canvas.drawText(item.endTime, timeX, cardRect.centerY() + 10.5f * dp, timeEndPaint);
+
+            String tag = item.statusTag != null ? item.statusTag : "待上";
+            float tagTextW = badgePaint.measureText(tag);
+            float tagW = tagTextW + 12f * dp;
+            float tagH = 16.5f * dp;
+            RectF tagRect = new RectF(
+                cardRect.right - 8f * dp - tagW,
+                cardRect.centerY() - tagH / 2f,
+                cardRect.right - 8f * dp,
+                cardRect.centerY() + tagH / 2f
+            );
+            Paint tagBg = new Paint(Paint.ANTI_ALIAS_FLAG);
+            if (item.isOngoing) {
+                tagBg.setColor(applyAlpha(data.accentColor, 0.24f));
+                badgePaint.setColor(data.accentColor);
             } else {
-                int count = Math.min(data.items.size(), 4);
-                float availH = Math.max(40f * s, contentBottom - contentTop);
-                float gap = 5.5f * s;
-                float idealRowH = count <= 2 ? 42f * s : 34f * s;
-                float rowH = Math.min(idealRowH, (availH - gap * (count - 1)) / count);
+                tagBg.setColor(applyAlpha(pillBgColor, alphaFactor));
+                badgePaint.setColor(applyAlpha(mainTextColor, alphaFactor * 0.9f));
+            }
+            canvas.drawRoundRect(tagRect, 8.2f * dp, 8.2f * dp, tagBg);
+            Paint.FontMetrics bm = badgePaint.getFontMetrics();
+            canvas.drawText(
+                tag,
+                tagRect.left + 6f * dp,
+                tagRect.centerY() - (bm.ascent + bm.descent) / 2f,
+                badgePaint
+            );
 
-                int cardBgColor = data.isLightText
-                    ? Color.argb(44, 15, 23, 42)
-                    : Color.argb(184, 255, 255, 255);
-                int cardStrokeColor = data.isLightText
-                    ? Color.argb(48, 255, 255, 255)
-                    : Color.argb(28, 15, 23, 42);
+            float mainX = cardRect.left + 58f * dp;
+            float mainAvailW = Math.max(40f * dp, tagRect.left - 8f * dp - mainX);
+            coursePaint.setColor(applyAlpha(mainTextColor, alphaFactor));
+            locPaint.setColor(applyAlpha(subTextColor, alphaFactor));
+            String titleEllip = TextUtils.ellipsize(item.name, coursePaint, mainAvailW, TextUtils.TruncateAt.END).toString();
 
-                Paint cardPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-                Paint cardStroke = new Paint(Paint.ANTI_ALIAS_FLAG);
-                cardStroke.setStyle(Paint.Style.STROKE);
-                cardStroke.setStrokeWidth(Math.max(1f, 0.8f * s));
-                cardStroke.setColor(cardStrokeColor);
+            StringBuilder subSb = new StringBuilder();
+            if (!TextUtils.isEmpty(item.location)) subSb.append("@").append(item.location);
+            if (!TextUtils.isEmpty(item.teacher) && !"待定".equals(item.teacher)) {
+                if (subSb.length() > 0) subSb.append(" · ");
+                subSb.append(item.teacher);
+            }
+            if (!TextUtils.isEmpty(item.sectionText)) {
+                if (subSb.length() > 0) subSb.append(" · ");
+                subSb.append(item.sectionText);
+            }
+            String subEllip = TextUtils.ellipsize(subSb.toString(), locPaint, mainAvailW, TextUtils.TruncateAt.END).toString();
+            canvas.drawText(titleEllip, mainX, cardRect.centerY() - 2f * dp, coursePaint);
+            canvas.drawText(subEllip, mainX, cardRect.centerY() + 10.5f * dp, locPaint);
+        }
 
-                TextPaint timeStartPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-                timeStartPaint.setTextSize(10.5f * s);
-                timeStartPaint.setTypeface(Typeface.DEFAULT_BOLD);
+        return count * rowH + Math.max(0, count - 1) * gap;
+    }
 
-                TextPaint timeEndPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-                timeEndPaint.setTextSize(9f * s);
+    /**
+     * WakeUp 风格桌面「本周课表网格 (4×4)」渲染器
+     */
+    private static void drawWeekGridWidget(
+        Canvas canvas,
+        ParsedWidgetData data,
+        int width,
+        int height,
+        float dp
+    ) {
+        float padH = 10f * dp;
+        float padV = 10f * dp;
+        String headerLeft = "第" + data.currentWeek + "周 · 本周课表";
+        String headerRight = WEEKDAY_NAMES[clampInt(data.isoToday - 1, 0, 6)];
+        float gridTop = drawTopHeader(canvas, data, width, dp, padH + 2f * dp, padV, headerLeft, headerRight);
 
-                TextPaint coursePaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-                coursePaint.setTextSize(11.8f * s);
-                coursePaint.setTypeface(Typeface.DEFAULT_BOLD);
+        boolean hasWeekendCourse = false;
+        int maxSec = 10;
+        for (WidgetItemModel m : data.weekItems) {
+            if (m.dayOfWeek >= 6) hasWeekendCourse = true;
+            if (m.endSection > maxSec) maxSec = m.endSection;
+        }
+        int numDays = (data.showWeekend || hasWeekendCourse) ? 7 : 5;
+        maxSec = clampInt(maxSec, 10, 11);
 
-                TextPaint locPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-                locPaint.setTextSize(9.5f * s);
+        int mainTextColor = data.isLightText ? Color.parseColor("#F8FAFC") : Color.parseColor("#0F172A");
+        int subTextColor = data.isLightText ? Color.argb(185, 203, 213, 225) : Color.argb(185, 71, 85, 105);
 
-                TextPaint badgePaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-                badgePaint.setTextSize(9f * s);
-                badgePaint.setTypeface(Typeface.DEFAULT_BOLD);
+        float axisW = 16f * dp;
+        float colHeaderH = 18f * dp;
+        float colW = (width - padH * 2f - axisW) / numDays;
+        float gridAreaTop = gridTop + colHeaderH + 2f * dp;
+        float gridAreaBottom = height - padV;
+        float secH = Math.max(12f * dp, (gridAreaBottom - gridAreaTop) / maxSec);
 
-                for (int i = 0; i < count; i++) {
-                    WidgetItemModel item = data.items.get(i);
-                    float y = contentTop + i * (rowH + gap);
-                    RectF cardRect = new RectF(padH, y, width - padH, y + rowH);
-                    float alphaFactor = (item.isFinished && !data.isTomorrowMode) ? 0.56f : 1f;
+        // 1. 星期表头（高亮今天）
+        TextPaint dayPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        dayPaint.setTextSize(10f * dp);
+        dayPaint.setTypeface(Typeface.DEFAULT_BOLD);
+        Paint.FontMetrics dmf = dayPaint.getFontMetrics();
+        float dayCy = gridTop + colHeaderH / 2f;
 
-                    cardPaint.setColor(applyAlpha(cardBgColor, alphaFactor));
-                    canvas.drawRoundRect(cardRect, 11f * s, 11f * s, cardPaint);
-                    canvas.drawRoundRect(cardRect, 11f * s, 11f * s, cardStroke);
+        Paint todayPillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        todayPillPaint.setColor(applyAlpha(data.accentColor, data.isLightText ? 0.28f : 0.18f));
 
-                    Paint barPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-                    barPaint.setColor(applyAlpha(item.accentColor, alphaFactor));
-                    RectF barRect = new RectF(
-                        cardRect.left + 7f * s,
-                        cardRect.top + 6f * s,
-                        cardRect.left + 10.5f * s,
-                        cardRect.bottom - 6f * s
-                    );
-                    canvas.drawRoundRect(barRect, 2f * s, 2f * s, barPaint);
+        for (int d = 1; d <= numDays; d++) {
+            float cx = padH + axisW + (d - 0.5f) * colW;
+            boolean isToday = (d == data.isoToday);
+            if (isToday) {
+                RectF r = new RectF(cx - 10f * dp, dayCy - 7.5f * dp, cx + 10f * dp, dayCy + 7.5f * dp);
+                canvas.drawRoundRect(r, 7.5f * dp, 7.5f * dp, todayPillPaint);
+                dayPaint.setColor(data.accentColor);
+            } else {
+                dayPaint.setColor(subTextColor);
+            }
+            dayPaint.setTextAlign(Paint.Align.CENTER);
+            canvas.drawText("周" + WEEKDAY_SHORT[d - 1], cx, dayCy - (dmf.ascent + dmf.descent) / 2f, dayPaint);
+        }
 
-                    float timeX = cardRect.left + 16f * s;
-                    timeStartPaint.setColor(applyAlpha(mainTextColor, alphaFactor));
-                    timeEndPaint.setColor(applyAlpha(subTextColor, alphaFactor));
-                    canvas.drawText(item.startTime, timeX, cardRect.centerY() - 2f * s, timeStartPaint);
-                    canvas.drawText(item.endTime, timeX, cardRect.centerY() + 10f * s, timeEndPaint);
+        // 2. 淡雅网格线 & 节次编号
+        Paint linePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        linePaint.setColor(data.isLightText ? Color.argb(26, 255, 255, 255) : Color.argb(22, 15, 23, 42));
+        linePaint.setStrokeWidth(Math.max(1f, 0.6f * dp));
 
-                    String tag = item.statusTag != null ? item.statusTag : "待上";
-                    float tagTextW = badgePaint.measureText(tag);
-                    float tagW = tagTextW + 12f * s;
-                    float tagH = 16f * s;
-                    RectF tagRect = new RectF(
-                        cardRect.right - 8f * s - tagW,
-                        cardRect.centerY() - tagH / 2f,
-                        cardRect.right - 8f * s,
-                        cardRect.centerY() + tagH / 2f
-                    );
-                    Paint tagBg = new Paint(Paint.ANTI_ALIAS_FLAG);
-                    if (item.isOngoing) {
-                        tagBg.setColor(applyAlpha(data.accentColor, 0.24f));
-                        badgePaint.setColor(data.accentColor);
-                    } else {
-                        tagBg.setColor(applyAlpha(pillBgColor, alphaFactor));
-                        badgePaint.setColor(applyAlpha(mainTextColor, alphaFactor * 0.9f));
-                    }
-                    canvas.drawRoundRect(tagRect, 8f * s, 8f * s, tagBg);
-                    Paint.FontMetrics bm = badgePaint.getFontMetrics();
-                    canvas.drawText(
-                        tag,
-                        tagRect.left + 6f * s,
-                        tagRect.centerY() - (bm.ascent + bm.descent) / 2f,
-                        badgePaint
-                    );
+        TextPaint axisPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        axisPaint.setColor(subTextColor);
+        axisPaint.setTextSize(8.5f * dp);
+        axisPaint.setTextAlign(Paint.Align.CENTER);
+        Paint.FontMetrics amf = axisPaint.getFontMetrics();
 
-                    float mainX = cardRect.left + 56f * s;
-                    float mainAvailW = Math.max(40f * s, tagRect.left - 8f * s - mainX);
-                    coursePaint.setColor(applyAlpha(mainTextColor, alphaFactor));
-                    locPaint.setColor(applyAlpha(subTextColor, alphaFactor));
-                    String titleEllip = TextUtils.ellipsize(item.name, coursePaint, mainAvailW, TextUtils.TruncateAt.END).toString();
-                    String subLine = item.location + " · " + item.sectionText;
-                    String subEllip = TextUtils.ellipsize(subLine, locPaint, mainAvailW, TextUtils.TruncateAt.END).toString();
-                    canvas.drawText(titleEllip, mainX, cardRect.centerY() - 2f * s, coursePaint);
-                    canvas.drawText(subEllip, mainX, cardRect.centerY() + 10.5f * s, locPaint);
+        for (int s = 1; s <= maxSec; s++) {
+            float y = gridAreaTop + (s - 1) * secH;
+            if (s % 2 == 1) {
+                canvas.drawLine(padH + axisW, y, width - padH, y, linePaint);
+            }
+            float rowCy = y + secH / 2f;
+            canvas.drawText(String.valueOf(s), padH + axisW / 2f, rowCy - (amf.ascent + amf.descent) / 2f, axisPaint);
+        }
+
+        // 3. 按列 & 节次绘制 WakeUp 马卡龙不透明小课表卡片
+        // 去重防同一格多卡叠画
+        Set<String> occupied = new HashSet<>();
+        Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        Paint strokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        strokePaint.setStyle(Paint.Style.STROKE);
+        strokePaint.setStrokeWidth(Math.max(1f, 0.9f * dp));
+
+        TextPaint cellNamePaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        cellNamePaint.setTypeface(Typeface.DEFAULT_BOLD);
+        cellNamePaint.setTextSize(numDays <= 5 ? 9.2f * dp : 8.2f * dp);
+
+        TextPaint cellLocPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        cellLocPaint.setTextSize(numDays <= 5 ? 7.8f * dp : 7.0f * dp);
+
+        for (WidgetItemModel item : data.weekItems) {
+            if (item.dayOfWeek < 1 || item.dayOfWeek > numDays) continue;
+            int ss = clampInt(item.startSection, 1, maxSec);
+            int es = clampInt(item.endSection, ss, maxSec);
+            boolean overlaps = false;
+            for (int k = ss; k <= es; k++) {
+                if (occupied.contains(item.dayOfWeek + "-" + k)) {
+                    overlaps = true;
+                    break;
                 }
+            }
+            if (overlaps) continue;
+            for (int k = ss; k <= es; k++) {
+                occupied.add(item.dayOfWeek + "-" + k);
+            }
+
+            float cLeft = padH + axisW + (item.dayOfWeek - 1) * colW + 1.5f * dp;
+            float cRight = padH + axisW + item.dayOfWeek * colW - 1.5f * dp;
+            float cTop = gridAreaTop + (ss - 1) * secH + 1.2f * dp;
+            float cBottom = gridAreaTop + es * secH - 1.2f * dp;
+            RectF cellRect = new RectF(cLeft, cTop, cRight, cBottom);
+
+            int[] palette = wakeUpPalette(item.accentColor, data.isLightText);
+            fillPaint.setColor(palette[0]);
+            strokePaint.setColor(palette[1]);
+            canvas.drawRoundRect(cellRect, 6.5f * dp, 6.5f * dp, fillPaint);
+            canvas.drawRoundRect(cellRect, 6.5f * dp, 6.5f * dp, strokePaint);
+
+            cellNamePaint.setColor(palette[2]);
+            cellLocPaint.setColor(palette[3]);
+
+            float innerPad = 3.0f * dp;
+            int textW = Math.max(12, Math.round(cellRect.width() - innerPad * 2f));
+            float curY = cellRect.top + innerPad;
+            float maxY = cellRect.bottom - innerPad;
+
+            StaticLayout nameLayout = buildStaticLayout(item.name, cellNamePaint, textW);
+            int maxNameLines = (cellRect.height() > 38f * dp) ? 3 : 2;
+            canvas.save();
+            canvas.translate(cellRect.left + innerPad, curY);
+            for (int ln = 0; ln < Math.min(maxNameLines, nameLayout.getLineCount()); ln++) {
+                float baseY = nameLayout.getLineBaseline(ln);
+                if (curY + baseY > maxY - 8f * dp && ln > 0) break;
+                int sIdx = nameLayout.getLineStart(ln);
+                int eIdx = nameLayout.getLineEnd(ln);
+                String seg = item.name.substring(sIdx, eIdx).trim();
+                canvas.drawText(seg, 0f, baseY, cellNamePaint);
+            }
+            canvas.restore();
+
+            if (!TextUtils.isEmpty(item.location) && cellRect.height() > 26f * dp) {
+                String locLabel = "@" + item.location;
+                String locEllip = TextUtils.ellipsize(locLabel, cellLocPaint, textW, TextUtils.TruncateAt.END).toString();
+                canvas.drawText(locEllip, cellRect.left + innerPad, cellRect.bottom - 3.5f * dp, cellLocPaint);
             }
         }
 
-        return bmp;
+        if (data.weekItems.isEmpty()) {
+            drawEmptyState(canvas, width, gridAreaTop, gridAreaBottom, dp, subTextColor, data.isLightText);
+        }
+    }
+
+    private static int[] wakeUpPalette(int baseColor, boolean isDarkWidget) {
+        float[] hsl = new float[3];
+        colorToHsl(baseColor, hsl);
+        float hue = hsl[0];
+        if (isDarkWidget) {
+            int bg = hslToColor(hue, Math.min(0.68f, Math.max(0.42f, hsl[1])), 0.25f);
+            int border = hslToColor(hue, 0.72f, 0.44f);
+            int txt = Color.parseColor("#F8FAFC");
+            int sub = Color.parseColor("#E2E8F0");
+            return new int[]{bg, border, txt, sub};
+        }
+        int bg = hslToColor(hue, 0.80f, 0.90f);
+        int border = hslToColor(hue, 0.72f, 0.58f);
+        int txt = hslToColor(hue, 0.56f, 0.16f);
+        int sub = hslToColor(hue, 0.46f, 0.24f);
+        return new int[]{bg, border, txt, sub};
+    }
+
+    private static void colorToHsl(int color, float[] outHsl) {
+        float r = Color.red(color) / 255f;
+        float g = Color.green(color) / 255f;
+        float b = Color.blue(color) / 255f;
+        float max = Math.max(r, Math.max(g, b));
+        float min = Math.min(r, Math.min(g, b));
+        float d = max - min;
+        float h = 0f;
+        float s = 0f;
+        float l = (max + min) / 2f;
+        if (d > 0f) {
+            s = l > 0.5f ? d / (2f - max - min) : d / (max + min);
+            if (max == r) h = ((g - b) / d + (g < b ? 6f : 0f));
+            else if (max == g) h = ((b - r) / d + 2f);
+            else h = ((r - g) / d + 4f);
+            h *= 60f;
+        }
+        outHsl[0] = h;
+        outHsl[1] = s;
+        outHsl[2] = l;
+    }
+
+    private static int hslToColor(float h, float s, float l) {
+        float c = (1f - Math.abs(2f * l - 1f)) * s;
+        float x = c * (1f - Math.abs((h / 60f) % 2f - 1f));
+        float m = l - c / 2f;
+        float r = 0f, g = 0f, b = 0f;
+        if (h < 60f) { r = c; g = x; }
+        else if (h < 120f) { r = x; g = c; }
+        else if (h < 180f) { g = c; b = x; }
+        else if (h < 240f) { g = x; b = c; }
+        else if (h < 300f) { r = x; b = c; }
+        else { r = c; b = x; }
+        return Color.rgb(
+            clampInt(Math.round((r + m) * 255f), 0, 255),
+            clampInt(Math.round((g + m) * 255f), 0, 255),
+            clampInt(Math.round((b + m) * 255f), 0, 255)
+        );
+    }
+
+    @SuppressWarnings("deprecation")
+    private static StaticLayout buildStaticLayout(String text, TextPaint paint, int widthPx) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            return StaticLayout.Builder.obtain(text, 0, text.length(), paint, Math.max(10, widthPx))
+                .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                .setLineSpacing(0f, 1.05f)
+                .setIncludePad(false)
+                .build();
+        }
+        return new StaticLayout(text, paint, Math.max(10, widthPx), Layout.Alignment.ALIGN_NORMAL, 1.05f, 0f, false);
+    }
+
+    private static List<WidgetItemModel> selectVisibleTodayRows(List<WidgetItemModel> source, int maxRows) {
+        if (source.size() <= maxRows) return source;
+        int skipFinished = 0;
+        int excess = source.size() - maxRows;
+        while (skipFinished < excess && skipFinished < source.size() && source.get(skipFinished).isFinished) {
+            skipFinished++;
+        }
+        int end = Math.min(source.size(), skipFinished + maxRows);
+        return source.subList(skipFinished, end);
     }
 
     private static void drawEmptyState(
@@ -545,31 +945,105 @@ public class TodayScheduleWidgetProvider extends AppWidgetProvider {
         int width,
         float contentTop,
         float contentBottom,
-        float s,
+        float dp,
         int subTextColor,
         boolean isLightText
     ) {
-        RectF box = new RectF(16f * s, contentTop + 4f * s, width - 16f * s, contentBottom - 4f * s);
+        RectF box = new RectF(16f * dp, contentTop + 4f * dp, width - 16f * dp, Math.max(contentTop + 44f * dp, contentBottom - 4f * dp));
         Paint bg = new Paint(Paint.ANTI_ALIAS_FLAG);
-        bg.setColor(isLightText ? Color.argb(36, 15, 23, 42) : Color.argb(140, 255, 255, 255));
-        canvas.drawRoundRect(box, 14f * s, 14f * s, bg);
+        bg.setColor(isLightText ? Color.argb(38, 15, 23, 42) : Color.argb(150, 255, 255, 255));
+        canvas.drawRoundRect(box, 14f * dp, 14f * dp, bg);
 
         TextPaint tp = new TextPaint(Paint.ANTI_ALIAS_FLAG);
         tp.setColor(subTextColor);
-        tp.setTextSize(12.5f * s);
+        tp.setTextSize(12.2f * dp);
         tp.setTextAlign(Paint.Align.CENTER);
         Paint.FontMetrics fm = tp.getFontMetrics();
         canvas.drawText("今日与明日暂无排课 · 享受课余时光", box.centerX(), box.centerY() - (fm.ascent + fm.descent) / 2f, tp);
     }
 
+    private static ParsedWidgetData parsePayload(String payloadStr) {
+        ParsedWidgetData data = new ParsedWidgetData();
+        try {
+            if (payloadStr == null || payloadStr.isEmpty()) return data;
+            JSONObject json = new JSONObject(payloadStr);
+            data.isLightText = json.optBoolean("isLightText", true);
+            data.hasScrim = json.optBoolean("hasScrim", false);
+            data.scrimColor = safeColor(json.optString("scrimColorHex", "#060D1A"), Color.parseColor("#060D1A"));
+            data.scrimAlpha = (float) json.optDouble("scrimAlpha", 0.3);
+            data.accentColor = safeColor(json.optString("accentHex", "#34D399"), Color.parseColor("#34D399"));
+            data.hasCustomBg = json.optBoolean("hasCustomBg", false);
+            data.showWeekend = json.optBoolean("showWeekend", false);
+
+            JSONArray gradArr = json.optJSONArray("gradColors");
+            if (gradArr != null && gradArr.length() >= 3) {
+                data.gradColors = new int[]{
+                    safeColor(gradArr.optString(0), data.gradColors[0]),
+                    safeColor(gradArr.optString(1), data.gradColors[1]),
+                    safeColor(gradArr.optString(2), data.gradColors[2])
+                };
+            }
+
+            if (json.has("courses") && json.has("bellSchedule")) {
+                LiveComputed computed = computeLiveSchedule(json);
+                data.currentWeek = computed.currentWeek;
+                data.isoToday = computed.isoToday;
+                data.datePillText = computed.datePillText;
+                data.statusPillText = computed.statusPillText;
+                data.isTomorrowMode = computed.isTomorrowMode;
+                data.items = computed.items;
+                data.tomorrowItems = computed.tomorrowItems;
+                data.weekItems = computed.weekItems;
+                data.spotlightStatus = computed.spotlightStatus;
+                data.spotlightName = computed.spotlightName;
+                data.spotlightLoc = computed.spotlightLoc;
+                data.spotlightMeta = computed.spotlightMeta;
+            } else {
+                data.datePillText = json.optString("datePillText", data.datePillText);
+                data.statusPillText = json.optString("statusPillText", data.statusPillText);
+                data.isTomorrowMode = json.optBoolean("isTomorrowMode", false);
+                JSONObject spot = json.optJSONObject("spotlight");
+                if (spot != null) {
+                    data.spotlightStatus = spot.optString("statusText", "");
+                    data.spotlightName = spot.optString("name", "");
+                    data.spotlightLoc = spot.optString("locationText", "");
+                }
+                JSONArray arr = json.optJSONArray("items");
+                if (arr != null) {
+                    for (int i = 0; i < arr.length(); i++) {
+                        JSONObject it = arr.getJSONObject(i);
+                        WidgetItemModel m = new WidgetItemModel();
+                        m.startTime = it.optString("startTime", "08:00");
+                        m.endTime = it.optString("endTime", "09:40");
+                        m.name = it.optString("name", "");
+                        m.location = it.optString("location", "");
+                        m.teacher = it.optString("teacher", "");
+                        m.sectionText = it.optString("sectionText", "");
+                        m.statusTag = it.optString("statusTag", "");
+                        m.isFinished = it.optBoolean("isFinished", false);
+                        m.isOngoing = it.optBoolean("isOngoing", false);
+                        m.accentColor = safeColor(it.optString("accentHex", "#0B7050"), Color.parseColor("#0B7050"));
+                        data.items.add(m);
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+        return data;
+    }
+
     private static class LiveComputed {
+        int currentWeek;
+        int isoToday;
         String datePillText;
         String statusPillText;
         boolean isTomorrowMode;
         List<WidgetItemModel> items = new ArrayList<>();
+        List<WidgetItemModel> tomorrowItems = new ArrayList<>();
+        List<WidgetItemModel> weekItems = new ArrayList<>();
         String spotlightStatus;
         String spotlightName;
         String spotlightLoc;
+        String spotlightMeta;
     }
 
     private static LiveComputed computeLiveSchedule(JSONObject json) {
@@ -588,6 +1062,8 @@ public class TodayScheduleWidgetProvider extends AppWidgetProvider {
         );
         int tomorrowWeek = isoToday == 7 ? Math.min(maxWeeks, week + 1) : week;
 
+        out.currentWeek = week;
+        out.isoToday = isoToday;
         out.datePillText = "第" + week + "周 · "
             + (cal.get(Calendar.MONTH) + 1) + "/" + cal.get(Calendar.DAY_OF_MONTH)
             + " " + WEEKDAY_NAMES[isoToday - 1];
@@ -608,6 +1084,7 @@ public class TodayScheduleWidgetProvider extends AppWidgetProvider {
 
         List<WidgetItemModel> todayList = new ArrayList<>();
         List<WidgetItemModel> tomorrowList = new ArrayList<>();
+        List<WidgetItemModel> weekList = new ArrayList<>();
         JSONArray courses = json.optJSONArray("courses");
         if (courses != null) {
             for (int i = 0; i < courses.length(); i++) {
@@ -620,6 +1097,9 @@ public class TodayScheduleWidgetProvider extends AppWidgetProvider {
                     for (int w = 0; w < wArr.length(); w++) weeksSet.add(wArr.optInt(w));
                 }
 
+                if (weeksSet.contains(week)) {
+                    weekList.add(buildItemModel(c, bellMap, nowMins, false));
+                }
                 if (cDay == isoToday && weeksSet.contains(week)) {
                     todayList.add(buildItemModel(c, bellMap, nowMins, false));
                 }
@@ -629,17 +1109,27 @@ public class TodayScheduleWidgetProvider extends AppWidgetProvider {
             }
         }
 
-        Comparator<WidgetItemModel> secSort = (a, b) -> Integer.compare(a.startSection, b.startSection);
+        todayList = deduplicateDayCourses(todayList);
+        tomorrowList = deduplicateDayCourses(tomorrowList);
+        weekList = deduplicateDayCourses(weekList);
+
+        Comparator<WidgetItemModel> secSort = (a, b) -> {
+            int dc = Integer.compare(a.dayOfWeek, b.dayOfWeek);
+            return dc != 0 ? dc : Integer.compare(a.startSection, b.startSection);
+        };
         Collections.sort(todayList, secSort);
         Collections.sort(tomorrowList, secSort);
+        Collections.sort(weekList, secSort);
+
+        out.tomorrowItems = tomorrowList;
+        out.weekItems = weekList;
 
         int remainingCount = 0;
         for (WidgetItemModel m : todayList) {
             if (!m.isFinished) remainingCount++;
         }
         out.isTomorrowMode = remainingCount == 0 && !tomorrowList.isEmpty();
-        List<WidgetItemModel> active = out.isTomorrowMode ? tomorrowList : todayList;
-        out.items = active.size() > 4 ? active.subList(0, 4) : active;
+        out.items = out.isTomorrowMode ? tomorrowList : todayList;
 
         if (out.isTomorrowMode) {
             out.statusPillText = "明日 " + tomorrowList.size() + " 节";
@@ -654,7 +1144,10 @@ public class TodayScheduleWidgetProvider extends AppWidgetProvider {
         NextSpot spot = findNextSpot(courses, bellMap, isoToday, week, nowMins, maxWeeks);
         if (spot != null) {
             out.spotlightName = spot.name;
-            out.spotlightLoc = spot.location + " · " + spot.sectionText;
+            out.spotlightLoc = "@" + spot.location;
+            out.spotlightMeta = spot.startTime + "-" + spot.endTime
+                + ((!TextUtils.isEmpty(spot.teacher) && !"待定".equals(spot.teacher)) ? (" · " + spot.teacher) : "")
+                + " · " + spot.sectionText;
             if (spot.ongoing) {
                 out.spotlightStatus = "上课中 · 距下课 " + formatDur(spot.minutesLeft);
             } else {
@@ -665,10 +1158,80 @@ public class TodayScheduleWidgetProvider extends AppWidgetProvider {
         return out;
     }
 
+    /**
+     * Java 侧兜底去重：合并截断名称幽灵课（如 "高等数学(.." + "见教务通知" vs "高等数学(A1)" + "教4-403"）
+     */
+    private static List<WidgetItemModel> deduplicateDayCourses(List<WidgetItemModel> input) {
+        List<WidgetItemModel> result = new ArrayList<>();
+        for (WidgetItemModel cand : input) {
+            int matchIdx = -1;
+            for (int i = 0; i < result.size(); i++) {
+                WidgetItemModel cur = result.get(i);
+                if (cur.dayOfWeek == cand.dayOfWeek
+                    && cur.startSection == cand.startSection
+                    && cur.endSection == cand.endSection
+                    && namesRepresentSameCourse(cur.name, cand.name)) {
+                    matchIdx = i;
+                    break;
+                }
+            }
+            if (matchIdx < 0) {
+                result.add(cand);
+            } else {
+                WidgetItemModel existing = result.get(matchIdx);
+                if (courseRichnessScore(cand) > courseRichnessScore(existing)) {
+                    result.set(matchIdx, cand);
+                }
+            }
+        }
+        return result;
+    }
+
+    private static boolean namesRepresentSameCourse(String a, String b) {
+        String ca = normalizeNameForMatch(a);
+        String cb = normalizeNameForMatch(b);
+        if (ca.isEmpty() || cb.isEmpty()) return false;
+        if (ca.equals(cb)) return true;
+        boolean aTrunc = isTruncatedName(a);
+        boolean bTrunc = isTruncatedName(b);
+        if (aTrunc && ca.length() >= 2 && cb.startsWith(ca)) return true;
+        if (bTrunc && cb.length() >= 2 && ca.startsWith(cb)) return true;
+        return ca.startsWith(cb + "(") || cb.startsWith(ca + "(");
+    }
+
+    private static boolean isTruncatedName(String name) {
+        if (name == null) return false;
+        String t = name.trim();
+        return t.endsWith("..") || t.endsWith("…") || t.endsWith("。。");
+    }
+
+    private static String normalizeNameForMatch(String name) {
+        if (name == null) return "";
+        String t = name.trim().replace("（", "(").replace("）", ")");
+        t = t.replaceAll("(?:\\.{2,}|…+|。{2,})$", "");
+        t = t.replaceAll("[(\\s]+$", "");
+        return t.replaceAll("\\s+", "");
+    }
+
+    private static int courseRichnessScore(WidgetItemModel m) {
+        int score = 0;
+        if (!isTruncatedName(m.name)) score += 20;
+        if (!TextUtils.isEmpty(m.location) && !"待定".equals(m.location)
+            && !m.location.contains("见教务") && !m.location.contains("见微门户")) {
+            score += 30 + Math.min(15, m.location.length());
+        }
+        if (!TextUtils.isEmpty(m.teacher) && !"待定".equals(m.teacher)) {
+            score += 10;
+        }
+        return score;
+    }
+
     private static class NextSpot {
         String name;
         String location;
+        String teacher;
         String startTime;
+        String endTime;
         String sectionText;
         boolean ongoing;
         int minutesLeft;
@@ -676,9 +1239,6 @@ public class TodayScheduleWidgetProvider extends AppWidgetProvider {
         int dayOffset;
     }
 
-    /**
-     * 向后最多 7 天找正在上或下一节课。剩余分钟按实际上课时刻计算，跨过午夜时加上整天。
-     */
     private static NextSpot findNextSpot(
         JSONArray courses,
         Map<Integer, String[]> bellMap,
@@ -704,8 +1264,9 @@ public class TodayScheduleWidgetProvider extends AppWidgetProvider {
                 String[] sBell = bellMap.get(ss);
                 String[] eBell = bellMap.get(es);
                 String startTime = sBell != null ? sBell[0] : "08:00";
+                String endTime = eBell != null ? eBell[1] : "09:40";
                 int startM = parseHHMM(startTime);
-                int endM = parseHHMM(eBell != null ? eBell[1] : "09:40");
+                int endM = parseHHMM(endTime);
                 int endAbs = offset * 1440 + endM;
                 if (endAbs <= nowMins) continue;
                 boolean isOngoing = offset == 0 && nowMins >= startM && nowMins < endM;
@@ -716,7 +1277,9 @@ public class TodayScheduleWidgetProvider extends AppWidgetProvider {
                         ongoing = new NextSpot();
                         ongoing.name = c.optString("name", "");
                         ongoing.location = c.optString("location", "");
+                        ongoing.teacher = c.optString("teacher", "");
                         ongoing.startTime = startTime;
+                        ongoing.endTime = endTime;
                         ongoing.sectionText = "第" + ss + "-" + es + "节";
                         ongoing.ongoing = true;
                         ongoing.dayOffset = 0;
@@ -730,7 +1293,9 @@ public class TodayScheduleWidgetProvider extends AppWidgetProvider {
                     upcoming = new NextSpot();
                     upcoming.name = c.optString("name", "");
                     upcoming.location = c.optString("location", "");
+                    upcoming.teacher = c.optString("teacher", "");
                     upcoming.startTime = startTime;
+                    upcoming.endTime = endTime;
                     upcoming.sectionText = "第" + ss + "-" + es + "节";
                     upcoming.ongoing = false;
                     upcoming.dayOffset = offset;
@@ -761,11 +1326,14 @@ public class TodayScheduleWidgetProvider extends AppWidgetProvider {
         int es = c.optInt("endSection", ss + 1);
         String[] sBell = bellMap.get(ss);
         String[] eBell = bellMap.get(es);
+        m.dayOfWeek = c.optInt("dayOfWeek", 1);
         m.startSection = ss;
+        m.endSection = es;
         m.startTime = sBell != null ? sBell[0] : "08:00";
         m.endTime = eBell != null ? eBell[1] : "09:40";
         m.name = c.optString("name", "");
         m.location = c.optString("location", "");
+        m.teacher = c.optString("teacher", "");
         m.sectionText = "第" + ss + "-" + es + "节";
         m.accentColor = safeColor(c.optString("color", "#0B7050"), Color.parseColor("#0B7050"));
 

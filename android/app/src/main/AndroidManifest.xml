@@ -65,13 +65,49 @@
         <receiver
             android:name=".TodayScheduleWidgetProvider"
             android:exported="true"
-            android:label="智慧琴园课表">
+            android:label="智慧琴园 · 今日课表 (4×2)">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/today_schedule_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".LargeTodayWidgetProvider"
+            android:exported="true"
+            android:label="智慧琴园 · 今日全景大卡片 (4×4)">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/large_today_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".WeekGridWidgetProvider"
+            android:exported="true"
+            android:label="智慧琴园 · 本周课表网格 (4×4)">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/week_grid_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".NextClassSpotlightWidgetProvider"
+            android:exported="true"
+            android:label="智慧琴园 · 下节课倒计时 (2×2)">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/next_class_widget_info" />
         </receiver>
     </application>
 
