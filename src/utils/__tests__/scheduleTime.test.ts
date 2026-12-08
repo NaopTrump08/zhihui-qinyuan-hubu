@@ -183,20 +183,20 @@ describe('next-class countdown around midnight', () => {
   });
 });
 
-describe('v1.4.9 independent floating island mode migration and preview target selection', () => {
-  it('migrates legacy overlay-capsule mode to floating-island', () => {
+describe('v1.5.3 native system notification mode migration and preview target selection', () => {
+  it('migrates legacy overlay/floating-island modes cleanly to system-hybrid', () => {
     const state = normalizeScheduleState({
       courses: [],
       settings: {
         ...DEFAULT_SETTINGS,
         islandReminder: {
           ...DEFAULT_SETTINGS.islandReminder,
-          islandMode: 'overlay-capsule' as unknown as IslandDisplayMode,
+          islandMode: 'floating-island' as unknown as IslandDisplayMode,
         },
       },
       initialized: true,
     });
-    expect(state.settings.islandReminder.islandMode).toBe('floating-island');
+    expect(state.settings.islandReminder.islandMode).toBe('system-hybrid');
   });
 
   it('picks Wednesday morning next course instead of Monday courses[0] on Tuesday night', () => {

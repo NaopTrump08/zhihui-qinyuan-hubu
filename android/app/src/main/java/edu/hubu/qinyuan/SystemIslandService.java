@@ -9,17 +9,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ServiceInfo;
-import android.content.res.Configuration;
-import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
-import android.graphics.drawable.Icon;
-import android.media.AudioManager;
-import android.media.AudioPlaybackConfiguration;
-import android.media.MediaMetadata;
-import android.media.session.MediaSession;
-import android.media.session.PlaybackState;
 import android.os.Build;
-import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
@@ -27,7 +17,6 @@ import android.os.SystemClock;
 import android.text.TextUtils;
 import java.util.Calendar;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -48,14 +37,6 @@ public class SystemIslandService extends Service {
     public static final String ACTION_SHOW = "edu.hubu.qinyuan.ISLAND_SHOW";
     public static final String ACTION_DISMISS = "edu.hubu.qinyuan.ISLAND_DISMISS";
     public static final String ACTION_STOP_ALL = "edu.hubu.qinyuan.ISLAND_STOP_ALL";
-    public static final String ACTION_COEXISTENCE_CHANGED = "edu.hubu.qinyuan.ISLAND_COEXISTENCE_CHANGED";
-
-    private MediaSession mediaSession;
-    private FloatingIslandOverlay floatingOverlay;
-    private Bitmap cachedLogoBitmap;
-    private AudioManager audioManager;
-    private AudioManager.AudioPlaybackCallback audioCallback;
-    private boolean lastMusicActive = false;
 
     private boolean inForeground = false;
     private String lastPostedKey = "";
@@ -66,16 +47,6 @@ public class SystemIslandService extends Service {
         @Override
         public void run() {
             evaluateAndRender(true);
-        }
-    };
-
-    private final Runnable musicRecheckRunnable = new Runnable() {
-        @Override
-        public void run() {
-            boolean occupiedNow = isOtherAppOccupyingIsland();
-            if (occupiedNow != lastMusicActive) {
-                evaluateAndRender(true);
-            }
         }
     };
 
@@ -118,13 +89,7 @@ public class SystemIslandService extends Service {
     }
 
     public static String normalizeIslandMode(String mode) {
-        if ("floating-island".equals(mode)
-            || "system-hybrid".equals(mode)
-            || "origin-media".equals(mode)
-            || "wakeup-classic".equals(mode)) {
-            return mode;
-        }
-        return "floating-island";
+        return "system-native";
     }
 
     /**
@@ -194,49 +159,6 @@ public class SystemIslandService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
-        floatingOverlay = new FloatingIslandOverlay(this, new FloatingIslandOverlay.Listener() {
-            @Override
-            public void onOpenApp() {
-                Intent launch = new Intent(SystemIslandService.this, MainActivity.class);
-                launch.addFlags(
-                    Intent.FLAG_ACTIVITY_NEW_TASK
-                        | Intent.FLAG_ACTIVITY_SINGLE_TOP
-                        | Intent.FLAG_ACTIVITY_CLEAR_TOP
-                );
-                try {
-                    startActivity(launch);
-                } catch (Throwable ignored) {}
-            }
-
-            @Override
-            public void onDismissCurrent() {
-                Intent dismiss = new Intent(SystemIslandService.this, SystemIslandService.class);
-                dismiss.setAction(ACTION_DISMISS);
-                try {
-                    startService(dismiss);
-                } catch (Throwable ignored) {
-                    if (floatingOverlay != null) floatingOverlay.hide();
-                }
-            }
-        });
-        audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && audioManager != null) {
-            audioCallback = new AudioManager.AudioPlaybackCallback() {
-                @Override
-                public void onPlaybackConfigChanged(List<AudioPlaybackConfiguration> configs) {
-                    super.onPlaybackConfigChanged(configs);
-                    handler.removeCallbacks(musicRecheckRunnable);
-                    // 音乐开始时立即避让（180ms），切歌/暂停时延迟 1.4s 再恢复防闪烁
-                    boolean activeNow = isOtherAppOccupyingIsland();
-                    handler.postDelayed(musicRecheckRunnable, activeNow ? 180L : 1400L);
-                }
-            };
-            try {
-                audioManager.registerAudioPlaybackCallback(audioCallback, handler);
-            } catch (Throwable ignored) {
-                audioCallback = null;
-            }
-        }
     }
 
     @Override
@@ -251,16 +173,6 @@ public class SystemIslandService extends Service {
         if (ACTION_STOP_ALL.equals(action)) {
             shutdownCleanly();
             return START_NOT_STICKY;
-        }
-
-        if (ACTION_COEXISTENCE_CHANGED.equals(action)) {
-            handler.removeCallbacks(musicRecheckRunnable);
-            if (currentModel != null) {
-                renderActiveModel(currentModel);
-            } else {
-                evaluateAndRender(true);
-            }
-            return START_STICKY;
         }
 
         if (ACTION_DISMISS.equals(action)) {
@@ -341,65 +253,13 @@ public class SystemIslandService extends Service {
     @Override
     public void onDestroy() {
         handler.removeCallbacks(ticker);
-        handler.removeCallbacks(musicRecheckRunnable);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && audioManager != null && audioCallback != null) {
-            try {
-                audioManager.unregisterAudioPlaybackCallback(audioCallback);
-            } catch (Throwable ignored) {}
-            audioCallback = null;
-        }
-        releaseMediaSession();
-        if (floatingOverlay != null) {
-            floatingOverlay.hide();
-        }
         super.onDestroy();
     }
 
     private void shutdownCleanly() {
         handler.removeCallbacks(ticker);
-        handler.removeCallbacks(musicRecheckRunnable);
-        releaseMediaSession();
-        if (floatingOverlay != null) {
-            floatingOverlay.hide();
-        }
         stopForegroundCompat();
         stopSelf();
-    }
-
-    @Override
-    public void onConfigurationChanged(Configuration newConfig) {
-        super.onConfigurationChanged(newConfig);
-        if (currentModel != null) {
-            renderActiveModel(currentModel);
-        }
-    }
-
-    private boolean isExternalMusicPlaying() {
-        if (audioManager == null) {
-            audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
-        }
-        if (audioManager == null) return false;
-        try {
-            if (audioManager.isMusicActive()) return true;
-            int audioMode = audioManager.getMode();
-            if (audioMode == AudioManager.MODE_IN_CALL
-                || audioMode == AudioManager.MODE_IN_COMMUNICATION
-                || audioMode == AudioManager.MODE_RINGTONE) {
-                return true;
-            }
-        } catch (Throwable ignored) {}
-        return false;
-    }
-
-    private boolean isOtherAppOccupyingIsland() {
-        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-        boolean autoYield = prefs.getBoolean("autoYieldToOtherIslands", true);
-        if (!autoYield) return false;
-        if (getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE) {
-            return true;
-        }
-        if (isExternalMusicPlaying()) return true;
-        return IslandCoexistenceListener.isOtherAppIslandActive();
     }
 
     private void evaluateAndRender(boolean fromTicker) {
@@ -420,10 +280,6 @@ public class SystemIslandService extends Service {
                     ? ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
                     : 0;
                 startForegroundSafely(stub, stubType);
-            }
-            releaseMediaSession();
-            if (floatingOverlay != null) {
-                floatingOverlay.hide();
             }
             stopForegroundCompat();
             lastPostedKey = "";
@@ -450,73 +306,23 @@ public class SystemIslandService extends Service {
 
     private void renderActiveModel(IslandRenderModel model) {
         currentModel = model;
-        String mode = normalizeIslandMode(model.islandMode);
-        lastMusicActive = isOtherAppOccupyingIsland();
-
-        // Android 16 实况通知 / 原子岛（system-hybrid）必须使用非 MediaStyle 的 ProgressStyle/BigText 实况通道，
-        // 因为 MediaStyle 会被系统从状态栏实况胶囊（Promoted Live Updates）和部分厂商原子岛降级排除。
-        // 仅当用户显式选择 origin-media 时才使用媒体随身听卡片。
-        boolean useMediaIsland = "origin-media".equals(mode);
-
-        Notification notification;
-        int fgsType = 0;
-
-        if (useMediaIsland) {
-            updateMediaSessionState(model);
-            notification = buildMediaIslandNotification(model);
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                fgsType = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK;
-            }
-        } else {
-            releaseMediaSession();
-            notification = IslandReminderPlugin.buildIslandNotification(
-                this,
-                model.title,
-                model.subtitle,
-                model.badge,
-                model.isOngoing,
-                model.targetEpochMs,
-                model.shortChip,
-                model.silentUpdate,
-                model.progressPercent
-            );
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                fgsType = ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE;
-            }
-        }
-
+        // 仅走 100% 纯净系统原生通知协议（Android 16 实况通知 / 小米 HyperOS 超级岛 / vivo 原子岛 / OPPO 流体云 / 华为实况窗）
+        // 绝不使用悬浮窗自绘假灵动岛
+        Notification notification = IslandReminderPlugin.buildIslandNotification(
+            this,
+            model.title,
+            model.subtitle,
+            model.badge,
+            model.isOngoing,
+            model.targetEpochMs,
+            model.shortChip,
+            model.silentUpdate,
+            model.progressPercent
+        );
+        int fgsType = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+            ? ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            : 0;
         startForegroundSafely(notification, fgsType);
-
-        // 独立顶部悬浮灵动岛：
-        // - 在 floating-island（默认）下，只要授予悬浮窗权限就 100% 独立弹出顶部胶囊；
-        // - 在 system-hybrid 下，若未获厂商白名单/Android 16 实况授权但已授予悬浮窗权限，也自动以独立悬浮胶囊兜底上岛！
-        boolean canOverlay = FloatingIslandOverlay.canDrawOverlays(this);
-        boolean wantsOverlay = "floating-island".equals(mode)
-            || ("system-hybrid".equals(mode)
-                && !IslandReminderPlugin.canPostPromotedNotifications(this)
-                && !IslandReminderPlugin.hasXiaomiFocusPermission(this));
-
-        if (floatingOverlay != null) {
-            boolean shouldYield = lastMusicActive && !model.isPreview;
-            if (canOverlay && wantsOverlay && !shouldYield) {
-                SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-                FloatingIslandOverlay.Payload p = new FloatingIslandOverlay.Payload();
-                p.slotKey = model.slotKey;
-                p.title = model.title;
-                p.subtitle = model.subtitle;
-                p.badge = model.badge;
-                p.compactTimeText = model.compactTimeText;
-                p.shortChip = model.shortChip;
-                p.isOngoing = model.isOngoing;
-                p.isPreview = model.isPreview;
-                p.progressPercent = model.progressPercent;
-                p.offsetXDp = prefs.getInt("islandOffsetXDp", 0);
-                p.offsetYDp = prefs.getInt("islandOffsetYDp", 0);
-                floatingOverlay.showOrUpdate(p, !model.silentUpdate || model.isPreview);
-            } else {
-                floatingOverlay.hide();
-            }
-        }
     }
 
     private void startForegroundSafely(Notification notification, int preferredType) {
@@ -546,178 +352,6 @@ public class SystemIslandService extends Service {
                 }
             }
         }
-    }
-
-    private void updateMediaSessionState(IslandRenderModel model) {
-        try {
-            if (mediaSession == null) {
-                mediaSession = new MediaSession(this, "ZhihuiQinyuanIsland");
-                mediaSession.setCallback(new MediaSession.Callback() {
-                    @Override
-                    public void onStop() {
-                        Intent dismiss = new Intent(SystemIslandService.this, SystemIslandService.class);
-                        dismiss.setAction(ACTION_DISMISS);
-                        startService(dismiss);
-                    }
-
-                    @Override
-                    public void onPause() {
-                        evaluateAndRender(true);
-                    }
-
-                    @Override
-                    public void onPlay() {
-                        evaluateAndRender(true);
-                    }
-                });
-            }
-            if (!mediaSession.isActive()) {
-                mediaSession.setActive(true);
-            }
-
-            long nowMs = System.currentTimeMillis();
-            long winStart = model.windowStartEpochMs > 0L ? model.windowStartEpochMs : (nowMs - 60_000L);
-            long winEnd = model.windowEndEpochMs > winStart ? model.windowEndEpochMs : (nowMs + 15 * 60_000L);
-            long durationMs = Math.max(60_000L, winEnd - winStart);
-            long posMs = Math.max(0L, Math.min(durationMs - 1000L, nowMs - winStart));
-
-            String mediaTitle = model.shortChip + " · " + model.title;
-            String mediaArtist = TextUtils.isEmpty(model.subtitle) ? "智慧琴园课程守护" : model.subtitle;
-
-            if (cachedLogoBitmap == null) {
-                cachedLogoBitmap = BitmapFactory.decodeResource(getResources(), R.mipmap.ic_launcher);
-            }
-
-            MediaMetadata.Builder meta = new MediaMetadata.Builder()
-                .putString(MediaMetadata.METADATA_KEY_TITLE, mediaTitle)
-                .putString(MediaMetadata.METADATA_KEY_ARTIST, mediaArtist)
-                .putString(MediaMetadata.METADATA_KEY_ALBUM, "智慧琴园 · " + model.badge)
-                .putLong(MediaMetadata.METADATA_KEY_DURATION, durationMs);
-            if (cachedLogoBitmap != null) {
-                meta.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, cachedLogoBitmap);
-            }
-            mediaSession.setMetadata(meta.build());
-
-            // 关键：playbackSpeed = 1.0f 才能被 OriginOS 原子岛识别为实时活动会话并持续推进进度条（不抢音频焦点）
-            PlaybackState pb = new PlaybackState.Builder()
-                .setActions(
-                    PlaybackState.ACTION_PLAY
-                        | PlaybackState.ACTION_PAUSE
-                        | PlaybackState.ACTION_PLAY_PAUSE
-                        | PlaybackState.ACTION_STOP
-                )
-                .setState(PlaybackState.STATE_PLAYING, posMs, 1.0f)
-                .build();
-            mediaSession.setPlaybackState(pb);
-        } catch (Throwable ignored) {}
-    }
-
-    private void releaseMediaSession() {
-        if (mediaSession != null) {
-            try {
-                mediaSession.setActive(false);
-                mediaSession.release();
-            } catch (Throwable ignored) {}
-            mediaSession = null;
-        }
-    }
-
-    private Notification buildMediaIslandNotification(IslandRenderModel model) {
-        IslandReminderPlugin.ensureChannel(this);
-
-        Intent launchIntent = new Intent(this, MainActivity.class);
-        launchIntent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        PendingIntent contentPending = PendingIntent.getActivity(
-            this,
-            100,
-            launchIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
-        );
-
-        Intent dismissIntent = new Intent(this, SystemIslandService.class);
-        dismissIntent.setAction(ACTION_DISMISS);
-        PendingIntent dismissPending = PendingIntent.getService(
-            this,
-            101,
-            dismissIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
-        );
-
-        String displayTitle = "[" + model.badge + "] " + model.title;
-        Bundle extras = IslandReminderPlugin.buildOemExtras(
-            this,
-            displayTitle,
-            model.subtitle,
-            model.badge,
-            model.shortChip,
-            model.silentUpdate,
-            contentPending
-        );
-
-        if (cachedLogoBitmap == null) {
-            cachedLogoBitmap = BitmapFactory.decodeResource(getResources(), R.mipmap.ic_launcher);
-        }
-
-        Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
-            ? new Notification.Builder(this, IslandReminderPlugin.CHANNEL_ID)
-            : new Notification.Builder(this);
-
-        builder.setSmallIcon(R.drawable.ic_stat_qinyuan)
-            .setLargeIcon(cachedLogoBitmap)
-            .setContentTitle(model.shortChip + " · " + model.title)
-            .setContentText(model.subtitle)
-            .setSubText(model.badge)
-            .setCategory(Notification.CATEGORY_TRANSPORT)
-            .setColor(0xFF0B7050)
-            .setOngoing(true)
-            .setOnlyAlertOnce(true)
-            .setVisibility(Notification.VISIBILITY_PUBLIC)
-            .setContentIntent(contentPending)
-            .setDeleteIntent(dismissPending)
-            .setExtras(extras);
-
-        if (model.targetEpochMs > System.currentTimeMillis()) {
-            builder.setWhen(model.targetEpochMs).setShowWhen(true).setUsesChronometer(true);
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                builder.setChronometerCountDown(true);
-            }
-        } else {
-            builder.setWhen(System.currentTimeMillis()).setShowWhen(true);
-        }
-
-        Notification.Action openAction = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
-            ? new Notification.Action.Builder(
-                Icon.createWithResource(this, R.drawable.ic_island_open),
-                "打开课表",
-                contentPending
-            ).build()
-            : new Notification.Action.Builder(
-                R.drawable.ic_island_open,
-                "打开课表",
-                contentPending
-            ).build();
-        Notification.Action dismissAction = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
-            ? new Notification.Action.Builder(
-                Icon.createWithResource(this, R.drawable.ic_island_close),
-                "本节收起",
-                dismissPending
-            ).build()
-            : new Notification.Action.Builder(
-                R.drawable.ic_island_close,
-                "本节收起",
-                dismissPending
-            ).build();
-        builder.addAction(openAction);
-        builder.addAction(dismissAction);
-
-        if (mediaSession != null) {
-            Notification.MediaStyle mediaStyle = new Notification.MediaStyle()
-                .setMediaSession(mediaSession.getSessionToken())
-                .setShowActionsInCompactView(0, 1);
-            builder.setStyle(mediaStyle);
-        }
-
-        return builder.build();
     }
 
     private void stopForegroundCompat() {

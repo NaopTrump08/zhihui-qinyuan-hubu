@@ -134,6 +134,15 @@ export const HUBU_OFFICIAL_SHORTCUTS: PortalShortcut[] = [
     isCourseEntry: true,
   },
   {
+    id: 'jwxt-exam',
+    title: '考试安排查询（期末考核）',
+    subtitle: '强智教务 · 公共课与专业课考试安排一键导入',
+    url: 'https://jwxt.hubu.edu.cn/jsxsd/xsks/xsksap_query',
+    category: 'academic',
+    badge: '抓考试',
+    isExamEntry: true,
+  },
+  {
     id: 'jwxt-home',
     title: '强智教务系统主页',
     subtitle: 'jwxt.hubu.edu.cn/jsxsd',
@@ -307,10 +316,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     showOngoingCountdown: true,
     enableSystemNotification: true,
     alwaysShowTodayBar: true,
-    islandMode: 'floating-island',
-    autoYieldToOtherIslands: true,
-    islandOffsetXDp: 0,
-    islandOffsetYDp: 0,
+    islandMode: 'system-hybrid',
   },
   widget: {
     size: 'medium',

@@ -7,27 +7,24 @@ import type {
   AppSettings,
   BellPeriod,
   CourseItem,
+  ExamItem,
   IslandDisplayMode,
   PortalShortcut,
   ScheduleStoreState,
   SurfaceMaterial,
   TabKey,
 } from '../types/schedule';
+import { deduplicateAndSortExams } from '../utils/examParser';
 
 export function normalizeSurfaceMaterial(mat?: string): SurfaceMaterial {
   return mat === 'acrylic' ? 'acrylic' : 'liquid-glass';
 }
 
 export function normalizeIslandMode(mode?: string): IslandDisplayMode {
-  if (
-    mode === 'floating-island' ||
-    mode === 'system-hybrid' ||
-    mode === 'origin-media' ||
-    mode === 'wakeup-classic'
-  ) {
-    return mode;
+  if (mode === 'wakeup-classic') {
+    return 'wakeup-classic';
   }
-  return 'floating-island';
+  return 'system-hybrid';
 }
 import { resolveStoredBellSchedule } from '../utils/bellScheduleMigrate';
 import { deduplicateAndMergeCourses } from '../utils/timetableParser';
@@ -47,6 +44,7 @@ const BACKUP_PREFIX = 'QINYUAN_BACKUP_V1:';
 
 const INITIAL_STATE: ScheduleStoreState = {
   courses: [],
+  exams: [],
   settings: DEFAULT_SETTINGS,
   customShortcuts: [],
   initialized: false,
@@ -62,6 +60,7 @@ export function normalizeScheduleState(
   );
   return {
     courses: deduplicateAndMergeCourses(Array.isArray(parsed.courses) ? parsed.courses : []),
+    exams: deduplicateAndSortExams(Array.isArray(parsed.exams) ? parsed.exams : []),
     settings: {
       ...DEFAULT_SETTINGS,
       ...(parsed.settings || {}),
@@ -76,18 +75,6 @@ export function normalizeScheduleState(
           typeof parsed.settings?.islandReminder?.alwaysShowTodayBar === 'boolean'
             ? parsed.settings.islandReminder.alwaysShowTodayBar
             : DEFAULT_SETTINGS.islandReminder.alwaysShowTodayBar,
-        autoYieldToOtherIslands:
-          typeof parsed.settings?.islandReminder?.autoYieldToOtherIslands === 'boolean'
-            ? parsed.settings.islandReminder.autoYieldToOtherIslands
-            : true,
-        islandOffsetXDp:
-          typeof parsed.settings?.islandReminder?.islandOffsetXDp === 'number'
-            ? Math.max(-80, Math.min(80, Math.round(parsed.settings.islandReminder.islandOffsetXDp)))
-            : 0,
-        islandOffsetYDp:
-          typeof parsed.settings?.islandReminder?.islandOffsetYDp === 'number'
-            ? Math.max(-24, Math.min(40, Math.round(parsed.settings.islandReminder.islandOffsetYDp)))
-            : 0,
         islandMode: normalizeIslandMode(parsed.settings?.islandReminder?.islandMode),
       },
       widget: {
@@ -130,9 +117,10 @@ export function normalizeScheduleState(
 export function buildFullBackupPayload(state: ScheduleStoreState): string {
   const payload = {
     app: 'zhihui-qinyuan',
-    version: '1.4.7',
+    version: '1.5.3',
     exportedAt: new Date().toISOString(),
     courses: state.courses,
+    exams: state.exams || [],
     settings: {
       ...state.settings,
       backgroundImage: undefined,
@@ -168,6 +156,7 @@ export function parseFullBackupPayload(
     const parsed = JSON.parse(trimmed) as {
       app?: string;
       courses?: unknown;
+      exams?: unknown;
       settings?: AppSettings;
       customShortcuts?: PortalShortcut[];
     };
@@ -177,6 +166,7 @@ export function parseFullBackupPayload(
     if (!Array.isArray(parsed.courses)) return null;
     return {
       courses: parsed.courses as CourseItem[],
+      exams: Array.isArray(parsed.exams) ? (parsed.exams as ExamItem[]) : [],
       settings: parsed.settings,
       customShortcuts: parsed.customShortcuts,
       initialized: true,
@@ -263,6 +253,49 @@ export function useScheduleStore() {
       ...prev,
       courses: [],
       initialized: true,
+    }));
+  }, []);
+
+  const replaceExams = useCallback((exams: ExamItem[]) => {
+    setState((prev) => ({
+      ...prev,
+      exams: deduplicateAndSortExams(exams),
+      initialized: true,
+    }));
+  }, []);
+
+  const mergeExams = useCallback((exams: ExamItem[]) => {
+    setState((prev) => ({
+      ...prev,
+      exams: deduplicateAndSortExams([...(prev.exams || []), ...exams]),
+      initialized: true,
+    }));
+  }, []);
+
+  const upsertExam = useCallback((exam: ExamItem) => {
+    setState((prev) => {
+      const list = prev.exams || [];
+      const idx = list.findIndex((x) => x.id === exam.id);
+      const next = idx >= 0 ? list.map((x) => (x.id === exam.id ? exam : x)) : [...list, exam];
+      return {
+        ...prev,
+        exams: deduplicateAndSortExams(next),
+        initialized: true,
+      };
+    });
+  }, []);
+
+  const deleteExam = useCallback((id: string) => {
+    setState((prev) => ({
+      ...prev,
+      exams: (prev.exams || []).filter((x) => x.id !== id),
+    }));
+  }, []);
+
+  const clearAllExams = useCallback(() => {
+    setState((prev) => ({
+      ...prev,
+      exams: [],
     }));
   }, []);
 
@@ -359,6 +392,11 @@ export function useScheduleStore() {
     upsertCourse,
     deleteCourse,
     clearAllCourses,
+    replaceExams,
+    mergeExams,
+    upsertExam,
+    deleteExam,
+    clearAllExams,
     updateSettings,
     updateBellPeriod,
     addCustomShortcut,

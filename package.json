@@ -3,7 +3,7 @@
   "displayName": "智慧琴园",
   "author": "卖余的鱼老板",
   "private": true,
-  "version": "1.5.2",
+  "version": "1.5.3",
   "type": "module",
   "scripts": {
     "dev": "vite",

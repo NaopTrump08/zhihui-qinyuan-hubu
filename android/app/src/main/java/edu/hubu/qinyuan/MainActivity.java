@@ -8,6 +8,7 @@ import android.view.Window;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
+import androidx.activity.OnBackPressedCallback;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
@@ -26,6 +27,28 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(ScheduleWidgetPlugin.class);
         super.onCreate(savedInstanceState);
         configureEdgeToEdge();
+        configureBackNavigation();
+    }
+
+    private void configureBackNavigation() {
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                if (getBridge() != null && getBridge().getWebView() != null) {
+                    WebView webView = getBridge().getWebView();
+                    webView.evaluateJavascript(
+                        "(function(){try{return window.__qinyuanHandleBack?window.__qinyuanHandleBack():'exit';}catch(e){return 'exit';}})()",
+                        value -> {
+                            if ("\"exit\"".equals(value) || "exit".equals(value)) {
+                                moveTaskToBack(true);
+                            }
+                        }
+                    );
+                } else {
+                    moveTaskToBack(true);
+                }
+            }
+        });
     }
 
     @Override

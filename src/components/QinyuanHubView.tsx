@@ -12,7 +12,8 @@ import {
 } from 'lucide-react';
 import { HUBU_OFFICIAL_SHORTCUTS } from '../constants/hubuPresets';
 import { isNativeAndroidApp, openQinyuanNativePortal } from '../native/qinyuanBridge';
-import type { CourseItem, PortalShortcut } from '../types/schedule';
+import type { CourseItem, ExamItem, PortalShortcut } from '../types/schedule';
+import { parseExamSchedule } from '../utils/examParser';
 import {
   extractRichClipboardTimetableHtml,
   parseHubuHtmlTimetable,
@@ -21,6 +22,7 @@ import {
 interface QinyuanHubViewProps {
   customShortcuts: PortalShortcut[];
   onImportCourses: (courses: CourseItem[], replace: boolean) => void;
+  onImportExams: (exams: ExamItem[], replace: boolean) => void;
   onAddCustomShortcut: (shortcut: Omit<PortalShortcut, 'id' | 'category'>) => void;
   onRemoveCustomShortcut: (id: string) => void;
   onSwitchToImportTab: () => void;
@@ -30,6 +32,7 @@ interface QinyuanHubViewProps {
 export const QinyuanHubView: React.FC<QinyuanHubViewProps> = ({
   customShortcuts,
   onImportCourses,
+  onImportExams,
   onAddCustomShortcut,
   onRemoveCustomShortcut,
   onSwitchToImportTab,
@@ -51,9 +54,18 @@ export const QinyuanHubView: React.FC<QinyuanHubViewProps> = ({
           url: item.url,
           title: item.title,
           isCourseEntry: Boolean(item.isCourseEntry || item.id === 'sso-portal'),
+          isExamEntry: Boolean(item.isExamEntry),
           targetKeyword: item.targetKeyword,
         });
-        if (res.extractedPayload) {
+        if (res.extractedExamPayload) {
+          const parsedExams = parseExamSchedule(res.extractedExamPayload, 'portal');
+          if (parsedExams.length > 0) {
+            onImportExams(parsedExams, false);
+            onNotify(`成功从强智教务提取并导入 ${parsedExams.length} 场考试安排！已同步到今日页。`);
+          } else {
+            onNotify('未在当前页面识别出考试安排表格，请先在教务页点击「查询」展开列表后再点「一键提取考试」。');
+          }
+        } else if (res.extractedPayload) {
           const parsed = parseHubuHtmlTimetable(res.extractedPayload, 'portal');
           if (parsed.length > 0) {
             onImportCourses(parsed, true);
@@ -70,20 +82,27 @@ export const QinyuanHubView: React.FC<QinyuanHubViewProps> = ({
 
     // 浏览器模式：新窗口打开官方地址，并弹出辅助引导弹窗
     window.open(item.url, '_blank', 'noopener,noreferrer');
-    if (item.isCourseEntry || item.id === 'sso-portal') {
+    if (item.isCourseEntry || item.isExamEntry || item.id === 'sso-portal') {
       setWebGuideTarget(item);
     }
   };
 
   const handleWxTextImport = () => {
-    const parsed = parseHubuHtmlTimetable(wxPasteText, 'portal');
-    if (parsed.length === 0) {
-      onNotify('未识别到有效课表信息，请粘贴完整的课表 HTML 或包含星期/节次的课程内容。');
+    const parsedExams = parseExamSchedule(wxPasteText, 'portal');
+    const parsedCourses = parseHubuHtmlTimetable(wxPasteText, 'portal');
+    if (parsedExams.length > 0 && parsedCourses.length === 0) {
+      onImportExams(parsedExams, false);
+      setWxPasteText('');
+      onNotify(`已从粘贴内容自动识别并导入 ${parsedExams.length} 场考试安排！`);
       return;
     }
-    onImportCourses(parsed, false);
-    setWxPasteText('');
-    onNotify(`已从粘贴内容追加导入 ${parsed.length} 门课程！`);
+    if (parsedCourses.length > 0) {
+      onImportCourses(parsedCourses, false);
+      setWxPasteText('');
+      onNotify(`已从粘贴内容追加导入 ${parsedCourses.length} 门课程！`);
+      return;
+    }
+    onNotify('未识别到有效课表或考试安排，请粘贴完整表格内容或 HTML 源码。');
   };
 
   const handleCreateCustom = (e: React.FormEvent) => {
@@ -137,7 +156,20 @@ export const QinyuanHubView: React.FC<QinyuanHubViewProps> = ({
               style={{ background: 'rgba(255,255,255,0.22)', color: '#ffffff' }}
               onClick={() => handleOpenShortcut(HUBU_OFFICIAL_SHORTCUTS[1])}
             >
-              2. 打开教务课表提取
+              2. 提取个人课表
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm"
+              style={{ background: 'rgba(254,243,199,0.92)', color: '#92400E' }}
+              onClick={() => {
+                const examShortcut =
+                  HUBU_OFFICIAL_SHORTCUTS.find((s) => s.id === 'jwxt-exam') ||
+                  HUBU_OFFICIAL_SHORTCUTS[2];
+                handleOpenShortcut(examShortcut);
+              }}
+            >
+              3. 提取期末考试
             </button>
           </div>
         </div>

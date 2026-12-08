@@ -1,14 +1,18 @@
 import React, { useRef, useState } from 'react';
 import {
+  Calendar,
   Code2,
   Copy,
   Download,
   FileSpreadsheet,
   FileText,
+  GraduationCap,
+  Plus,
   Trash2,
   Upload,
 } from 'lucide-react';
-import type { AppSettings, CourseItem } from '../types/schedule';
+import type { AppSettings, CourseItem, ExamItem } from '../types/schedule';
+import { exportExamsToIcs, parseExamSchedule } from '../utils/examParser';
 import { NeumorphicSwitch } from './NeumorphicSwitch';
 import {
   BOOKMARKLET_EXTRACTOR_SCRIPT,
@@ -24,9 +28,15 @@ import {
 
 interface ImportViewProps {
   courses: CourseItem[];
+  exams: ExamItem[];
   settings: AppSettings;
   onReplaceCourses: (courses: CourseItem[]) => void;
   onMergeCourses: (courses: CourseItem[]) => void;
+  onReplaceExams: (exams: ExamItem[]) => void;
+  onMergeExams: (exams: ExamItem[]) => void;
+  onAddExamManual: () => void;
+  onClearAllExams: () => void;
+  onOpenExamPortal: () => void;
   onLoadDemo: () => void;
   onClearAll: () => void;
   onExportBackup: () => string;
@@ -66,9 +76,15 @@ async function exportOrShareFile(
 
 export const ImportView: React.FC<ImportViewProps> = ({
   courses,
+  exams,
   settings,
   onReplaceCourses,
   onMergeCourses,
+  onReplaceExams,
+  onMergeExams,
+  onAddExamManual,
+  onClearAllExams,
+  onOpenExamPortal,
   onLoadDemo,
   onClearAll,
   onExportBackup,
@@ -77,8 +93,44 @@ export const ImportView: React.FC<ImportViewProps> = ({
 }) => {
   const htmlFileRef = useRef<HTMLInputElement>(null);
   const csvFileRef = useRef<HTMLInputElement>(null);
+  const examFileRef = useRef<HTMLInputElement>(null);
   const [pasteContent, setPasteContent] = useState('');
+  const [examPasteContent, setExamPasteContent] = useState('');
   const [replaceOnImport, setReplaceOnImport] = useState(true);
+  const [replaceExamsOnImport, setReplaceExamsOnImport] = useState(false);
+
+  const applyImportedExams = (parsed: ExamItem[], label: string) => {
+    if (parsed.length === 0) {
+      onNotify(`未从${label}中识别出考试安排，请确保包含课程名与考试日期/时间。`);
+      return;
+    }
+    if (replaceExamsOnImport) {
+      onReplaceExams(parsed);
+      onNotify(`已从${label}替换导入 ${parsed.length} 场考试安排！`);
+    } else {
+      onMergeExams(parsed);
+      onNotify(`已从${label}合并导入 ${parsed.length} 场考试安排！`);
+    }
+  };
+
+  const handleExamFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const text = decodeCsvBuffer(await file.arrayBuffer());
+    const parsed = parseExamSchedule(text, file.name.toLowerCase().endsWith('.csv') ? 'csv' : 'html');
+    applyImportedExams(parsed, '考试安排文件');
+    e.target.value = '';
+  };
+
+  const handleExamPasteParse = () => {
+    const parsed = parseExamSchedule(examPasteContent, 'text');
+    if (parsed.length > 0) {
+      applyImportedExams(parsed, '粘贴内容');
+      setExamPasteContent('');
+    } else {
+      onNotify('未能解析到考试安排。支持直接复制教务「考试安排 / 公共课期末考核安排」表格内容，或按“课程名 2026-12-28 08:30-10:30 教3-105”格式粘贴。');
+    }
+  };
 
   const applyImportedCourses = (parsed: CourseItem[], label: string) => {
     if (parsed.length === 0) {
@@ -162,8 +214,122 @@ export const ImportView: React.FC<ImportViewProps> = ({
     <div>
       <div className="hero-header">
         <div className="hero-top-row">
-          <h1 className="hero-title">课表导入与导出</h1>
-          <span className="pill-badge">共 {courses.length} 门课</span>
+          <h1 className="hero-title">课表与考试导入导出</h1>
+          <span className="pill-badge">
+            {courses.length} 门课 · {exams.length} 场考试
+          </span>
+        </div>
+      </div>
+
+      {/* 期末考试安排导入专区 */}
+      <div className="card">
+        <div className="card-title-row">
+          <h2 className="card-title">
+            <GraduationCap size={16} color="var(--primary)" /> 导入期末考试安排（公共课 / 专业课）
+          </h2>
+          <label
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 8,
+              fontSize: 12.5,
+              fontWeight: 600,
+              cursor: 'pointer',
+            }}
+          >
+            <span>覆盖旧考试</span>
+            <NeumorphicSwitch
+              size="sm"
+              checked={replaceExamsOnImport}
+              onChange={(checked) => setReplaceExamsOnImport(checked)}
+            />
+          </label>
+        </div>
+
+        <input
+          ref={examFileRef}
+          type="file"
+          accept=".html,.htm,.csv,.txt"
+          hidden
+          onChange={handleExamFileUpload}
+        />
+
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
+          <button type="button" className="btn btn-primary btn-sm" onClick={onOpenExamPortal}>
+            <GraduationCap size={14} /> 强智教务一键抓取考试
+          </button>
+          <button
+            type="button"
+            className="btn btn-soft btn-sm"
+            onClick={() => examFileRef.current?.click()}
+          >
+            <Upload size={14} /> 上传考试 HTML / CSV
+          </button>
+          <button type="button" className="btn btn-outline btn-sm" onClick={onAddExamManual}>
+            <Plus size={14} /> 手动添加考试
+          </button>
+          {exams.length > 0 && (
+            <button
+              type="button"
+              className="btn btn-outline btn-sm"
+              onClick={async () => {
+                const mode = await exportOrShareFile(
+                  exportExamsToIcs(exams, Math.max(30, settings.islandReminder.leadMinutes)),
+                  '智慧琴园期末考试安排.ics',
+                  'text/calendar;charset=utf-8',
+                );
+                if (mode === 'downloaded') {
+                  onNotify('已导出期末考试日历 (.ics)，用系统日历打开可触发原生考试提醒！');
+                }
+              }}
+            >
+              <Calendar size={14} /> 导出考试日历 (.ics)
+            </button>
+          )}
+        </div>
+
+        <div className="form-group" style={{ marginBottom: 0 }}>
+          <label className="form-label">粘贴教务「公共课期末考核安排 / 考试安排」表格或通知文本</label>
+          <textarea
+            className="form-textarea"
+            style={{ minHeight: 84 }}
+            placeholder="直接复制强智教务考试安排表粘贴到此，或每行输入：高等数学A(上) 2026-12-28 08:30-10:30 教3-105 18座"
+            value={examPasteContent}
+            onChange={(e) => setExamPasteContent(e.target.value)}
+            onPaste={(e) => {
+              const html = e.clipboardData?.getData('text/html');
+              if (html && /<table/i.test(html)) {
+                const parsed = parseExamSchedule(html, 'html');
+                if (parsed.length > 0) {
+                  e.preventDefault();
+                  setExamPasteContent(html);
+                  onNotify(`已识别剪贴板中的 ${parsed.length} 场考试安排，点击「解析并导入考试」即可保存！`);
+                }
+              }
+            }}
+          />
+          <div style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              disabled={!examPasteContent.trim()}
+              onClick={handleExamPasteParse}
+            >
+              解析并导入考试
+            </button>
+            {exams.length > 0 && (
+              <button
+                type="button"
+                className="btn btn-danger btn-sm"
+                onClick={() => {
+                  onClearAllExams();
+                  onNotify('已清空所有考试安排');
+                }}
+              >
+                <Trash2 size={13} /> 清空考试 ({exams.length})
+              </button>
+            )}
+          </div>
         </div>
       </div>
 

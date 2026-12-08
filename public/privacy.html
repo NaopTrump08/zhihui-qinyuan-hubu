@@ -101,7 +101,7 @@
       <ul>
         <li><strong>网络访问权限（INTERNET）</strong>：仅用于您在「智慧琴园」页面手动打开湖北大学官方门户、教务课表查询、智慧后勤与体育场馆预约等网页入口，不作后台静默联网上报。</li>
         <li><strong>通知权限（POST_NOTIFICATIONS / 本地通知）</strong>：仅当您主动开启「课前提醒」并预览或同步当日课程闹钟时，用于向您发送本地“即将上课 / 正在上课”通知提醒。</li>
-        <li><strong>独立悬浮灵动岛、通知与精确闹钟权限（SYSTEM_ALERT_WINDOW / FOREGROUND_SERVICE / SCHEDULE_EXACT_ALARM / 可选通知读取，仅 Android）</strong>：仅用于在屏幕挖孔两侧展示“即将上课 / 正在上课”倒计时灵动岛，并在检测到听歌、通话或其他应用上岛时自动收起避让；本应用不会采集、上传或存储您的音频或私人通知内容。拒绝或关闭该权限不影响课表浏览与本地导入导出功能。</li>
+        <li><strong>系统原生通知与精确闹钟权限（POST_NOTIFICATIONS / FOREGROUND_SERVICE_SPECIAL_USE / SCHEDULE_EXACT_ALARM，仅 Android）</strong>：仅用于在系统通知栏与厂商原生实况通知通道中提醒“即将上课 / 正在上课”；本应用<strong>不申请悬浮窗权限</strong>，不绘制任何悬浮弹窗，也不采集、存储或上传您的私人通知或音频内容。拒绝或关闭该权限不影响课表与考试查看及导入导出功能。</li>
         <li><strong>图片 / 文件选择读取权限</strong>：仅在您主动点击导入 `.html`/`.csv`/`.json` 备份文件，或自主选择照片设为课表壁纸/桌面小组件背景时临时读取所选文件并在本地压缩保存，不扫描相册，不上传图片。</li>
       </ul>
 

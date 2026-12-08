@@ -21,8 +21,6 @@ export interface IslandTriggerPayload {
 
 export interface IslandPermissionStatus {
   notificationsGranted: boolean;
-  overlayGranted?: boolean;
-  coexistenceListenerGranted?: boolean;
   xiaomiFocusGranted?: boolean;
   canScheduleExact: boolean;
   ignoringBatteryOptimizations?: boolean;
@@ -40,9 +38,6 @@ export interface IslandDaemonSyncOptions {
   leadMinutes: number;
   showOngoingCountdown: boolean;
   alwaysShowTodayBar: boolean;
-  autoYieldToOtherIslands?: boolean;
-  islandOffsetXDp?: number;
-  islandOffsetYDp?: number;
   islandMode: IslandDisplayMode;
   semesterStartMonday: string;
   maxWeeks: number;
@@ -57,8 +52,6 @@ export interface IslandReminderPlugin {
     notificationsGranted?: boolean;
   }>;
   checkPermissionsStatus(): Promise<IslandPermissionStatus>;
-  openOverlaySettings(): Promise<{ opened: boolean }>;
-  openNotificationListenerSettings(): Promise<{ opened: boolean }>;
   downloadAndInstallApk(options: {
     url: string;
     fileName?: string;
@@ -119,26 +112,6 @@ export async function getIslandPermissionStatus(): Promise<IslandPermissionStatu
   }
   const webOk = typeof Notification !== 'undefined' && Notification.permission === 'granted';
   return { notificationsGranted: webOk, canScheduleExact: true };
-}
-
-export async function openSystemOverlaySettings(): Promise<boolean> {
-  if (!isAndroidApp()) return false;
-  try {
-    const res = await IslandReminder.openOverlaySettings();
-    return Boolean(res.opened);
-  } catch {
-    return false;
-  }
-}
-
-export async function openSystemNotificationListenerSettings(): Promise<boolean> {
-  if (!isAndroidApp()) return false;
-  try {
-    const res = await IslandReminder.openNotificationListenerSettings();
-    return Boolean(res.opened);
-  } catch {
-    return false;
-  }
 }
 
 export async function downloadAndInstallNativeApk(

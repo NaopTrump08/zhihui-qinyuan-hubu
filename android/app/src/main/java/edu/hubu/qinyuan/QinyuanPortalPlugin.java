@@ -54,6 +54,7 @@ public class QinyuanPortalPlugin extends Plugin {
     private static final long VAULT_TTL_MS = 30L * 24L * 3600L * 1000L;
 
     private static final String DEFAULT_TIMETABLE_URL = "https://jwxt.hubu.edu.cn/jsxsd/xskb/xskb_list.do";
+    private static final String DEFAULT_EXAM_URL = "https://jwxt.hubu.edu.cn/jsxsd/xsks/xsksap_query";
 
     private static final String[] CORE_HUBU_COOKIE_URLS = {
         "https://sso.hubu.edu.cn/",
@@ -75,6 +76,7 @@ public class QinyuanPortalPlugin extends Plugin {
     private WebView sharedWebView;
     private PluginCall activeCall;
     private Button activeExtractBtn;
+    private boolean activeExamMode = false;
     private TextView activeTitleView;
     private ProgressBar activeProgressBar;
     private String activeTargetKeyword = "";
@@ -151,6 +153,73 @@ public class QinyuanPortalPlugin extends Plugin {
         "  }" +
         "})();";
 
+    /**
+     * 考试安排提取脚本（适配湖北大学强智教务「考试安排查询」及「公共课期末考核安排」各类表格页）
+     */
+    private static final String EXTRACT_EXAM_JS =
+        "(async function() {" +
+        "  try {" +
+        "    var cleanDocHtml = function(doc) {" +
+        "      if (!doc || !doc.documentElement) return '';" +
+        "      var clone = doc.documentElement.cloneNode(true);" +
+        "      var rm = clone.querySelectorAll('script,style,svg,noscript,link');" +
+        "      for (var i = 0; i < rm.length; i++) { rm[i].remove(); }" +
+        "      return clone.outerHTML || '';" +
+        "    };" +
+        "    var hasExamTable = function(doc) {" +
+        "      if (!doc) return false;" +
+        "      var tables = doc.querySelectorAll('table');" +
+        "      for (var i = 0; i < tables.length; i++) {" +
+        "        var t = (tables[i].innerText || '').replace(/\\s+/g, ' ');" +
+        "        var hasDate = /20\\d{2}[-\\/.年]\\d{1,2}[-\\/.月]\\d{1,2}/.test(t) || /\\d{1,2}:\\d{2}\\s*[~\\-至]\\s*\\d{1,2}:\\d{2}/.test(t);" +
+        "        var hasExamWord = t.indexOf('考场') >= 0 || t.indexOf('考试时间') >= 0 || t.indexOf('考核时间') >= 0 || t.indexOf('考核地点') >= 0 || t.indexOf('考试地点') >= 0 || t.indexOf('座位号') >= 0 || t.indexOf('准考证') >= 0 || t.indexOf('公共课') >= 0;" +
+        "        if (hasExamWord && (hasDate || tables[i].querySelectorAll('tr').length >= 2)) return true;" +
+        "      }" +
+        "      return false;" +
+        "    };" +
+        "    var parts = [];" +
+        "    var found = false;" +
+        "    var collect = function(win) {" +
+        "      try {" +
+        "        if (win.document) {" +
+        "          if (hasExamTable(win.document)) found = true;" +
+        "          var h = cleanDocHtml(win.document);" +
+        "          if (h) parts.push(h);" +
+        "        }" +
+        "        for (var i = 0; i < win.frames.length; i++) { collect(win.frames[i]); }" +
+        "      } catch (e) {}" +
+        "    };" +
+        "    collect(window);" +
+        "    if (!found && location.hostname && location.hostname.indexOf('jwxt') >= 0) {" +
+        "      var candidates = ['/jsxsd/xsks/xsksap_list', '/jsxsd/xsks/xsksap_list?xnxqid='];" +
+        "      for (var c = 0; c < candidates.length && !found; c++) {" +
+        "        try {" +
+        "          var resp = await fetch(candidates[c], { credentials: 'include' });" +
+        "          if (resp && resp.ok) {" +
+        "            var txt = await resp.text();" +
+        "            if (txt && (txt.indexOf('考场') >= 0 || txt.indexOf('考试时间') >= 0 || txt.indexOf('考核') >= 0)) {" +
+        "              var parser = new DOMParser();" +
+        "              var fetchedDoc = parser.parseFromString(txt, 'text/html');" +
+        "              if (hasExamTable(fetchedDoc)) {" +
+        "                found = true;" +
+        "                parts.unshift(cleanDocHtml(fetchedDoc) || txt);" +
+        "              }" +
+        "            }" +
+        "          }" +
+        "        } catch (fe) {}" +
+        "      }" +
+        "    }" +
+        "    var payload = JSON.stringify({ url: location.href, title: document.title, htmlParts: parts });" +
+        "    if (window.HubuPortalBridge && window.HubuPortalBridge.onExamExtractResult) {" +
+        "      window.HubuPortalBridge.onExamExtractResult(payload, found, location.href || '');" +
+        "    }" +
+        "  } catch (err) {" +
+        "    if (window.HubuPortalBridge && window.HubuPortalBridge.onExamExtractResult) {" +
+        "      window.HubuPortalBridge.onExamExtractResult('', false, String(err));" +
+        "    }" +
+        "  }" +
+        "})();";
+
     private static final String REMEMBER_ME_JS =
         "(function(){" +
         "  try {" +
@@ -170,6 +239,7 @@ public class QinyuanPortalPlugin extends Plugin {
         String url = normalizeHubuUrl(rawUrl);
         String title = call.getString("title", "智慧琴园 · 湖北大学");
         boolean isCourseEntry = call.getBoolean("isCourseEntry", true);
+        boolean isExamEntry = call.getBoolean("isExamEntry", false);
         String targetKeyword = call.getString("targetKeyword", "");
 
         if (getActivity() == null) {
@@ -184,12 +254,23 @@ public class QinyuanPortalPlugin extends Plugin {
 
             settled = false;
             activeCall = call;
+            activeExamMode = isExamEntry;
             activeTargetKeyword = targetKeyword != null ? targetKeyword : "";
 
             restoreCookiesOnceOnColdStart();
 
             Context ctx = getActivity();
-            portalDialog = new Dialog(ctx, android.R.style.Theme_DeviceDefault_Light_NoActionBar);
+            portalDialog = new Dialog(ctx, android.R.style.Theme_DeviceDefault_Light_NoActionBar) {
+                @Override
+                public void onBackPressed() {
+                    if (sharedWebView != null && sharedWebView.canGoBack()) {
+                        sharedWebView.goBack();
+                    } else {
+                        resolveCancelledIfPending();
+                        dismiss();
+                    }
+                }
+            };
             Window dialogWindow = portalDialog.getWindow();
             if (dialogWindow != null) {
                 WindowCompat.setDecorFitsSystemWindows(dialogWindow, false);
@@ -253,8 +334,15 @@ public class QinyuanPortalPlugin extends Plugin {
             );
             toolbar.addView(titleView, titleLp);
 
-            Button extractBtn = createToolbarButton("一键提取课表", "#FFFFFF", Color.parseColor("#0B7050"), density, 12, 5);
-            extractBtn.setVisibility(isCourseEntry ? View.VISIBLE : View.GONE);
+            Button extractBtn = createToolbarButton(
+                isExamEntry ? "一键提取考试" : "一键提取课表",
+                "#FFFFFF",
+                Color.parseColor("#0B7050"),
+                density,
+                12,
+                5
+            );
+            extractBtn.setVisibility((isCourseEntry || isExamEntry) ? View.VISIBLE : View.GONE);
             toolbar.addView(extractBtn);
 
             activeTitleView = titleView;
@@ -271,11 +359,23 @@ public class QinyuanPortalPlugin extends Plugin {
             quickStripScroll.addView(quickStrip);
 
             addQuickChip(quickStrip, "个人课表", "#E6F4EF", "#0B7050", density, v -> {
+                activeExamMode = false;
                 if (activeExtractBtn != null) {
+                    activeExtractBtn.setText("一键提取课表");
                     activeExtractBtn.setVisibility(View.VISIBLE);
                 }
                 if (sharedWebView != null) {
                     sharedWebView.loadUrl(DEFAULT_TIMETABLE_URL);
+                }
+            });
+            addQuickChip(quickStrip, "考试安排", "#FEF3C7", "#B45309", density, v -> {
+                activeExamMode = true;
+                if (activeExtractBtn != null) {
+                    activeExtractBtn.setText("一键提取考试");
+                    activeExtractBtn.setVisibility(View.VISIBLE);
+                }
+                if (sharedWebView != null) {
+                    sharedWebView.loadUrl(DEFAULT_EXAM_URL);
                 }
             });
             addQuickChip(quickStrip, "智慧后勤", "#E6F4EF", "#0B7050", density, v -> {
@@ -349,8 +449,8 @@ public class QinyuanPortalPlugin extends Plugin {
 
             extractBtn.setOnClickListener(v -> {
                 extractBtn.setEnabled(false);
-                extractBtn.setText("正在提取…");
-                webView.evaluateJavascript(EXTRACT_JS, null);
+                extractBtn.setText(activeExamMode ? "提取考试中…" : "正在提取…");
+                webView.evaluateJavascript(activeExamMode ? EXTRACT_EXAM_JS : EXTRACT_JS, null);
             });
 
             portalDialog.setOnDismissListener(d -> {
@@ -444,7 +544,7 @@ public class QinyuanPortalPlugin extends Plugin {
                 mainHandler.post(() -> {
                     if (activeExtractBtn != null) {
                         activeExtractBtn.setEnabled(true);
-                        activeExtractBtn.setText("一键提取课表");
+                        activeExtractBtn.setText(activeExamMode ? "一键提取考试" : "一键提取课表");
                     }
 
                     if (foundTable && payloadJson != null && !payloadJson.isEmpty()) {
@@ -472,6 +572,40 @@ public class QinyuanPortalPlugin extends Plugin {
                         Toast.makeText(toastCtx, "请先完成统一身份认证登录，再进入教务个人课表页面点击提取", Toast.LENGTH_LONG).show();
                     } else {
                         Toast.makeText(toastCtx, "当前页面暂未加载出课表表格，请确认已打开「个人课表查询」列表", Toast.LENGTH_LONG).show();
+                    }
+                });
+            }
+
+            @JavascriptInterface
+            public void onExamExtractResult(String payloadJson, boolean foundExam, String currentHref) {
+                mainHandler.post(() -> {
+                    if (activeExtractBtn != null) {
+                        activeExtractBtn.setEnabled(true);
+                        activeExtractBtn.setText("一键提取考试");
+                    }
+
+                    if (payloadJson != null && !payloadJson.isEmpty() && foundExam) {
+                        persistPortalCookies(currentHref);
+                        if (!settled && activeCall != null) {
+                            settled = true;
+                            JSObject ret = new JSObject();
+                            ret.put("extractedExamPayload", payloadJson);
+                            PluginCall targetCall = activeCall;
+                            activeCall = null;
+                            if (portalDialog != null && portalDialog.isShowing()) {
+                                portalDialog.dismiss();
+                            }
+                            targetCall.resolve(ret);
+                        }
+                        return;
+                    }
+
+                    Context toastCtx = getContext();
+                    if (toastCtx == null) return;
+                    if (currentHref != null && (currentHref.contains("sso.hubu.edu.cn") || currentHref.contains("auth.hubu.edu.cn"))) {
+                        Toast.makeText(toastCtx, "请先完成统一身份认证登录，再打开「考试安排 / 公共课期末考核安排」页面点击提取", Toast.LENGTH_LONG).show();
+                    } else {
+                        Toast.makeText(toastCtx, "暂未在当前页面检测到考试安排表格，请点击查询展开列表后再点「一键提取考试」", Toast.LENGTH_LONG).show();
                     }
                 });
             }
@@ -513,9 +647,18 @@ public class QinyuanPortalPlugin extends Plugin {
                 if (activeTitleView != null && pageTitle != null && !pageTitle.trim().isEmpty()) {
                     activeTitleView.setText(pageTitle.trim());
                 }
-                if (activeExtractBtn != null && loadedUrl != null
-                    && (loadedUrl.contains("jwxt.hubu.edu.cn") || loadedUrl.contains("xskb"))) {
-                    activeExtractBtn.setVisibility(View.VISIBLE);
+                if (activeExtractBtn != null && loadedUrl != null) {
+                    if (loadedUrl.contains("xsks") || loadedUrl.contains("ksap") || loadedUrl.contains("kcap")) {
+                        activeExamMode = true;
+                        activeExtractBtn.setText("一键提取考试");
+                        activeExtractBtn.setVisibility(View.VISIBLE);
+                    } else if (loadedUrl.contains("xskb")) {
+                        activeExamMode = false;
+                        activeExtractBtn.setText("一键提取课表");
+                        activeExtractBtn.setVisibility(View.VISIBLE);
+                    } else if (loadedUrl.contains("jwxt.hubu.edu.cn")) {
+                        activeExtractBtn.setVisibility(View.VISIBLE);
+                    }
                 }
 
                 if (loadedUrl != null && (loadedUrl.contains("sso.hubu.edu.cn") || loadedUrl.contains("auth.hubu.edu.cn"))) {

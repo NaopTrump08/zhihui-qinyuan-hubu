@@ -5,9 +5,7 @@ export type DayOfWeek = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 export type SurfaceMaterial = 'liquid-glass' | 'acrylic';
 
 export type IslandDisplayMode =
-  | 'floating-island'
   | 'system-hybrid'
-  | 'origin-media'
   | 'wakeup-classic';
 
 export interface IslandReminderSettings {
@@ -15,16 +13,30 @@ export interface IslandReminderSettings {
   leadMinutes: number;
   showOngoingCountdown: boolean;
   enableSystemNotification: boolean;
-  /** WakeUp 模式：退出应用后全天常驻下节课与倒计时 */
+  /** 退出应用后常驻系统通知栏下节课与倒计时 */
   alwaysShowTodayBar?: boolean;
-  /** 安卓系统级上岛渲染引擎 */
+  /** 系统通知通道模式（纯系统原生协议，绝不使用悬浮窗自绘） */
   islandMode?: IslandDisplayMode;
-  /** 其他应用（听歌/通话/小米超级岛/导航/横屏）上岛时自动收起避让 */
-  autoYieldToOtherIslands?: boolean;
-  /** 顶部挖孔灵动岛水平微调偏移 (dp) */
-  islandOffsetXDp?: number;
-  /** 顶部挖孔灵动岛垂直微调偏移 (dp) */
-  islandOffsetYDp?: number;
+}
+
+export interface ExamItem {
+  id: string;
+  courseName: string;
+  courseCode?: string;
+  /** YYYY-MM-DD */
+  examDate: string;
+  /** HH:mm */
+  startTime: string;
+  /** HH:mm */
+  endTime: string;
+  location: string;
+  campus?: string;
+  seatNumber?: string;
+  examType?: string;
+  teacher?: string;
+  note?: string;
+  color: string;
+  source?: 'portal' | 'html' | 'csv' | 'text' | 'manual';
 }
 
 export interface WidgetSettings {
@@ -116,6 +128,7 @@ export interface PortalShortcut {
   category: 'academic' | 'campus' | 'custom';
   badge?: string;
   isCourseEntry?: boolean;
+  isExamEntry?: boolean;
   targetKeyword?: string;
 }
 
@@ -142,6 +155,7 @@ export interface AppSettings {
 
 export interface ScheduleStoreState {
   courses: CourseItem[];
+  exams: ExamItem[];
   settings: AppSettings;
   customShortcuts: PortalShortcut[];
   lastImportedAt?: string;

@@ -76,11 +76,9 @@ public class IslandReminderPlugin extends Plugin {
     private void resolvePermissionResult(PluginCall call) {
         Context ctx = getContext();
         boolean notifGranted = hasNotificationPermission(ctx);
-        boolean overlayGranted = hasOverlayPermission(ctx);
         JSObject ret = new JSObject();
         ret.put("granted", notifGranted);
         ret.put("notificationsGranted", notifGranted);
-        ret.put("overlayGranted", overlayGranted);
         call.resolve(ret);
     }
 
@@ -88,8 +86,6 @@ public class IslandReminderPlugin extends Plugin {
     public void checkPermissionsStatus(PluginCall call) {
         Context ctx = getContext();
         boolean notifGranted = hasNotificationPermission(ctx);
-        boolean overlayGranted = hasOverlayPermission(ctx);
-        boolean coexistenceGranted = IslandCoexistenceListener.isListenerEnabled(ctx);
         boolean xiaomiFocus = hasXiaomiFocusPermission(ctx);
         boolean exactAlarm = true;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -105,8 +101,6 @@ public class IslandReminderPlugin extends Plugin {
         String brand = Build.BRAND != null ? Build.BRAND : "";
         JSObject ret = new JSObject();
         ret.put("notificationsGranted", notifGranted);
-        ret.put("overlayGranted", overlayGranted);
-        ret.put("coexistenceListenerGranted", coexistenceGranted);
         ret.put("xiaomiFocusGranted", xiaomiFocus);
         ret.put("canScheduleExact", exactAlarm);
         ret.put("ignoringBatteryOptimizations", ignoringBattery);
@@ -130,59 +124,6 @@ public class IslandReminderPlugin extends Plugin {
         if (key.contains("meizu")) return "实况通知";
         if (key.contains("samsung")) return "Now Bar 实况";
         return "实况灵动岛";
-    }
-
-    @PluginMethod
-    public void openOverlaySettings(PluginCall call) {
-        Context ctx = getContext();
-        boolean opened = false;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            try {
-                Intent intent = new Intent(
-                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                    Uri.parse("package:" + ctx.getPackageName())
-                );
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                ctx.startActivity(intent);
-                opened = true;
-            } catch (Throwable ignored) {}
-        }
-        if (!opened) {
-            try {
-                Intent miui = new Intent("miui.intent.action.APP_PERM_EDITOR");
-                miui.putExtra("extra_pkgname", ctx.getPackageName());
-                miui.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                ctx.startActivity(miui);
-                opened = true;
-            } catch (Throwable ignored) {}
-        }
-        if (!opened) {
-            try {
-                Intent details = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
-                details.setData(Uri.parse("package:" + ctx.getPackageName()));
-                details.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                ctx.startActivity(details);
-                opened = true;
-            } catch (Throwable ignored) {}
-        }
-        JSObject ret = new JSObject();
-        ret.put("opened", opened);
-        call.resolve(ret);
-    }
-
-    @PluginMethod
-    public void openNotificationListenerSettings(PluginCall call) {
-        Context ctx = getContext();
-        boolean opened = false;
-        try {
-            Intent intent = new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS);
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            ctx.startActivity(intent);
-            opened = true;
-        } catch (Throwable ignored) {}
-        JSObject ret = new JSObject();
-        ret.put("opened", opened);
-        call.resolve(ret);
     }
 
     @PluginMethod
@@ -429,10 +370,6 @@ public class IslandReminderPlugin extends Plugin {
         int leadMinutes = call.getInt("leadMinutes", 15);
         boolean showOngoingCountdown = call.getBoolean("showOngoingCountdown", true);
         boolean alwaysShowTodayBar = call.getBoolean("alwaysShowTodayBar", true);
-        boolean autoYieldToOtherIslands = call.getBoolean("autoYieldToOtherIslands", true);
-        int islandOffsetXDp = call.getInt("islandOffsetXDp", 0);
-        int islandOffsetYDp = call.getInt("islandOffsetYDp", 0);
-        String islandMode = call.getString("islandMode", "floating-island");
         String semesterStartMonday = call.getString("semesterStartMonday", "2026-09-07");
         int maxWeeks = call.getInt("maxWeeks", 20);
         int currentWeek = call.getInt("currentWeek", 1);
@@ -448,10 +385,7 @@ public class IslandReminderPlugin extends Plugin {
         ed.putInt("leadMinutes", Math.max(1, leadMinutes));
         ed.putBoolean("showOngoingCountdown", showOngoingCountdown);
         ed.putBoolean("alwaysShowTodayBar", alwaysShowTodayBar);
-        ed.putBoolean("autoYieldToOtherIslands", autoYieldToOtherIslands);
-        ed.putInt("islandOffsetXDp", Math.max(-80, Math.min(80, islandOffsetXDp)));
-        ed.putInt("islandOffsetYDp", Math.max(-24, Math.min(40, islandOffsetYDp)));
-        ed.putString("islandMode", SystemIslandService.normalizeIslandMode(islandMode));
+        ed.putString("islandMode", "system-native");
         ed.putString("semesterStartMonday", semesterStartMonday != null ? semesterStartMonday : "");
         ed.putInt("maxWeeks", Math.max(1, maxWeeks));
         ed.putInt("currentWeek", Math.max(1, currentWeek));
@@ -598,10 +532,6 @@ public class IslandReminderPlugin extends Plugin {
         }
         return ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS)
             == PackageManager.PERMISSION_GRANTED;
-    }
-
-    public static boolean hasOverlayPermission(Context ctx) {
-        return FloatingIslandOverlay.canDrawOverlays(ctx);
     }
 
     public static boolean hasXiaomiFocusPermission(Context ctx) {

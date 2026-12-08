@@ -5,11 +5,13 @@ export interface OpenPortalOptions {
   url: string;
   title?: string;
   isCourseEntry?: boolean;
+  isExamEntry?: boolean;
   targetKeyword?: string;
 }
 
 export interface OpenPortalResult {
   extractedPayload?: string;
+  extractedExamPayload?: string;
   closedByUser?: boolean;
 }
 

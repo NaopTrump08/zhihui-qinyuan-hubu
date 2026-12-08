@@ -270,6 +270,7 @@ describe('bellMath', () => {
   it('exports and restores full backup JSON payloads cleanly', () => {
     const raw = buildFullBackupPayload({
       courses: DEMO_HUBU_COURSES.slice(0, 2),
+      exams: [],
       settings: {
         ...DEFAULT_SETTINGS,
         themeId: 'shahu-azure',

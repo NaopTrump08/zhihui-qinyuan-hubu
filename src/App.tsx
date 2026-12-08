@@ -11,24 +11,38 @@ import {
 import { BellScheduleEditor } from './components/BellScheduleEditor';
 import { CourseModal } from './components/CourseModal';
 import { DesktopWidgetCard } from './components/DesktopWidgetCard';
-import { DynamicIsland, type IslandPreviewRequest } from './components/DynamicIsland';
+import { ExamModal } from './components/ExamModal';
 import { ImportView } from './components/ImportView';
 import { LiquidBottomDock } from './components/LiquidBottomDock';
 import { LiquidGlassDefs } from './components/LiquidGlassDefs';
 import { PlatformInstallBanner } from './components/PlatformInstallBanner';
 import { QinyuanHubView } from './components/QinyuanHubView';
-import { SettingsView } from './components/SettingsView';
+import { SettingsView, type SettingsSection } from './components/SettingsView';
 import { TodayView } from './components/TodayView';
 import { WeekGridView } from './components/WeekGridView';
 import {
   COURSE_COLOR_PALETTE,
+  HUBU_OFFICIAL_SHORTCUTS,
   THEME_PRESETS,
   WALLPAPER_PRESETS,
 } from './constants/hubuPresets';
 import { useScheduleStore } from './hooks/useScheduleStore';
+import {
+  isAndroidNative,
+  syncNativeDayReminders,
+  syncNativeIslandDaemon,
+} from './native/islandBridge';
+import { isNativeAndroidApp, openQinyuanNativePortal } from './native/qinyuanBridge';
 import { syncNativeDesktopWidget } from './native/widgetBridge';
-import type { CourseItem, DayOfWeek, TabKey } from './types/schedule';
+import type { CourseItem, DayOfWeek, ExamItem, TabKey } from './types/schedule';
+import { parseExamSchedule } from './utils/examParser';
 import { calculateCurrentWeek } from './utils/weekParser';
+
+declare global {
+  interface Window {
+    __qinyuanHandleBack?: () => 'handled' | 'exit';
+  }
+}
 
 interface ToastState {
   id: number;
@@ -57,6 +71,11 @@ export function App() {
     upsertCourse,
     deleteCourse,
     clearAllCourses,
+    replaceExams,
+    mergeExams,
+    upsertExam,
+    deleteExam,
+    clearAllExams,
     updateSettings,
     addCustomShortcut,
     removeCustomShortcut,
@@ -70,8 +89,11 @@ export function App() {
   });
 
   const [activeTab, setActiveTab] = useState<TabKey>('week');
+  const [settingsSection, setSettingsSection] = useState<SettingsSection>('root');
   const [pageDirection, setPageDirection] = useState<'left' | 'right' | 'none'>('none');
   const prevTabRef = useRef<TabKey>('week');
+  const tabHistoryRef = useRef<TabKey[]>([]);
+  const lastBackPressRef = useRef<number>(0);
 
   const currentWeek = useMemo(
     () =>
@@ -84,11 +106,10 @@ export function App() {
   );
   const [selectedWeek, setSelectedWeek] = useState<number>(currentWeek);
   const [modalCourse, setModalCourse] = useState<Partial<CourseItem> | null>(null);
+  const [modalExam, setModalExam] = useState<Partial<ExamItem> | null>(null);
   const [modalSiblings, setModalSiblings] = useState<CourseItem[]>([]);
   const [bellModalOpen, setBellModalOpen] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
-  const [islandVisible, setIslandVisible] = useState(false);
-  const [islandPreviewReq, setIslandPreviewReq] = useState<IslandPreviewRequest | null>(null);
 
   const [dockSize, setDockSize] = useState<{ width: number; height: number }>({
     width: 480,
@@ -123,9 +144,55 @@ export function App() {
     state.settings.showWeekend,
   ]);
 
+  // 后台同步纯原生系统课前提醒（绝不使用悬浮窗自绘，仅通过 OS 原生通知协议触发超级岛/原子岛/实况窗/流体云）
+  useEffect(() => {
+    const rem = state.settings.islandReminder;
+    if (isAndroidNative()) {
+      const enabled = Boolean(rem.enabled && rem.enableSystemNotification);
+      syncNativeIslandDaemon({
+        enabled,
+        leadMinutes: rem.leadMinutes,
+        showOngoingCountdown: rem.showOngoingCountdown,
+        alwaysShowTodayBar: rem.alwaysShowTodayBar ?? true,
+        islandMode: rem.islandMode || 'system-hybrid',
+        semesterStartMonday: state.settings.semesterStartMonday,
+        maxWeeks: state.settings.maxWeeks,
+        currentWeek,
+        bellSchedule: state.settings.bellSchedule,
+        courses: state.courses,
+      });
+    } else if (rem.enabled && rem.enableSystemNotification) {
+      syncNativeDayReminders(
+        state.courses,
+        currentWeek,
+        state.settings.bellSchedule,
+        rem.leadMinutes,
+      );
+    }
+  }, [
+    state.courses,
+    currentWeek,
+    state.settings.bellSchedule,
+    state.settings.semesterStartMonday,
+    state.settings.maxWeeks,
+    state.settings.islandReminder,
+  ]);
+
   const switchTab = useCallback(
-    (nextTab: TabKey) => {
-      if (nextTab === prevTabRef.current) return;
+    (nextTab: TabKey, recordHistory = true) => {
+      if (nextTab === prevTabRef.current) {
+        if (nextTab === 'settings') {
+          setSettingsSection('root');
+        }
+        return;
+      }
+      if (recordHistory) {
+        const stack = tabHistoryRef.current;
+        if (stack[stack.length - 1] !== prevTabRef.current) {
+          stack.push(prevTabRef.current);
+          if (stack.length > 12) stack.shift();
+        }
+      }
       const dock = state.settings.dockTabs;
       const prevIdx = dock.includes(prevTabRef.current)
         ? dock.indexOf(prevTabRef.current)
@@ -133,8 +200,11 @@ export function App() {
       const nextIdx = dock.includes(nextTab)
         ? dock.indexOf(nextTab)
         : TAB_ORDER_ALL.indexOf(nextTab);
-      setPageDirection(nextIdx >= prevIdx ? 'right' : 'left');
+      setPageDirection(recordHistory ? (nextIdx >= prevIdx ? 'right' : 'left') : 'left');
       prevTabRef.current = nextTab;
+      if (nextTab !== 'settings') {
+        setSettingsSection('root');
+      }
       setActiveTab(nextTab);
     },
     [state.settings.dockTabs],
@@ -150,6 +220,101 @@ export function App() {
     },
     [],
   );
+
+  // Android 手势导航 / 返回键完整多级返回栈（先关弹窗 → 退二级设置页 → 回上一标签页 → 课表首页双击退出）
+  useEffect(() => {
+    window.__qinyuanHandleBack = (): 'handled' | 'exit' => {
+      if (modalCourse) {
+        setModalCourse(null);
+        return 'handled';
+      }
+      if (modalExam) {
+        setModalExam(null);
+        return 'handled';
+      }
+      if (bellModalOpen) {
+        setBellModalOpen(false);
+        return 'handled';
+      }
+      if (standaloneWidgetMode) {
+        setStandaloneWidgetMode(false);
+        if (window.location.search.includes('widget=1')) {
+          window.history.replaceState({}, '', window.location.pathname);
+        }
+        return 'handled';
+      }
+      if (activeTab === 'settings' && settingsSection !== 'root') {
+        setSettingsSection('root');
+        window.scrollTo({ top: 0, behavior: 'auto' });
+        return 'handled';
+      }
+      if (tabHistoryRef.current.length > 0) {
+        const prev = tabHistoryRef.current.pop()!;
+        switchTab(prev, false);
+        return 'handled';
+      }
+      if (activeTab !== 'week') {
+        switchTab('week', false);
+        return 'handled';
+      }
+      const nowMs = Date.now();
+      if (nowMs - lastBackPressRef.current > 2000) {
+        lastBackPressRef.current = nowMs;
+        notify('再返回一次退出智慧琴园', { durationMs: 2000 });
+        return 'handled';
+      }
+      return 'exit';
+    };
+    return () => {
+      delete window.__qinyuanHandleBack;
+    };
+  }, [
+    modalCourse,
+    modalExam,
+    bellModalOpen,
+    standaloneWidgetMode,
+    activeTab,
+    settingsSection,
+    switchTab,
+    notify,
+  ]);
+
+  const handleOpenExamPortal = useCallback(async () => {
+    const examShortcut =
+      HUBU_OFFICIAL_SHORTCUTS.find((s) => s.id === 'jwxt-exam') || {
+        id: 'jwxt-exam',
+        title: '考试安排查询（期末考核）',
+        subtitle: '强智教务',
+        url: 'https://jwxt.hubu.edu.cn/jsxsd/xsks/xsksap_query',
+        category: 'academic' as const,
+        isExamEntry: true,
+      };
+    if (isNativeAndroidApp()) {
+      try {
+        const res = await openQinyuanNativePortal({
+          url: examShortcut.url,
+          title: examShortcut.title,
+          isCourseEntry: false,
+          isExamEntry: true,
+        });
+        if (res.extractedExamPayload) {
+          const parsedExams = parseExamSchedule(res.extractedExamPayload, 'portal');
+          if (parsedExams.length > 0) {
+            mergeExams(parsedExams);
+            notify(`成功从强智教务提取并导入 ${parsedExams.length} 场考试安排！`);
+            switchTab('today');
+          } else {
+            notify('未在当前页识别出考试表格，请展开考试列表后再点「一键提取考试」。');
+          }
+        }
+      } catch (err) {
+        notify(`打开教务考试页面失败：${String(err)}`);
+      }
+      return;
+    }
+    window.open(examShortcut.url, '_blank', 'noopener,noreferrer');
+    notify('已在新窗口打开强智教务考试安排页，复制表格内容后回到下方粘贴即可导入！');
+  }, [mergeExams, notify, switchTab]);
 
   const activeTheme = useMemo(
     () => THEME_PRESETS.find((t) => t.id === state.settings.themeId) || THEME_PRESETS[0],
@@ -349,8 +514,8 @@ export function App() {
   return (
     <div
       className={`app-shell material-${surfaceMaterial} ${isDarkSurface ? 'theme-dark' : ''} ${
-        islandVisible ? 'has-island' : ''
-      } ${hasCustomBackground ? 'has-rich-bg' : ''}`}
+        hasCustomBackground ? 'has-rich-bg' : ''
+      }`}
       style={themeVars}
     >
       {surfaceMaterial === 'liquid-glass' && (
@@ -386,18 +551,6 @@ export function App() {
         />
       )}
 
-      <DynamicIsland
-        courses={state.courses}
-        currentWeek={currentWeek}
-        semesterStartMonday={state.settings.semesterStartMonday}
-        maxWeeks={state.settings.maxWeeks}
-        bellSchedule={state.settings.bellSchedule}
-        settings={state.settings.islandReminder}
-        previewRequest={islandPreviewReq}
-        onSelectCourse={(c) => handleSelectCourse(c)}
-        onVisibilityChange={setIslandVisible}
-      />
-
       {toast && (
         <div className="toast-banner" role="status">
           <span>{toast.text}</span>
@@ -419,9 +572,13 @@ export function App() {
           {activeTab === 'today' && (
             <TodayView
               courses={state.courses}
+              exams={state.exams}
               currentWeek={currentWeek}
               bellSchedule={state.settings.bellSchedule}
               onSelectCourse={(c) => handleSelectCourse(c)}
+              onSelectExam={(ex) => setModalExam(ex)}
+              onAddExam={() => setModalExam({})}
+              onGoToImportExams={() => switchTab('import')}
               onGoToPortal={() => switchTab('portal')}
               onLoadDemo={() => {
                 loadDemoSchedule();
@@ -440,7 +597,7 @@ export function App() {
               showNonCurrentWeek={state.settings.showNonCurrentWeek}
               showWeekend={state.settings.showWeekend}
               bellSchedule={state.settings.bellSchedule}
-              islandVisible={islandVisible}
+              islandVisible={false}
               isDarkSurface={isDarkSurface}
               onChangeWeek={setSelectedWeek}
               onToggleNonCurrent={() =>
@@ -449,7 +606,10 @@ export function App() {
               onSelectCourse={handleSelectCourse}
               onCreateAtSlot={handleCreateAtSlot}
               onEditBellSchedule={() => setBellModalOpen(true)}
-              onOpenWallpaper={() => switchTab('settings')}
+              onOpenWallpaper={() => {
+                setSettingsSection('appearance');
+                switchTab('settings');
+              }}
               onOpenImport={
                 dockTabs.includes('import') ? undefined : () => switchTab('import')
               }
@@ -465,6 +625,11 @@ export function App() {
                 else mergeCourses(parsed);
                 switchTab('week');
               }}
+              onImportExams={(parsed, replace) => {
+                if (replace) replaceExams(parsed);
+                else mergeExams(parsed);
+                switchTab('today');
+              }}
               onAddCustomShortcut={addCustomShortcut}
               onRemoveCustomShortcut={removeCustomShortcut}
               onSwitchToImportTab={() => switchTab('import')}
@@ -475,6 +640,7 @@ export function App() {
           {activeTab === 'import' && (
             <ImportView
               courses={state.courses}
+              exams={state.exams}
               settings={state.settings}
               onReplaceCourses={(parsed) => {
                 replaceCourses(parsed);
@@ -484,6 +650,17 @@ export function App() {
                 mergeCourses(parsed);
                 switchTab('week');
               }}
+              onReplaceExams={(parsed) => {
+                replaceExams(parsed);
+                switchTab('today');
+              }}
+              onMergeExams={(parsed) => {
+                mergeExams(parsed);
+                switchTab('today');
+              }}
+              onAddExamManual={() => setModalExam({})}
+              onClearAllExams={clearAllExams}
+              onOpenExamPortal={handleOpenExamPortal}
               onLoadDemo={() => {
                 loadDemoSchedule();
                 notify('已载入湖北大学示例课表');
@@ -499,12 +676,12 @@ export function App() {
           {activeTab === 'settings' && (
             <SettingsView
               courses={state.courses}
+              exams={state.exams}
               settings={state.settings}
               currentWeek={currentWeek}
+              activeSection={settingsSection}
+              onChangeSection={setSettingsSection}
               onUpdateSettings={updateSettings}
-              onTriggerIslandPreview={() => {
-                setIslandPreviewReq({ nonce: Date.now() });
-              }}
               onOpenImport={() => switchTab('import')}
               onOpenStandaloneWidget={() => setStandaloneWidgetMode(true)}
               onNotify={notify}
@@ -548,6 +725,23 @@ export function App() {
           }}
           onSwitchCourse={(sib) => setModalCourse(sib)}
           onClose={() => setModalCourse(null)}
+        />
+      )}
+
+      {modalExam && (
+        <ExamModal
+          initialExam={modalExam}
+          onSave={(saved) => {
+            upsertExam(saved);
+            setModalExam(null);
+            notify(`已保存考试安排：${saved.courseName}`);
+          }}
+          onDelete={(id) => {
+            deleteExam(id);
+            setModalExam(null);
+            notify('已删除考试安排');
+          }}
+          onClose={() => setModalExam(null)}
         />
       )}
 

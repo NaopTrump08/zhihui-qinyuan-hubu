@@ -42,12 +42,12 @@ jobs:
         run: |
           cat > dist/latest.json << 'EOF'
           {
-            "version": "v1.5.2",
-            "versionCode": 21,
-            "apkName": "zhihui-qinyuan-v1.5.2.apk",
-            "apkUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/download/v1.5.2/zhihui-qinyuan-v1.5.2.apk",
+            "version": "v1.5.3",
+            "versionCode": 22,
+            "apkName": "zhihui-qinyuan-v1.5.3.apk",
+            "apkUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/download/v1.5.3/zhihui-qinyuan-v1.5.3.apk",
             "latestDirectUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/latest/download/zhihui-qinyuan-latest.apk",
-            "releaseUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/tag/v1.5.2"
+            "releaseUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/tag/v1.5.3"
           }
           EOF
 
@@ -73,25 +73,25 @@ jobs:
 
       - name: Package Android APK and HarmonyOS project zip
         run: |
-          cp android/app/build/outputs/apk/release/app-release.apk zhihui-qinyuan-v1.5.2.apk
+          cp android/app/build/outputs/apk/release/app-release.apk zhihui-qinyuan-v1.5.3.apk
           cp android/app/build/outputs/apk/release/app-release.apk zhihui-qinyuan-latest.apk
-          zip -qr zhihui-qinyuan-harmonyos-v1.5.2.zip harmonyos
+          zip -qr zhihui-qinyuan-harmonyos-v1.5.3.zip harmonyos
 
       - name: Upload Android APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: zhihui-qinyuan-apk
           path: |
-            zhihui-qinyuan-v1.5.2.apk
+            zhihui-qinyuan-v1.5.3.apk
             zhihui-qinyuan-latest.apk
 
       - name: Upload HarmonyOS project artifact
         uses: actions/upload-artifact@v4
         with:
           name: zhihui-qinyuan-harmonyos
-          path: zhihui-qinyuan-harmonyos-v1.5.2.zip
+          path: zhihui-qinyuan-harmonyos-v1.5.3.zip
 
-  # 保留历史 Release，只创建或更新独立的 v1.5.2
+  # 保留历史 Release，只创建或更新独立的 v1.5.3
   publish-release:
     needs: [build-android]
     runs-on: ubuntu-latest
@@ -106,23 +106,22 @@ jobs:
         with:
           name: zhihui-qinyuan-harmonyos
 
-      - name: Publish GitHub Release v1.5.2
+      - name: Publish GitHub Release v1.5.3
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.5.2
-          name: 智慧琴园 v1.5.2（WakeUp 原生矢量小组件 · 挖孔左右贴合可交互灵动岛与自动避让 · 一键自动下载更新）
+          tag_name: v1.5.3
+          name: 智慧琴园 v1.5.3（修复手势返回上一级 · 移除自绘假灵动岛 · 强智教务期末考试安排导入与倒计时）
           make_latest: "true"
           fail_on_unmatched_files: true
           body: |
-            智慧琴园 v1.5.2 更新：
-            - 全新 WakeUp 风格 Android 原生矢量桌面小组件：彻底告别位图比例怪异与上下留白，支持 2×2 下节课、4×2 / 4×3 / 4×4 彩色半透玻璃课程卡片列表及本周课表网格，全屏贴合无拉伸、支持自定义背景取景裁剪与程序内样式联动
-            - 重构真·挖孔左右贴合独立灵动岛：采用 Android 11+ 状态栏物理顶部挖孔绘制（setFitInsetsTypes(0) + LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS），精准包裹前置摄像头左右两翼，绝不挡住时间与 WiFi/电量图标；支持点击从挖孔展开交互大岛、点击外部收起、位置微调，并在听歌、通话、横屏或其他应用上岛（小米超级岛/外卖/打车/导航/计时器）时自动收起避让
-            - 升级「检查更新」为真·一键直链自动下载并拉起 APK 安装（通过 DownloadManager 后台静默拉取并在完成后自动呼起系统安装器，不再打开 GitHub 网页让用户手动点下载）
-            - 全面清理软件著作权字样与个人编号，统一署名为「卖余的鱼老板」
-            - 完整保留永久签名，直接覆盖安装即可升级保留原有课表
+            智慧琴园 v1.5.3 更新：
+            - 完整修复 Android 全面屏手势返回逻辑：新增原生 OnBackPressedDispatcher 与应用内多级返回栈（先关弹窗 → 退二级设置页 → 回上一标签页 → 内置教务网页回退 → 首页双击返回才退出），彻底解决侧滑返回直接退出软件的问题
+            - 彻底删除自绘悬浮窗假灵动岛与应用内假胶囊功能，移除 SYSTEM_ALERT_WINDOW 悬浮窗权限；仅保留纯净的 Android / 厂商系统原生实况通知协议与「一键同步系统日历」，以系统原生方式触发小米 HyperOS 超级岛 / vivo OriginOS 原子岛 / 华为实况窗 / OPPO 流体云
+            - 新增「期末考试安排（公共课 / 专业课）」导入与倒计时管理功能：支持在内置强智教务浏览器点击「一键提取考试」直抓考试安排表，也支持直接粘贴表格/文本、上传 HTML/CSV 文件、手动增删改、今日页考试倒计时展示以及一键导出系统日历 (.ics) 考前提醒
+            - 完整保留永久签名，直接覆盖安装即可升级保留原有课表与设置
 
             由 @卖余的鱼老板 设计开发
           files: |
-            zhihui-qinyuan-v1.5.2.apk
+            zhihui-qinyuan-v1.5.3.apk
             zhihui-qinyuan-latest.apk
-            zhihui-qinyuan-harmonyos-v1.5.2.zip
+            zhihui-qinyuan-harmonyos-v1.5.3.zip

@@ -7,16 +7,23 @@ import {
   User,
   BookOpen,
   ArrowRight,
+  GraduationCap,
+  Plus,
 } from 'lucide-react';
-import type { BellPeriod, CourseItem } from '../types/schedule';
+import type { BellPeriod, CourseItem, ExamItem } from '../types/schedule';
+import { getExamCountdownStatus } from '../utils/examParser';
 import { formatDurationText, formatRemainUntil, getTodayScheduleStatus } from '../utils/todayEngine';
 import { getIsoDayOfWeek } from '../utils/weekParser';
 
 interface TodayViewProps {
   courses: CourseItem[];
+  exams: ExamItem[];
   currentWeek: number;
   bellSchedule: BellPeriod[];
   onSelectCourse: (course: CourseItem) => void;
+  onSelectExam: (exam: ExamItem) => void;
+  onAddExam: () => void;
+  onGoToImportExams: () => void;
   onGoToPortal: () => void;
   onLoadDemo: () => void;
 }
@@ -25,9 +32,13 @@ const WEEKDAY_NAMES = ['周一', '周二', '周三', '周四', '周五', '周六
 
 export const TodayView: React.FC<TodayViewProps> = ({
   courses,
+  exams,
   currentWeek,
   bellSchedule,
   onSelectCourse,
+  onSelectExam,
+  onAddExam,
+  onGoToImportExams,
   onGoToPortal,
   onLoadDemo,
 }) => {
@@ -233,6 +244,89 @@ export const TodayView: React.FC<TodayViewProps> = ({
             </div>
           )}
         </div>
+      </div>
+      {/* 期末考试安排与倒计时 */}
+      <div className="card" style={{ marginTop: 12 }}>
+        <div className="card-title-row">
+          <h2 className="card-title">
+            <GraduationCap size={16} color="var(--primary)" /> 期末考试安排
+          </h2>
+          <div style={{ display: 'flex', gap: 6 }}>
+            <button type="button" className="btn btn-soft btn-sm" onClick={onGoToImportExams}>
+              导入考试
+            </button>
+            <button type="button" className="btn btn-outline btn-sm" onClick={onAddExam}>
+              <Plus size={13} /> 添加
+            </button>
+          </div>
+        </div>
+
+        {exams.length === 0 ? (
+          <div className="muted-text" style={{ padding: '6px 0', fontSize: 12.5, lineHeight: 1.55 }}>
+            暂未导入考试安排。点击右上角「导入考试」可直连强智教务抓取公共课期末考核安排，或粘贴表格 / 手动添加，支持一键导入系统日历提醒。
+          </div>
+        ) : (
+          <div className="timeline-list">
+            {exams.map((exam) => {
+              const cd = getExamCountdownStatus(exam, now);
+              return (
+                <div
+                  key={exam.id}
+                  className={`timeline-card ${cd.status === 'finished' ? 'finished' : ''}`}
+                  style={{ borderLeft: `4px solid ${exam.color}` }}
+                  onClick={() => onSelectExam(exam)}
+                >
+                  <div className="timeline-time-col" style={{ minWidth: 68 }}>
+                    <span style={{ fontSize: 11.5 }}>{exam.examDate.slice(5)}</span>
+                    <span style={{ fontWeight: 600, color: 'var(--text-muted)', marginTop: 2 }}>
+                      {exam.startTime}
+                    </span>
+                  </div>
+                  <div className="timeline-body">
+                    <div className="timeline-title-row">
+                      <span className="timeline-name">{exam.courseName}</span>
+                      <span
+                        className="btn-sm"
+                        style={{
+                          background:
+                            cd.status === 'ongoing'
+                              ? '#dc2626'
+                              : cd.status === 'upcoming' && cd.daysLeft <= 3
+                                ? 'rgba(220, 38, 38, 0.14)'
+                                : cd.status === 'upcoming'
+                                  ? 'var(--primary-soft)'
+                                  : 'rgba(148,163,184,0.18)',
+                          color:
+                            cd.status === 'ongoing'
+                              ? '#fff'
+                              : cd.status === 'upcoming' && cd.daysLeft <= 3
+                                ? '#dc2626'
+                                : cd.status === 'upcoming'
+                                  ? 'var(--primary-text, var(--primary))'
+                                  : 'var(--text-sub)',
+                          fontWeight: 800,
+                        }}
+                      >
+                        {cd.label}
+                      </span>
+                    </div>
+                    <div className="timeline-meta">
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                        <MapPin size={12} /> {exam.campus ? `${exam.campus} · ` : ''}
+                        {exam.location}
+                        {exam.seatNumber ? ` · ${exam.seatNumber}号座` : ''}
+                      </span>
+                      <span>
+                        {exam.startTime}-{exam.endTime}
+                        {exam.examType ? ` · ${exam.examType}` : ''}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
     </div>
   );

@@ -15,7 +15,6 @@ import {
   LayoutPanelTop,
   Move,
   Palette,
-  Play,
   RotateCcw,
   Share2,
   Smartphone,
@@ -32,9 +31,7 @@ import {
   getIslandPermissionStatus,
   isAndroidNative,
   openNativeCalendarIcs,
-  openSystemNotificationListenerSettings,
   openSystemNotificationSettings,
-  openSystemOverlaySettings,
   requestIslandNotificationPermission,
   requestSystemBatteryKeepAlive,
   type IslandPermissionStatus,
@@ -42,34 +39,37 @@ import {
 import type {
   AppSettings,
   CourseItem,
-  IslandDisplayMode,
+  ExamItem,
   TabKey,
   WidgetSettings,
 } from '../types/schedule';
+import { buildExamIcsEvents, exportExamsToIcs } from '../utils/examParser';
 import { exportToIcs } from '../utils/timetableParser';
 import { BellScheduleEditor } from './BellScheduleEditor';
 import { DesktopWidgetCard } from './DesktopWidgetCard';
 import { NeumorphicSwitch } from './NeumorphicSwitch';
 
+export type SettingsSection =
+  | 'root'
+  | 'widget'
+  | 'appearance'
+  | 'reminder'
+  | 'schedule'
+  | 'dock'
+  | 'more';
+
 interface SettingsViewProps {
   courses: CourseItem[];
+  exams: ExamItem[];
   settings: AppSettings;
   currentWeek: number;
+  activeSection: SettingsSection;
+  onChangeSection: (section: SettingsSection) => void;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
-  onTriggerIslandPreview: () => void;
   onOpenImport: () => void;
   onOpenStandaloneWidget: () => void;
   onNotify: (msg: string) => void;
 }
-
-type SettingsSection =
-  | 'root'
-  | 'widget'
-  | 'appearance'
-  | 'island'
-  | 'schedule'
-  | 'dock'
-  | 'more';
 
 const ALL_TAB_META: Array<{ key: TabKey; label: string; locked?: boolean }> = [
   { key: 'today', label: '今日' },
@@ -86,99 +86,29 @@ const WIDGET_SIZE_OPTIONS: Array<{
 }> = [
   { id: 'compact', label: '2×2 下节课', ratioLabel: '1:1 方卡' },
   { id: 'medium', label: '4×2 今日列表', ratioLabel: '2:1 横卡' },
-  { id: 'large', label: '4×4 今日全景', ratioLabel: '1:1 大卡' },
+  { id: 'large', label: '4×3/4×4 今日', ratioLabel: '4:3 大卡' },
   { id: 'week', label: '4×4 本周网格', ratioLabel: '1:1 网格' },
 ];
 
 const LEAD_PRESETS = [5, 10, 15, 20, 30];
 
-const APP_VERSION = 'v1.5.2';
+const APP_VERSION = 'v1.5.3';
 const LATEST_META_URL = 'https://naoptrump08.github.io/zhihui-qinyuan-hubu/latest.json';
 const DIRECT_LATEST_APK_URL =
   'https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/latest/download/zhihui-qinyuan-latest.apk';
 const GITHUB_RELEASES_API_URL =
   'https://api.github.com/repos/NaopTrump08/zhihui-qinyuan-hubu/releases/latest';
 
-const ISLAND_MODE_OPTIONS: Array<{
-  id: IslandDisplayMode;
-  label: string;
-  hint: string;
-}> = [
-  {
-    id: 'floating-island',
-    label: '挖孔左右独立灵动岛（全机型免白名单·推荐）',
-    hint: '精准贴合前置摄像头挖孔左右两翼，不挡时间与电量/WiFi；轻触从挖孔处展开交互大岛，点击外部自动收起，听歌/通话/其他应用上岛或横屏时自动收起避让。需开启下方第 1 步「悬浮窗权限」。',
-  },
-  {
-    id: 'system-hybrid',
-    label: '系统实况 + 悬浮灵动岛自动兜底',
-    hint: '优先尝试 Android 16 / 厂商原生实况通知；若当前机型未对个人应用开放厂商白名单且已开启悬浮窗权限，自动无缝切换为顶部独立灵动岛。',
-  },
-  {
-    id: 'wakeup-classic',
-    label: 'WakeUp 经典常驻通知栏',
-    hint: '仅在状态栏与下拉通知中心显示实时倒计时卡片，不弹出顶部悬浮胶囊。',
-  },
-  {
-    id: 'origin-media',
-    label: '媒体播控卡片（免白名单实验性）',
-    hint: '以媒体播放卡片形态接入系统媒体岛 / 锁屏播控区，不抢音频焦点。',
-  },
-];
-
-interface IslandBrandCopy {
-  islandName: string;
-  calendarBtn: string;
-}
-
-function resolveIslandBrandCopy(status: IslandPermissionStatus): IslandBrandCopy {
+function resolveSystemIslandName(status: IslandPermissionStatus): string {
   const key = `${status.manufacturer || ''} ${status.brand || ''}`.toLowerCase();
-  if (/vivo|iqoo/.test(key)) {
-    return {
-      islandName: '原子岛',
-      calendarBtn: '一键导入系统日历（联动原子岛）',
-    };
-  }
-  if (/xiaomi|redmi|poco/.test(key)) {
-    return {
-      islandName: '超级岛 / 焦点通知',
-      calendarBtn: '一键导入系统日历（联动超级岛）',
-    };
-  }
-  if (/oppo|oneplus|realme/.test(key)) {
-    return {
-      islandName: '流体云',
-      calendarBtn: '一键导入系统日历（联动流体云）',
-    };
-  }
-  if (/honor/.test(key)) {
-    return {
-      islandName: '灵动胶囊',
-      calendarBtn: '一键导入系统日历（联动灵动胶囊）',
-    };
-  }
-  if (/huawei/.test(key)) {
-    return {
-      islandName: '实况窗',
-      calendarBtn: '一键导入系统日历（联动日程提醒）',
-    };
-  }
-  if (/meizu/.test(key)) {
-    return {
-      islandName: 'Flyme 实况通知',
-      calendarBtn: '一键导入系统日历（联动实况通知）',
-    };
-  }
-  if (/samsung/.test(key)) {
-    return {
-      islandName: 'Now Bar 实况',
-      calendarBtn: '一键导入系统日历（联动日程提醒）',
-    };
-  }
-  return {
-    islandName: status.islandBrandName || '系统灵动岛',
-    calendarBtn: '一键导入系统日历（全品牌联动灵动岛）',
-  };
+  if (/vivo|iqoo/.test(key)) return 'vivo 原子岛';
+  if (/xiaomi|redmi|poco/.test(key)) return '小米超级岛';
+  if (/oppo|oneplus|realme/.test(key)) return 'OPPO 流体云';
+  if (/honor/.test(key)) return '荣耀灵动胶囊';
+  if (/huawei/.test(key)) return '华为实况窗';
+  if (/meizu/.test(key)) return 'Flyme 实况通知';
+  if (/samsung/.test(key)) return 'Now Bar 实况';
+  return '系统级实况通知';
 }
 
 function compressImageFile(
@@ -230,9 +160,9 @@ const SUBPAGE_META: Record<
     title: '外观与材质',
     subtitle: '液态玻璃 / 亚克力质感 · 主题配色 · 课表壁纸',
   },
-  island: {
-    title: '顶部灵动岛与提醒',
-    subtitle: '独立悬浮灵动岛 · 课前提醒 · 权限与保活',
+  reminder: {
+    title: '课前提醒与系统日程',
+    subtitle: '系统通知提醒 · 一键同步课表与考试到系统日历',
   },
   schedule: {
     title: '学期与作息时间',
@@ -250,10 +180,12 @@ const SUBPAGE_META: Record<
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
   courses,
+  exams,
   settings,
   currentWeek,
+  activeSection,
+  onChangeSection,
   onUpdateSettings,
-  onTriggerIslandPreview,
   onOpenImport,
   onOpenStandaloneWidget,
   onNotify,
@@ -268,17 +200,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     origPosY: number;
   } | null>(null);
 
-  const [activeSection, setActiveSection] = useState<SettingsSection>('root');
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [permStatus, setPermStatus] = useState<IslandPermissionStatus>({
     notificationsGranted: true,
-    overlayGranted: false,
     xiaomiFocusGranted: false,
     canScheduleExact: true,
     ignoringBatteryOptimizations: false,
   });
 
-  const island = settings.islandReminder;
+  const reminder = settings.islandReminder;
   const dockTabs = settings.dockTabs;
   const widget = settings.widget;
   const bgPosX = Math.max(0, Math.min(100, widget.customBgPosX ?? 50));
@@ -289,7 +219,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const nativeAndroid = isAndroidNative();
 
   const openSection = (section: SettingsSection) => {
-    setActiveSection(section);
+    onChangeSection(section);
     window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
@@ -301,7 +231,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       let directApkUrl = DIRECT_LATEST_APK_URL;
       let apkFileName = 'zhihui-qinyuan-latest.apk';
 
-      // 1. 优先读取 GitHub Pages CDN 上的 latest.json（国内访问快、稳定）
       try {
         const ctrl1 = new AbortController();
         const t1 = window.setTimeout(() => ctrl1.abort(), 3500);
@@ -326,7 +255,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         // fallback to GitHub Releases API
       }
 
-      // 2. 兜底查询 GitHub Releases API 获取精确 APK 直链
       if (!latestTag) {
         try {
           const ctrl2 = new AbortController();
@@ -354,7 +282,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             }
           }
         } catch {
-          // 直接使用稳定直链 DIRECT_LATEST_APK_URL
+          // fallback to DIRECT_LATEST_APK_URL
         }
       }
 
@@ -363,7 +291,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         latestTag && latestTag.toLowerCase() !== APP_VERSION.toLowerCase(),
       );
 
-      // 3. 直接自动下载 APK（绝不跳转 GitHub 网页让用户手动点）
       const result = await downloadAndInstallNativeApk(
         directApkUrl,
         apkFileName,
@@ -408,12 +335,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     };
   }, [nativeAndroid]);
 
-  const islandBrand = resolveIslandBrandCopy(permStatus);
+  const systemIslandName = resolveSystemIslandName(permStatus);
 
-  const updateIsland = (patch: Partial<typeof island>) => {
+  const updateReminder = (patch: Partial<typeof reminder>) => {
     onUpdateSettings({
       islandReminder: {
-        ...island,
+        ...reminder,
         ...patch,
       },
     });
@@ -531,7 +458,46 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     }
   };
 
-  // 一级菜单实时摘要标签
+  const handleSyncToSystemCalendar = async () => {
+    if (courses.length === 0 && exams.length === 0) {
+      onNotify('请先导入课程表或考试安排，再同步到系统日历');
+      return;
+    }
+    let ics: string;
+    if (courses.length > 0) {
+      const baseIcs = exportToIcs(
+        courses,
+        settings.semesterStartMonday,
+        settings.bellSchedule,
+        reminder.leadMinutes,
+      );
+      if (exams.length > 0) {
+        const examEvents = buildExamIcsEvents(exams, Math.max(30, reminder.leadMinutes)).join('\r\n');
+        ics = baseIcs.replace(/END:VCALENDAR\s*$/i, `${examEvents}\r\nEND:VCALENDAR`);
+      } else {
+        ics = baseIcs;
+      }
+    } else {
+      ics = exportExamsToIcs(exams, Math.max(30, reminder.leadMinutes));
+    }
+
+    if (nativeAndroid) {
+      const opened = await openNativeCalendarIcs(ics);
+      onNotify(
+        opened
+          ? `已唤起系统日历导入（含 ${courses.length} 门课与 ${exams.length} 场考试），导入后将由系统日历原生触发 ${systemIslandName}！`
+          : '未找到系统日历导入器，可前往「导入 → 导出系统日历 (.ics)」手动导入',
+      );
+    } else {
+      const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = '智慧琴园课表与考试.ics';
+      a.click();
+      onNotify('已下载 .ics 日历文件，用系统日历打开即可同步原生日程提醒');
+    }
+  };
+
   const currentWidgetMeta =
     WIDGET_SIZE_OPTIONS.find((opt) => opt.id === widget.size) || WIDGET_SIZE_OPTIONS[1];
   const currentTheme =
@@ -541,13 +507,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const currentBellPreset =
     BELL_SCHEDULE_PRESETS.find((b) => b.id === settings.bellPresetId)?.name.split('（')[0] ||
     '自定义作息';
-  const needsOverlayPerm =
-    nativeAndroid &&
-    island.enabled &&
-    (island.islandMode === 'floating-island' ||
-      island.islandMode === 'system-hybrid' ||
-      !island.islandMode) &&
-    !permStatus.overlayGranted;
 
   // ==========================================
   // 一级设置主菜单
@@ -593,7 +552,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </span>
               </div>
               <div className="settings-hub-desc">
-                程序内一键联动切换桌面样式 · 上传背景图与自由框选显示区域
+                切换 2×2 / 4×2 / 4×3 样式并联动桌面 · 自定义背景与取景裁剪
               </div>
             </div>
             <ChevronRight size={17} className="settings-hub-chevron" />
@@ -627,7 +586,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <button
             type="button"
             className="settings-hub-row"
-            onClick={() => openSection('island')}
+            onClick={() => openSection('reminder')}
           >
             <span
               className="settings-hub-icon"
@@ -637,17 +596,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </span>
             <div className="settings-hub-body">
               <div className="settings-hub-title-row">
-                <span className="settings-hub-title">顶部灵动岛与提醒</span>
-                <span className={`settings-hub-badge ${needsOverlayPerm ? 'is-warn' : ''}`}>
-                  {needsOverlayPerm
-                    ? '待开悬浮窗'
-                    : island.enabled
-                      ? `提前 ${island.leadMinutes} 分钟`
-                      : '已关闭'}
+                <span className="settings-hub-title">课前提醒与系统日程</span>
+                <span className="settings-hub-badge">
+                  {reminder.enabled ? `提前 ${reminder.leadMinutes} 分钟` : '已关闭'}
                 </span>
               </div>
               <div className="settings-hub-desc">
-                独立悬浮灵动岛权限配置 · 课前提醒与后台保活设置
+                系统通知提醒 · 一键同步课表与期末考试至手机原生系统日历
               </div>
             </div>
             <ChevronRight size={17} className="settings-hub-chevron" />
@@ -944,7 +899,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </div>
 
                 <p className="muted-text" style={{ margin: '0 0 10px', fontSize: 11.5, lineHeight: 1.45 }}>
-                  切换 4×2 / 2×2 / 4×4 等不同比例时，可直接拖动下方画框或调节滑块，精准选定图片的哪一部分显示在桌面小组件背景中。
+                  切换 4×2 / 2×2 / 4×3 等不同比例时，可直接拖动下方画框或调节滑块，精准选定图片的哪一部分显示在桌面小组件背景中。
                 </p>
 
                 <div className="widget-crop-stage-wrap">
@@ -1032,7 +987,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             )}
 
             <p className="muted-text" style={{ margin: '10px 0 0', fontSize: 11.5, lineHeight: 1.5 }}>
-              首次使用请在桌面长按空白处 → 添加小组件，搜索「智慧琴园」添加任意一个卡片；添加后长按边缘可自由调整尺寸，文字已采用等比渲染防拉伸，后续直接在上方切换样式与取景区域即可实时联动。
+              桌面长按空白处 → 添加小组件，搜索「智慧琴园」添加任意卡片即可；已全面改为 Android 原生矢量排版，任意尺寸无拉伸无黑边。
             </p>
           </div>
         </>
@@ -1227,12 +1182,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
       )}
 
-      {/* 二级页 3：顶部灵动岛与提醒 */}
-      {activeSection === 'island' && (
+      {/* 二级页 3：课前提醒与系统日程（纯原生系统通知 + 系统日历，零悬浮窗假图） */}
+      {activeSection === 'reminder' && (
         <div className="card">
           <div className="card-title-row">
             <h2 className="card-title">
-              <BellRing size={16} color="var(--primary)" /> 系统级灵动岛与常驻提醒
+              <BellRing size={16} color="var(--primary)" /> 课前提醒与系统日程同步
             </h2>
             <label
               style={{
@@ -1247,8 +1202,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <span>启用</span>
               <NeumorphicSwitch
                 size="sm"
-                checked={island.enabled}
-                onChange={(checked) => updateIsland({ enabled: checked })}
+                checked={reminder.enabled}
+                onChange={(checked) => updateReminder({ enabled: checked })}
               />
             </label>
           </div>
@@ -1263,10 +1218,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               }}
             >
               <label className="form-label" style={{ marginBottom: 0 }}>
-                课前重点提醒时间
+                课前提醒时间
               </label>
               <span style={{ fontSize: 13, fontWeight: 800, color: 'var(--primary)' }}>
-                提前 {island.leadMinutes} 分钟
+                提前 {reminder.leadMinutes} 分钟
               </span>
             </div>
 
@@ -1276,9 +1231,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   key={m}
                   type="button"
                   className={`btn btn-sm ${
-                    island.leadMinutes === m ? 'btn-primary' : 'btn-outline'
+                    reminder.leadMinutes === m ? 'btn-primary' : 'btn-outline'
                   }`}
-                  onClick={() => updateIsland({ leadMinutes: m })}
+                  onClick={() => updateReminder({ leadMinutes: m })}
                 >
                   {m} 分钟
                 </button>
@@ -1290,148 +1245,76 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               min={1}
               max={60}
               step={1}
-              value={island.leadMinutes}
-              onChange={(e) => updateIsland({ leadMinutes: Number(e.target.value) })}
+              value={reminder.leadMinutes}
+              onChange={(e) => updateReminder({ leadMinutes: Number(e.target.value) })}
               style={{ width: '100%' }}
             />
           </div>
 
-          {nativeAndroid && (
-            <div className="form-group">
-              <label className="form-label">系统灵动岛上岛方式（退出软件后仍常驻）</label>
-              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 6 }}>
-                {ISLAND_MODE_OPTIONS.map((opt) => {
-                  const currentMode =
-                    ISLAND_MODE_OPTIONS.some((o) => o.id === island.islandMode)
-                      ? island.islandMode
-                      : 'floating-island';
-                  const active = currentMode === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      className={`btn btn-sm ${active ? 'btn-primary' : 'btn-outline'}`}
-                      onClick={() => updateIsland({ islandMode: opt.id })}
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
-              </div>
-              <p className="muted-text" style={{ margin: 0, lineHeight: 1.5 }}>
-                {
-                  (
-                    ISLAND_MODE_OPTIONS.find(
-                      (o) => o.id === island.islandMode,
-                    ) || ISLAND_MODE_OPTIONS[0]
-                  ).hint
-                }
-              </p>
-            </div>
-          )}
-
-          {!nativeAndroid && (
-            <p className="muted-text" style={{ margin: '0 0 10px', lineHeight: 1.55 }}>
-              倒计时按实际上课时间计算。iPhone 用系统时敏通知（装上 Live Activity
-              扩展后由系统灵动岛显示）；鸿蒙端同步实况通知；网页端保留顶部预览胶囊。
-            </p>
-          )}
-
           <div style={{ display: 'grid', gap: 4, marginBottom: 12 }}>
             <label className="neu-switch-row">
-              <span>上课期间显示下课倒计时</span>
+              <span>上课期间显示下课进度倒计时</span>
               <NeumorphicSwitch
-                checked={island.showOngoingCountdown}
-                onChange={(checked) => updateIsland({ showOngoingCountdown: checked })}
+                checked={reminder.showOngoingCountdown}
+                onChange={(checked) => updateReminder({ showOngoingCountdown: checked })}
               />
             </label>
             <label className="neu-switch-row">
-              <span>退出软件后全天常驻下节课（WakeUp 常驻模式）</span>
+              <span>退出软件后在系统通知栏常驻下节课</span>
               <NeumorphicSwitch
-                checked={island.alwaysShowTodayBar ?? true}
-                onChange={(checked) => updateIsland({ alwaysShowTodayBar: checked })}
+                checked={reminder.alwaysShowTodayBar ?? true}
+                onChange={(checked) => updateReminder({ alwaysShowTodayBar: checked })}
               />
             </label>
-            {nativeAndroid && (
-              <label className="neu-switch-row">
-                <div>
-                  <div style={{ fontWeight: 700, fontSize: 13.5 }}>
-                    其他应用上岛时自动收起避让
-                  </div>
-                  <div className="muted-text" style={{ fontSize: 11.5, marginTop: 2 }}>
-                    听歌、通话、横屏看视频自动收起避让；开启下方第 4 步后还可自动避让小米超级岛 / 外卖 / 打车 / 导航 / 计时器
-                  </div>
-                </div>
-                <NeumorphicSwitch
-                  checked={island.autoYieldToOtherIslands ?? true}
-                  onChange={(checked) => updateIsland({ autoYieldToOtherIslands: checked })}
-                />
-              </label>
-            )}
             <label className="neu-switch-row">
-              <span>{nativeAndroid ? '开启系统后台灵动岛与通知守护' : '联动系统通知实时提醒'}</span>
+              <span>开启系统原生课前通知提醒</span>
               <NeumorphicSwitch
-                checked={island.enableSystemNotification}
+                checked={reminder.enableSystemNotification}
                 onChange={async (checked) => {
                   if (checked) {
                     const ok = await requestIslandNotificationPermission();
                     if (!ok) {
-                      onNotify('请先在弹窗或系统设置中授予通知权限，才能在手机系统级显示提醒');
+                      onNotify('请先在弹窗或系统设置中授予通知权限');
                     }
                     if (nativeAndroid) {
                       getIslandPermissionStatus().then(setPermStatus).catch(() => {});
                     }
                   }
-                  updateIsland({ enableSystemNotification: checked });
+                  updateReminder({ enableSystemNotification: checked });
                 }}
               />
             </label>
           </div>
 
-          {nativeAndroid && (
-            <div style={{ marginBottom: 12 }}>
-              <div className="form-label" style={{ marginBottom: 6 }}>
-                独立灵动岛权限配置（全机型免厂商白名单）
-              </div>
-              <div
-                className="muted-text"
-                style={{
-                  fontSize: 11.5,
-                  lineHeight: 1.55,
-                  padding: '8px 10px',
-                  borderRadius: 10,
-                  background: 'var(--bg-page)',
-                  marginBottom: 8,
-                }}
-              >
-                {permStatus.overlayGranted
-                  ? '✓ 悬浮窗权限已开启！智慧琴园已精准贴合前置摄像头左右两翼，轻触展开交互、点外部收起，听歌/通话/横屏自动避让。'
-                  : '请先点下方「1. 开启悬浮窗权限（必开）」，在系统页打开「允许显示在其他应用上层 / 显示悬浮窗」，即可在摄像头挖孔左右独立弹出可交互灵动岛！'}
-              </div>
-              <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap' }}>
-                <button
-                  type="button"
-                  className={`btn btn-sm ${
-                    permStatus.overlayGranted ? 'btn-outline' : 'btn-primary'
-                  }`}
-                  onClick={async () => {
-                    const opened = await openSystemOverlaySettings();
-                    onNotify(
-                      opened
-                        ? '请在打开的系统页面中开启「允许显示在其他应用上层 / 显示悬浮窗」，返回后即可立即弹出顶部灵动岛！'
-                        : '请前往手机「设置 → 应用管理 → 智慧琴园 → 权限管理」手动开启「显示悬浮窗」',
-                    );
-                  }}
-                >
-                  {permStatus.overlayGranted
-                    ? '✓ 1. 悬浮窗灵动岛权限已开启'
-                    : '1. 开启悬浮窗权限（必开）'}
-                </button>
+          <div
+            className="muted-text"
+            style={{
+              fontSize: 11.5,
+              lineHeight: 1.55,
+              padding: '9px 11px',
+              borderRadius: 12,
+              background: 'var(--bg-recessed)',
+              marginBottom: 12,
+            }}
+          >
+            本应用已彻底移除自绘悬浮窗，不申请悬浮窗权限。后台通知仅使用系统原生实况协议（Android 16 实况通知 / 小米 HyperOS 超级岛 / vivo 原子岛 / 华为实况窗 / OPPO 流体云）。若当前手机系统对个人应用限制了厂商实况白名单，点击下方「同步到系统日历」即可通过手机自带系统日历原生触发 {systemIslandName}！
+          </div>
 
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={handleSyncToSystemCalendar}
+            >
+              <Calendar size={13} /> 一键同步课表与考试到系统日历（触发 {systemIslandName}）
+            </button>
+
+            {nativeAndroid && (
+              <>
                 <button
                   type="button"
                   className={`btn btn-sm ${
-                    permStatus.notificationsGranted ? 'btn-outline' : 'btn-primary'
+                    permStatus.notificationsGranted ? 'btn-outline' : 'btn-soft'
                   }`}
                   onClick={async () => {
                     const ok = await requestIslandNotificationPermission();
@@ -1439,21 +1322,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     setPermStatus(st);
                     if (!ok) {
                       await openSystemNotificationSettings();
-                      onNotify('请在系统通知页打开「允许通知」，以维持后台灵动岛守护进程');
+                      onNotify('请在系统通知页打开「允许通知」');
                     } else {
-                      onNotify('✓ 系统通知权限已就绪');
+                      onNotify('✓ 系统通知权限已开启');
                     }
                   }}
                 >
-                  {permStatus.notificationsGranted
-                    ? '✓ 2. 系统通知已开启'
-                    : '2. 授权系统通知'}
+                  {permStatus.notificationsGranted ? '✓ 系统通知已开启' : '授权系统通知'}
                 </button>
 
                 <button
                   type="button"
                   className={`btn btn-sm ${
-                    permStatus.ignoringBatteryOptimizations ? 'btn-outline' : 'btn-primary'
+                    permStatus.ignoringBatteryOptimizations ? 'btn-outline' : 'btn-soft'
                   }`}
                   onClick={async () => {
                     await requestSystemBatteryKeepAlive();
@@ -1462,160 +1343,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     }, 900);
                   }}
                 >
-                  {permStatus.ignoringBatteryOptimizations
-                    ? '✓ 3. 后台保活已开启'
-                    : '3. 开启后台保活（退出不掉线）'}
+                  {permStatus.ignoringBatteryOptimizations ? '✓ 后台保活已开启' : '开启后台保活'}
                 </button>
-
-                <button
-                  type="button"
-                  className={`btn btn-sm ${
-                    permStatus.coexistenceListenerGranted ? 'btn-outline' : 'btn-soft'
-                  }`}
-                  onClick={async () => {
-                    const opened = await openSystemNotificationListenerSettings();
-                    onNotify(
-                      opened
-                        ? '请找到「智慧琴园 · 灵动岛自动避让检测」并开启，即可在小米超级岛/外卖/导航/音乐上岛时自动收起避让！'
-                        : '请前往「设置 → 隐私/权限 → 通知使用权」开启智慧琴园自动避让检测',
-                    );
-                  }}
-                >
-                  {permStatus.coexistenceListenerGranted
-                    ? '✓ 4. 其他应用上岛避让已开启'
-                    : '4. 开启其他应用上岛避让（推荐）'}
-                </button>
-              </div>
-
-              {/* 挖孔灵动岛位置微调 */}
-              <div
-                style={{
-                  marginTop: 10,
-                  padding: '10px 12px',
-                  borderRadius: 12,
-                  background: 'var(--bg-recessed)',
-                  border: '1px solid var(--border-subtle)',
-                }}
-              >
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    marginBottom: 6,
-                  }}
-                >
-                  <span style={{ fontSize: 12.5, fontWeight: 800 }}>
-                    摄像头挖孔位置微调（自动适配，偏差时可微调）
-                  </span>
-                  <button
-                    type="button"
-                    className="btn-link-compact"
-                    onClick={() => updateIsland({ islandOffsetXDp: 0, islandOffsetYDp: 0 })}
-                  >
-                    归零重置
-                  </button>
-                </div>
-                <div className="form-row-2">
-                  <div>
-                    <label className="form-label">
-                      左右微调 ({island.islandOffsetXDp ?? 0}dp)
-                    </label>
-                    <input
-                      type="range"
-                      min={-40}
-                      max={40}
-                      step={1}
-                      value={island.islandOffsetXDp ?? 0}
-                      onChange={(e) => updateIsland({ islandOffsetXDp: Number(e.target.value) })}
-                      style={{ width: '100%' }}
-                    />
-                  </div>
-                  <div>
-                    <label className="form-label">
-                      上下微调 ({island.islandOffsetYDp ?? 0}dp)
-                    </label>
-                    <input
-                      type="range"
-                      min={-16}
-                      max={24}
-                      step={1}
-                      value={island.islandOffsetYDp ?? 0}
-                      onChange={(e) => updateIsland({ islandOffsetYDp: Number(e.target.value) })}
-                      style={{ width: '100%' }}
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
-              onClick={async () => {
-                if (!island.enabled || !island.enableSystemNotification) {
-                  updateIsland({ enabled: true, enableSystemNotification: true });
-                }
-                await requestIslandNotificationPermission();
-                onTriggerIslandPreview();
-                if (nativeAndroid) {
-                  const st = await getIslandPermissionStatus();
-                  setPermStatus(st);
-                  const curMode = island.islandMode || 'floating-island';
-                  if (curMode === 'floating-island' || curMode === 'system-hybrid') {
-                    if (st.overlayGranted) {
-                      onNotify('顶部独立灵动岛已弹出（持续 3 分钟）！轻触展开详情，上滑可快速收起。');
-                    } else {
-                      onNotify('尚未开启悬浮窗权限！请先点上方「1. 开启悬浮窗权限（必开）」即可在顶部挖孔处独立弹出灵动岛。');
-                    }
-                  } else if (curMode === 'origin-media') {
-                    onNotify('已发送媒体播控岛测试卡片（持续 3 分钟），可查看媒体岛或下拉通知栏！');
-                  } else {
-                    onNotify('已发送常驻状态栏倒计时提醒（持续 3 分钟），请查看顶部状态栏与下拉通知栏！');
-                  }
-                }
-              }}
-            >
-              <Play size={13} />{' '}
-              {nativeAndroid ? '立即测试顶部灵动岛' : '立即预览灵动岛提醒'}
-            </button>
-
-            <button
-              type="button"
-              className="btn btn-soft btn-sm"
-              onClick={async () => {
-                if (courses.length === 0) {
-                  onNotify('请先导入课程表，再导出到系统日历');
-                  return;
-                }
-                const ics = exportToIcs(
-                  courses,
-                  settings.semesterStartMonday,
-                  settings.bellSchedule,
-                  island.leadMinutes,
-                );
-                if (nativeAndroid) {
-                  const opened = await openNativeCalendarIcs(ics);
-                  onNotify(
-                    opened
-                      ? `已唤起系统日历导入课表（含提前 ${island.leadMinutes} 分钟提醒），确认导入后可联动 ${islandBrand.islandName} / 系统日程提醒！`
-                      : '未找到系统日历导入器，可前往「导入 → 导出系统日历 (.ics)」手动导入',
-                  );
-                } else {
-                  const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
-                  const a = document.createElement('a');
-                  a.href = URL.createObjectURL(blob);
-                  a.download = '智慧琴园课表.ics';
-                  a.click();
-                  onNotify(`已下载 .ics 日历文件（含提前 ${island.leadMinutes} 分钟提醒），用系统日历打开即可同步提醒`);
-                }
-              }}
-            >
-              <Calendar size={13} />{' '}
-              {nativeAndroid ? islandBrand.calendarBtn : '一键导入系统日历（全品牌联动提醒）'}
-            </button>
+              </>
+            )}
           </div>
         </div>
       )}
@@ -1788,7 +1519,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <div>
                   <div style={{ fontSize: 13, fontWeight: 700 }}>Android 全机型</div>
                   <div className="muted-text" style={{ fontSize: 11.5 }}>
-                    永久签名版 `.apk`，支持后续版本直接覆盖升级保留课表；跨端切换可用「导入页 → 复制全量备份码」
+                    永久签名版 `.apk`，支持后续版本直接覆盖升级保留课表与考试安排；跨端切换可用「导入页 → 复制全量备份码」
                   </div>
                 </div>
               </div>
@@ -1800,9 +1531,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 className="btn btn-primary btn-sm"
                 onClick={async () => {
                   const shareText =
-                    '【智慧琴园 · 湖北大学课表助手】支持苹果 iPhone、华为鸿蒙、安卓全平台！\n' +
+                    '【智慧琴园 · 湖北大学课表与考试助手】支持苹果 iPhone、华为鸿蒙、安卓全平台！\n' +
                     '👉 苹果 iOS / 纯血鸿蒙免签直装在线版：https://naoptrump08.github.io/zhihui-qinyuan-hubu/\n' +
-                    '📦 安卓永久签名 APK / iOS IPA / 鸿蒙工程下载：https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/latest';
+                    '📦 安卓永久签名 APK 直链下载：https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/latest/download/zhihui-qinyuan-latest.apk';
                   try {
                     await navigator.clipboard.writeText(shareText);
                     onNotify('已复制全平台安装与分享口令！可直接发到 QQ / 微信群。');
