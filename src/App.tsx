@@ -340,14 +340,19 @@ export function App() {
         ? 'page-stage dir-left'
         : 'page-stage';
 
+  const surfaceMaterial =
+    state.settings.surfaceMaterial === 'acrylic' ? 'acrylic' : 'liquid-glass';
+
   return (
     <div
-      className={`app-shell ${isDarkSurface ? 'theme-dark' : ''} ${
+      className={`app-shell material-${surfaceMaterial} ${isDarkSurface ? 'theme-dark' : ''} ${
         islandVisible ? 'has-island' : ''
       } ${hasCustomBackground ? 'has-rich-bg' : ''}`}
       style={themeVars}
     >
-      <LiquidGlassDefs dockWidth={dockSize.width} dockHeight={dockSize.height} />
+      {surfaceMaterial === 'liquid-glass' && (
+        <LiquidGlassDefs dockWidth={dockSize.width} dockHeight={dockSize.height} />
+      )}
 
       {/* 光学背景舞台 + 课表预设画廊 / 自定义壁纸 */}
       <div

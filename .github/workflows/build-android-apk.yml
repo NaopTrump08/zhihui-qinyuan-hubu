@@ -60,22 +60,22 @@ jobs:
 
       - name: Package Android APK and HarmonyOS project zip
         run: |
-          cp android/app/build/outputs/apk/release/app-release.apk zhihui-qinyuan-v1.4.9.apk
-          zip -qr zhihui-qinyuan-harmonyos-v1.4.9.zip harmonyos
+          cp android/app/build/outputs/apk/release/app-release.apk zhihui-qinyuan-v1.5.0.apk
+          zip -qr zhihui-qinyuan-harmonyos-v1.5.0.zip harmonyos
 
       - name: Upload Android APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: zhihui-qinyuan-apk
-          path: zhihui-qinyuan-v1.4.9.apk
+          path: zhihui-qinyuan-v1.5.0.apk
 
       - name: Upload HarmonyOS project artifact
         uses: actions/upload-artifact@v4
         with:
           name: zhihui-qinyuan-harmonyos
-          path: zhihui-qinyuan-harmonyos-v1.4.9.zip
+          path: zhihui-qinyuan-harmonyos-v1.5.0.zip
 
-  # 保留历史 Release，只创建或更新独立的 v1.4.9
+  # 保留历史 Release，只创建或更新独立的 v1.5.0
   publish-release:
     needs: [build-android]
     runs-on: ubuntu-latest
@@ -90,21 +90,20 @@ jobs:
         with:
           name: zhihui-qinyuan-harmonyos
 
-      - name: Publish GitHub Release v1.4.9
+      - name: Publish GitHub Release v1.5.0
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.4.9
-          name: 智慧琴园 v1.4.9（100% 独立顶部悬浮灵动岛免厂商白名单 · 一键检查下载 GitHub 最新版）
+          tag_name: v1.5.0
+          name: 智慧琴园 v1.5.0（液态玻璃 / 亚克力双质感自由切换 · 独立顶部悬浮灵动岛 · GitHub 一键更新）
           make_latest: "true"
           fail_on_unmatched_files: true
           body: |
-            智慧琴园 v1.4.9 更新：
-            - 新增 100% 独立系统级顶部悬浮灵动岛（`FloatingIslandOverlay` + `SYSTEM_ALERT_WINDOW`）：完全摆脱小米超级岛 / vivo 原子岛 / OPPO 流体云 / 华为实况窗的企业白名单限制，听歌不冲突；收起态专为居中挖孔屏避让优化，轻触平滑弹簧展开大岛卡片，上滑即可快速收起
-            - 优化设置页权限诊断与引导：新增「1. 开启悬浮窗权限（必开）」一键直达系统「显示在其他应用上层 / 显示悬浮窗」开关，不再误导跳转无白名单开关的通知页
-            - 新增版本更新入口：设置页新增「检查更新 / 下载 GitHub 最新版」，自动拉取最新 Release 并在系统浏览器直链下载最新 APK
+            智慧琴园 v1.5.0 更新：
+            - 恢复完整 3D 光学折射「液态玻璃 Liquid Glass」质感（底部胶囊 3D 弯月面折射、滑动水滴透镜、通透高光边缘与晶莹课程块反光），并新增「界面材质质感」一键切换功能，可在「液态玻璃 Liquid Glass」与「亚克力磨砂 Acrylic」之间自由切换
+            - 包含 v1.4.9 全部新特性：100% 独立系统级顶部悬浮灵动岛（绕过小米/vivo/OPPO/华为企业白名单，挖孔屏居中避让、点击展开大岛、上滑收起）及设置页 GitHub 最新版一键更新入口
             - 完整保留永久签名，直接覆盖安装即可升级保留原有课表
 
             该软件著作权归@余奕铭(2556551772)所有
           files: |
-            zhihui-qinyuan-v1.4.9.apk
-            zhihui-qinyuan-harmonyos-v1.4.9.zip
+            zhihui-qinyuan-v1.5.0.apk
+            zhihui-qinyuan-harmonyos-v1.5.0.zip

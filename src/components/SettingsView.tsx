@@ -64,7 +64,7 @@ const ALL_TAB_META: Array<{ key: TabKey; label: string; locked?: boolean }> = [
 
 const LEAD_PRESETS = [5, 10, 15, 20, 30];
 
-const APP_VERSION = 'v1.4.9';
+const APP_VERSION = 'v1.5.0';
 const GITHUB_RELEASES_LATEST_URL =
   'https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/latest';
 const GITHUB_RELEASES_API_URL =
@@ -538,12 +538,49 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         )}
       </div>
 
-      {/* 2. 主题色与自定义课表背景画廊 */}
+      {/* 2. 主题色、界面材质与自定义课表背景画廊 */}
       <div className="card">
         <div className="card-title-row">
           <h2 className="card-title">
-            <Palette size={16} color="var(--primary)" /> 主题色与自定义课表背景
+            <Palette size={16} color="var(--primary)" /> 主题色、材质质感与背景
           </h2>
+        </div>
+
+        <div className="form-group">
+          <label className="form-label">界面材质质感</label>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
+            <button
+              type="button"
+              className={`btn btn-sm ${
+                (settings.surfaceMaterial || 'liquid-glass') === 'liquid-glass'
+                  ? 'btn-primary'
+                  : 'btn-outline'
+              }`}
+              onClick={() => {
+                onUpdateSettings({ surfaceMaterial: 'liquid-glass' });
+                onNotify('已切换为「液态玻璃」质感：开启 3D 光学折射底栏与水滴透镜');
+              }}
+            >
+              液态玻璃 Liquid Glass（默认）
+            </button>
+            <button
+              type="button"
+              className={`btn btn-sm ${
+                settings.surfaceMaterial === 'acrylic' ? 'btn-primary' : 'btn-outline'
+              }`}
+              onClick={() => {
+                onUpdateSettings({ surfaceMaterial: 'acrylic' });
+                onNotify('已切换为「亚克力磨砂」质感：柔和毛玻璃、复杂壁纸下更高对比度');
+              }}
+            >
+              亚克力磨砂 Acrylic
+            </button>
+          </div>
+          <p className="muted-text" style={{ margin: 0, fontSize: 11.5, lineHeight: 1.5 }}>
+            {(settings.surfaceMaterial || 'liquid-glass') === 'liquid-glass'
+              ? '当前为液态玻璃质感：底部胶囊与滑动水滴开启 3D 弯月面光学折射、通透高光边缘与晶莹课程块反光。'
+              : '当前为亚克力磨砂质感：卡片、工具栏与底栏采用柔和雾面高模糊毛玻璃，低反光、阅读更清晰省电。'}
+          </p>
         </div>
 
         <div className="form-group">

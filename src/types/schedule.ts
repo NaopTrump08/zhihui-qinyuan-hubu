@@ -2,6 +2,8 @@ export type TabKey = 'today' | 'week' | 'portal' | 'import' | 'settings';
 
 export type DayOfWeek = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 
+export type SurfaceMaterial = 'liquid-glass' | 'acrylic';
+
 export type IslandDisplayMode =
   | 'floating-island'
   | 'system-hybrid'
@@ -110,6 +112,7 @@ export interface AppSettings {
   showNonCurrentWeek: boolean;
   showWeekend: boolean;
   themeId: string;
+  surfaceMaterial?: SurfaceMaterial;
   bellPresetId: string;
   bellSchedule: BellPeriod[];
   backgroundImage?: string;

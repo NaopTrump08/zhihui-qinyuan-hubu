@@ -10,8 +10,13 @@ import type {
   IslandDisplayMode,
   PortalShortcut,
   ScheduleStoreState,
+  SurfaceMaterial,
   TabKey,
 } from '../types/schedule';
+
+export function normalizeSurfaceMaterial(mat?: string): SurfaceMaterial {
+  return mat === 'acrylic' ? 'acrylic' : 'liquid-glass';
+}
 
 export function normalizeIslandMode(mode?: string): IslandDisplayMode {
   if (
@@ -60,6 +65,7 @@ export function normalizeScheduleState(
     settings: {
       ...DEFAULT_SETTINGS,
       ...(parsed.settings || {}),
+      surfaceMaterial: normalizeSurfaceMaterial(parsed.settings?.surfaceMaterial),
       bellPresetId: resolvedBells.bellPresetId,
       bellSchedule: resolvedBells.bellSchedule,
       dockTabs: normalizeDockTabs(parsed.settings?.dockTabs),

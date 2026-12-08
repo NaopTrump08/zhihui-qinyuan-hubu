@@ -293,6 +293,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   showNonCurrentWeek: true,
   showWeekend: true,
   themeId: 'hubu-green',
+  surfaceMaterial: 'liquid-glass',
   bellPresetId: 'hubu-standard',
   bellSchedule: BELL_SCHEDULE_PRESETS[0].periods,
   backgroundOpacity: 0.78,
