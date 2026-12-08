@@ -257,11 +257,12 @@ public class IslandReminderPlugin extends Plugin {
                     }
                 };
                 IntentFilter filter = new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE);
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    appCtx.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED);
-                } else {
-                    appCtx.registerReceiver(receiver, filter);
-                }
+                ContextCompat.registerReceiver(
+                    appCtx,
+                    receiver,
+                    filter,
+                    ContextCompat.RECEIVER_EXPORTED
+                );
             }
         } catch (Throwable ignored) {
             started = false;

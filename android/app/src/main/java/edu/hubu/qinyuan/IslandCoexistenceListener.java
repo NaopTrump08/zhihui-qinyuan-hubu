@@ -131,9 +131,9 @@ public class IslandCoexistenceListener extends NotificationListenerService {
         }
 
         // 5. 正在进行中的倒计时/计时器类常驻通知（如系统时钟计时、录音机、热点共享）
-        if (sbn.isOngoing() && extras != null) {
-            boolean usesChrono = extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false);
-            if (usesChrono && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+        if (sbn.isOngoing() && extras != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            boolean usesChrono = extras.getBoolean("android.showChronometer", false);
+            if (usesChrono) {
                 String pkg = sbn.getPackageName() != null ? sbn.getPackageName().toLowerCase() : "";
                 if (pkg.contains("clock")
                     || pkg.contains("deskclock")
