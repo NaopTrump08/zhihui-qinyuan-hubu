@@ -467,7 +467,7 @@ public class IslandReminderPlugin extends Plugin {
     }
 
     public static boolean hasXiaomiFocusPermission(Context ctx) {
-        if (ctx == null) return false;
+        if (ctx == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false;
         try {
             Uri uri = Uri.parse("content://miui.statusbar.notification.public");
             Bundle extras = new Bundle();
