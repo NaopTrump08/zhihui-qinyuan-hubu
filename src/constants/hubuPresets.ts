@@ -306,7 +306,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     showOngoingCountdown: true,
     enableSystemNotification: true,
     alwaysShowTodayBar: true,
-    islandMode: 'system-hybrid',
+    islandMode: 'floating-island',
   },
   widget: {
     size: 'medium',

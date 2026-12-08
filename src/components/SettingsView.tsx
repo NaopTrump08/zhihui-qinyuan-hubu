@@ -6,6 +6,7 @@ import {
   Calendar,
   Clock,
   Copy,
+  Download,
   ExternalLink,
   Image as ImageIcon,
   LayoutPanelTop,
@@ -23,8 +24,10 @@ import {
 import {
   getIslandPermissionStatus,
   isAndroidNative,
+  openExternalBrowserUrl,
   openNativeCalendarIcs,
   openSystemNotificationSettings,
+  openSystemOverlaySettings,
   requestIslandNotificationPermission,
   requestSystemBatteryKeepAlive,
   type IslandPermissionStatus,
@@ -61,25 +64,36 @@ const ALL_TAB_META: Array<{ key: TabKey; label: string; locked?: boolean }> = [
 
 const LEAD_PRESETS = [5, 10, 15, 20, 30];
 
+const APP_VERSION = 'v1.4.9';
+const GITHUB_RELEASES_LATEST_URL =
+  'https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/latest';
+const GITHUB_RELEASES_API_URL =
+  'https://api.github.com/repos/NaopTrump08/zhihui-qinyuan-hubu/releases/latest';
+
 const ISLAND_MODE_OPTIONS: Array<{
   id: IslandDisplayMode;
   label: string;
   hint: string;
 }> = [
   {
+    id: 'floating-island',
+    label: '独立顶部灵动岛（全机型免白名单·推荐）',
+    hint: '由智慧琴园 100% 独立在屏幕顶部挖孔处绘制系统级灵动岛胶囊，完全不受小米超级岛 / vivo 原子岛 / OPPO 流体云企业白名单限制，听歌不冲突；点击展开详情，上滑快速收起。需开启下方第 1 步「悬浮窗权限」。',
+  },
+  {
     id: 'system-hybrid',
-    label: 'Android 16 实况灵动岛 / 系统常驻（推荐）',
-    hint: '优先调用 Android 16 原生实况通知（兼容原子岛 / 超级岛 / 流体云 / 灵动胶囊 / Flyme 实况 / Now Bar），与听歌完全独立不冲突；旧版安卓自动运行常驻状态栏倒计时，也可一键导入系统日历触发原生提醒。',
+    label: '系统实况 + 悬浮灵动岛自动兜底',
+    hint: '优先尝试 Android 16 / 厂商原生实况通知；若当前机型未对个人应用开放厂商白名单且已开启悬浮窗权限，自动无缝切换为顶部独立灵动岛。',
   },
   {
     id: 'wakeup-classic',
     label: 'WakeUp 经典常驻通知栏',
-    hint: '纯系统状态栏倒计时 + 下拉实况卡片，稳定省电、全机型兼容。',
+    hint: '仅在状态栏与下拉通知中心显示实时倒计时卡片，不弹出顶部悬浮胶囊。',
   },
   {
     id: 'origin-media',
-    label: '媒体随身听桥接（实验性）',
-    hint: '以媒体卡片形态展示于通知中心与锁屏控制区，不抢音频焦点。',
+    label: '媒体播控卡片（免白名单实验性）',
+    hint: '以媒体播放卡片形态接入系统媒体岛 / 锁屏播控区，不抢音频焦点。',
   },
 ];
 
@@ -210,11 +224,57 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const widget = settings.widget;
 
   const nativeAndroid = isAndroidNative();
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [permStatus, setPermStatus] = useState<IslandPermissionStatus>({
     notificationsGranted: true,
+    overlayGranted: false,
+    xiaomiFocusGranted: false,
     canScheduleExact: true,
     ignoringBatteryOptimizations: false,
   });
+
+  const handleOpenGithubUpdate = async () => {
+    if (checkingUpdate) return;
+    setCheckingUpdate(true);
+    try {
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => controller.abort(), 4200);
+      try {
+        const res = await fetch(GITHUB_RELEASES_API_URL, {
+          headers: { Accept: 'application/vnd.github+json' },
+          signal: controller.signal,
+        });
+        window.clearTimeout(timer);
+        if (res.ok) {
+          const data = (await res.json()) as {
+            tag_name?: string;
+            html_url?: string;
+            assets?: Array<{ name?: string; browser_download_url?: string }>;
+          };
+          const latestTag = data.tag_name || '';
+          const apkAsset = nativeAndroid
+            ? data.assets?.find((a) => (a.name || '').toLowerCase().endsWith('.apk'))
+            : undefined;
+          const targetUrl =
+            apkAsset?.browser_download_url || data.html_url || GITHUB_RELEASES_LATEST_URL;
+          const isNewer = latestTag && latestTag.toLowerCase() !== APP_VERSION.toLowerCase();
+          onNotify(
+            isNewer
+              ? `发现新版本 ${latestTag}，正在跳转浏览器下载最新版…`
+              : `当前为 ${APP_VERSION}（GitHub 最新版 ${latestTag || APP_VERSION}），正在跳转下载页…`,
+          );
+          await openExternalBrowserUrl(targetUrl);
+          return;
+        }
+      } catch {
+        window.clearTimeout(timer);
+      }
+      onNotify('正在跳转 GitHub 最新版发布页，下载最新版 APK 可直接覆盖安装保留课表…');
+      await openExternalBrowserUrl(GITHUB_RELEASES_LATEST_URL);
+    } finally {
+      setCheckingUpdate(false);
+    }
+  };
 
   useEffect(() => {
     if (!nativeAndroid) return;
@@ -704,7 +764,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 const currentMode =
                   ISLAND_MODE_OPTIONS.some((o) => o.id === island.islandMode)
                     ? island.islandMode
-                    : 'system-hybrid';
+                    : 'floating-island';
                 const active = currentMode === opt.id;
                 return (
                   <button
@@ -775,7 +835,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         {nativeAndroid && (
           <div style={{ marginBottom: 12 }}>
             <div className="form-label" style={{ marginBottom: 6 }}>
-              系统级常驻 · {islandBrand.islandName}与权限诊断
+              独立灵动岛权限配置（全机型免厂商白名单）
             </div>
             <div
               className="muted-text"
@@ -788,45 +848,50 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 marginBottom: 8,
               }}
             >
-              {permStatus.sdkInt
-                ? permStatus.supportsPromotedLiveUpdates
-                  ? permStatus.canPostPromotedNotifications
-                    ? `✓ 当前系统为 Android ${permStatus.androidRelease || '16'}（API ${permStatus.sdkInt}），系统「实况更新 / ${islandBrand.islandName}」权限已开启！`
-                    : `当前系统为 Android ${permStatus.androidRelease || '16'}（API ${permStatus.sdkInt}）支持原生实况通知，请点击下方第 1 步在系统设置中打开「实况通知 / ${islandBrand.islandName}」开关即可上岛！`
-                  : `当前系统为 Android ${permStatus.androidRelease || '15 及以下'}（API ${permStatus.sdkInt}）：未到 Android 16 时，${islandBrand.legacyDetail}`
-                : '点按下方按钮授予系统通知、实况开关与后台保活，或一键导入系统日历（全品牌适配）。'}
+              {permStatus.overlayGranted
+                ? '✓ 悬浮窗权限已开启！智慧琴园可 100% 独立在顶部挖孔处弹出灵动岛胶囊（轻触展开，上滑收起），不受小米超级岛 / 各厂商企业白名单限制。'
+                : `小米超级岛 / 各厂商原生实况窗仅对企业白名单 App 开放；请点下方「1. 开启悬浮窗权限」，在系统页打开「显示在其他应用上层 / 显示悬浮窗」，即可让智慧琴园 100% 独立弹出顶部灵动岛！`}
             </div>
             <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap' }}>
               <button
                 type="button"
                 className={`btn btn-sm ${
-                  permStatus.notificationsGranted &&
-                  (!permStatus.supportsPromotedLiveUpdates || permStatus.canPostPromotedNotifications)
-                    ? 'btn-outline'
-                    : 'btn-primary'
+                  permStatus.overlayGranted ? 'btn-outline' : 'btn-primary'
+                }`}
+                onClick={async () => {
+                  const opened = await openSystemOverlaySettings();
+                  onNotify(
+                    opened
+                      ? '请在打开的系统页面中开启「允许显示在其他应用上层 / 显示悬浮窗」，返回后即可立即弹出顶部灵动岛！'
+                      : '请前往手机「设置 → 应用管理 → 智慧琴园 → 权限管理」手动开启「显示悬浮窗」',
+                  );
+                }}
+              >
+                {permStatus.overlayGranted
+                  ? '✓ 1. 悬浮窗灵动岛权限已开启'
+                  : '1. 开启悬浮窗权限（必开）'}
+              </button>
+
+              <button
+                type="button"
+                className={`btn btn-sm ${
+                  permStatus.notificationsGranted ? 'btn-outline' : 'btn-primary'
                 }`}
                 onClick={async () => {
                   const ok = await requestIslandNotificationPermission();
                   const st = await getIslandPermissionStatus();
                   setPermStatus(st);
-                  await openSystemNotificationSettings();
-                  if (ok) {
-                    const bName = resolveIslandBrandCopy(st).islandName;
-                    onNotify(
-                      st.supportsPromotedLiveUpdates
-                        ? `请在通知设置中开启「实况更新 / ${bName}显示」开关！`
-                        : `可在系统通知页确认「锁屏通知 / 横幅 / ${bName}」均已开启`,
-                    );
+                  if (!ok) {
+                    await openSystemNotificationSettings();
+                    onNotify('请在系统通知页打开「允许通知」，以维持后台灵动岛守护进程');
+                  } else {
+                    onNotify('✓ 系统通知权限已就绪');
                   }
                 }}
               >
-                {permStatus.supportsPromotedLiveUpdates
-                  ? permStatus.canPostPromotedNotifications
-                    ? `✓ 1. ${islandBrand.islandName}已开启`
-                    : `1. 开启 Android 16 ${islandBrand.islandName}权限`
-                  : permStatus.notificationsGranted
-                    ? '✓ 1. 系统通知已开启（点此检查）'
-                    : '1. 授权系统通知'}
+                {permStatus.notificationsGranted
+                  ? '✓ 2. 系统通知已开启'
+                  : '2. 授权系统通知'}
               </button>
 
               <button
@@ -842,8 +907,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 }}
               >
                 {permStatus.ignoringBatteryOptimizations
-                  ? '✓ 2. 后台保活已开启'
-                  : '2. 开启后台保活（退出不掉线）'}
+                  ? '✓ 3. 后台保活已开启'
+                  : '3. 开启后台保活（退出不掉线）'}
               </button>
             </div>
           </div>
@@ -857,32 +922,29 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               if (!island.enabled || !island.enableSystemNotification) {
                 updateIsland({ enabled: true, enableSystemNotification: true });
               }
-              const ok = await requestIslandNotificationPermission();
-              if (!ok) {
-                onNotify('请先授予系统通知权限，才能在手机系统级显示实况提醒');
-              }
+              await requestIslandNotificationPermission();
               onTriggerIslandPreview();
               if (nativeAndroid) {
                 const st = await getIslandPermissionStatus();
                 setPermStatus(st);
-                const bName = resolveIslandBrandCopy(st).islandName;
-                if (st.notificationsGranted) {
-                  if (st.supportsPromotedLiveUpdates && !st.canPostPromotedNotifications) {
-                    onNotify(`已发送测试提醒；请先点击上方「1. 开启 Android 16 ${bName}权限」才能上岛！`);
-                  } else if (island.islandMode === 'origin-media') {
-                    onNotify('已发送媒体岛测试通知（持续 3 分钟），可下拉通知栏/锁屏查看！');
+                const curMode = island.islandMode || 'floating-island';
+                if (curMode === 'floating-island' || curMode === 'system-hybrid') {
+                  if (st.overlayGranted) {
+                    onNotify('顶部独立灵动岛已弹出（持续 3 分钟）！轻触展开详情，上滑可快速收起。');
                   } else {
-                    onNotify(
-                      `已发送系统实况倒计时提醒（持续 3 分钟），请查看顶部状态栏与下拉通知栏；Android 15 及以下机型可点右侧一键导入系统日历联动 ${bName}！`,
-                    );
+                    onNotify('尚未开启悬浮窗权限！请先点上方「1. 开启悬浮窗权限（必开）」即可在顶部挖孔处独立弹出灵动岛。');
                   }
+                } else if (curMode === 'origin-media') {
+                  onNotify('已发送媒体播控岛测试卡片（持续 3 分钟），可查看媒体岛或下拉通知栏！');
+                } else {
+                  onNotify('已发送常驻状态栏倒计时提醒（持续 3 分钟），请查看顶部状态栏与下拉通知栏！');
                 }
               }
             }}
           >
             <Play size={13} />{' '}
             {nativeAndroid
-              ? '立即测试实况提醒'
+              ? '立即测试顶部灵动岛'
               : '立即预览灵动岛提醒'}
           </button>
 
@@ -1111,38 +1173,47 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           >
             <Copy size={13} /> 复制全平台分享口令
           </button>
-          <a
-            href="https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/latest"
-            target="_blank"
-            rel="noopener noreferrer"
+          <button
+            type="button"
             className="btn btn-outline btn-sm"
+            disabled={checkingUpdate}
+            onClick={handleOpenGithubUpdate}
           >
-            <ExternalLink size={13} /> 下载各端安装包 (GitHub)
-          </a>
+            <Download size={13} /> {checkingUpdate ? '正在检查最新版…' : '检查更新 / 下载 GitHub 最新版'}
+          </button>
         </div>
       </div>
 
-      {/* 8. 软件信息与著作权声明 */}
+      {/* 8. 软件信息、版本更新与著作权声明 */}
       <div className="card brand-copyright-card">
         <img src="./logo.png" alt="智慧琴园" className="brand-copyright-logo" />
         <div className="brand-copyright-body">
-          <div className="brand-copyright-name">智慧琴园 · v1.4.8</div>
+          <div className="brand-copyright-name">智慧琴园 · {APP_VERSION}</div>
           <div className="brand-copyright-text">该软件著作权归@余奕铭(2556551772)所有</div>
-          <a
-            href="./privacy.html"
-            target="_blank"
-            rel="noopener noreferrer"
-            style={{
-              fontSize: 11.5,
-              color: 'var(--primary)',
-              fontWeight: 700,
-              textDecoration: 'none',
-              marginTop: 3,
-              display: 'inline-block',
-            }}
-          >
-            《隐私政策与用户服务协议》
-          </a>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 6, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn btn-soft btn-sm"
+              disabled={checkingUpdate}
+              onClick={handleOpenGithubUpdate}
+            >
+              <Download size={12} /> {checkingUpdate ? '正在检查更新…' : '检查更新（GitHub 最新版）'}
+            </button>
+            <a
+              href="./privacy.html"
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{
+                fontSize: 11.5,
+                color: 'var(--primary)',
+                fontWeight: 700,
+                textDecoration: 'none',
+                display: 'inline-block',
+              }}
+            >
+              《隐私政策与用户服务协议》
+            </a>
+          </div>
         </div>
       </div>
     </div>

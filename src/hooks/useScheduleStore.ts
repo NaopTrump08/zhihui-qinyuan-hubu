@@ -14,8 +14,15 @@ import type {
 } from '../types/schedule';
 
 export function normalizeIslandMode(mode?: string): IslandDisplayMode {
-  if (mode === 'origin-media' || mode === 'wakeup-classic') return mode;
-  return 'system-hybrid';
+  if (
+    mode === 'floating-island' ||
+    mode === 'system-hybrid' ||
+    mode === 'origin-media' ||
+    mode === 'wakeup-classic'
+  ) {
+    return mode;
+  }
+  return 'floating-island';
 }
 import { resolveStoredBellSchedule } from '../utils/bellScheduleMigrate';
 import { deduplicateAndMergeCourses } from '../utils/timetableParser';

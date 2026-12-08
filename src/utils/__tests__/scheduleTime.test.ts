@@ -183,8 +183,8 @@ describe('next-class countdown around midnight', () => {
   });
 });
 
-describe('v1.4.4 system island mode migration and preview target selection', () => {
-  it('migrates legacy overlay-capsule mode to system-hybrid', () => {
+describe('v1.4.9 independent floating island mode migration and preview target selection', () => {
+  it('migrates legacy overlay-capsule mode to floating-island', () => {
     const state = normalizeScheduleState({
       courses: [],
       settings: {
@@ -196,7 +196,7 @@ describe('v1.4.4 system island mode migration and preview target selection', () 
       },
       initialized: true,
     });
-    expect(state.settings.islandReminder.islandMode).toBe('system-hybrid');
+    expect(state.settings.islandReminder.islandMode).toBe('floating-island');
   });
 
   it('picks Wednesday morning next course instead of Monday courses[0] on Tuesday night', () => {

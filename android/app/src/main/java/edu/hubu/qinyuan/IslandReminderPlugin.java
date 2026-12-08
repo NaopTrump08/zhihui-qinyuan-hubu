@@ -71,10 +71,11 @@ public class IslandReminderPlugin extends Plugin {
     private void resolvePermissionResult(PluginCall call) {
         Context ctx = getContext();
         boolean notifGranted = hasNotificationPermission(ctx);
+        boolean overlayGranted = hasOverlayPermission(ctx);
         JSObject ret = new JSObject();
         ret.put("granted", notifGranted);
         ret.put("notificationsGranted", notifGranted);
-        ret.put("overlayGranted", false);
+        ret.put("overlayGranted", overlayGranted);
         call.resolve(ret);
     }
 
@@ -82,6 +83,8 @@ public class IslandReminderPlugin extends Plugin {
     public void checkPermissionsStatus(PluginCall call) {
         Context ctx = getContext();
         boolean notifGranted = hasNotificationPermission(ctx);
+        boolean overlayGranted = hasOverlayPermission(ctx);
+        boolean xiaomiFocus = hasXiaomiFocusPermission(ctx);
         boolean exactAlarm = true;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
@@ -96,7 +99,8 @@ public class IslandReminderPlugin extends Plugin {
         String brand = Build.BRAND != null ? Build.BRAND : "";
         JSObject ret = new JSObject();
         ret.put("notificationsGranted", notifGranted);
-        ret.put("overlayGranted", false);
+        ret.put("overlayGranted", overlayGranted);
+        ret.put("xiaomiFocusGranted", xiaomiFocus);
         ret.put("canScheduleExact", exactAlarm);
         ret.put("ignoringBatteryOptimizations", ignoringBattery);
         ret.put("sdkInt", Build.VERSION.SDK_INT);
@@ -123,7 +127,58 @@ public class IslandReminderPlugin extends Plugin {
 
     @PluginMethod
     public void openOverlaySettings(PluginCall call) {
-        openNotificationChannelSettings(call);
+        Context ctx = getContext();
+        boolean opened = false;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            try {
+                Intent intent = new Intent(
+                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:" + ctx.getPackageName())
+                );
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                ctx.startActivity(intent);
+                opened = true;
+            } catch (Throwable ignored) {}
+        }
+        if (!opened) {
+            try {
+                Intent miui = new Intent("miui.intent.action.APP_PERM_EDITOR");
+                miui.putExtra("extra_pkgname", ctx.getPackageName());
+                miui.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                ctx.startActivity(miui);
+                opened = true;
+            } catch (Throwable ignored) {}
+        }
+        if (!opened) {
+            try {
+                Intent details = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                details.setData(Uri.parse("package:" + ctx.getPackageName()));
+                details.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                ctx.startActivity(details);
+                opened = true;
+            } catch (Throwable ignored) {}
+        }
+        JSObject ret = new JSObject();
+        ret.put("opened", opened);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void openExternalUrl(PluginCall call) {
+        Context ctx = getContext();
+        String url = call.getString("url", "");
+        boolean opened = false;
+        if (url != null && (url.startsWith("https://") || url.startsWith("http://"))) {
+            try {
+                Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                ctx.startActivity(intent);
+                opened = true;
+            } catch (Throwable ignored) {}
+        }
+        JSObject ret = new JSObject();
+        ret.put("opened", opened);
+        call.resolve(ret);
     }
 
     @PluginMethod
@@ -405,6 +460,23 @@ public class IslandReminderPlugin extends Plugin {
         }
         return ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS)
             == PackageManager.PERMISSION_GRANTED;
+    }
+
+    public static boolean hasOverlayPermission(Context ctx) {
+        return FloatingIslandOverlay.canDrawOverlays(ctx);
+    }
+
+    public static boolean hasXiaomiFocusPermission(Context ctx) {
+        if (ctx == null) return false;
+        try {
+            Uri uri = Uri.parse("content://miui.statusbar.notification.public");
+            Bundle extras = new Bundle();
+            extras.putString("package", ctx.getPackageName());
+            Bundle res = ctx.getContentResolver().call(uri, "canShowFocus", null, extras);
+            return res != null && res.getBoolean("canShowFocus", false);
+        } catch (Throwable ignored) {
+            return false;
+        }
     }
 
     public static void ensureChannel(Context ctx) {

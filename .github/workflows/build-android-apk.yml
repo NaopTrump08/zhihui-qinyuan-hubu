@@ -60,22 +60,22 @@ jobs:
 
       - name: Package Android APK and HarmonyOS project zip
         run: |
-          cp android/app/build/outputs/apk/release/app-release.apk zhihui-qinyuan-v1.4.8.apk
-          zip -qr zhihui-qinyuan-harmonyos-v1.4.8.zip harmonyos
+          cp android/app/build/outputs/apk/release/app-release.apk zhihui-qinyuan-v1.4.9.apk
+          zip -qr zhihui-qinyuan-harmonyos-v1.4.9.zip harmonyos
 
       - name: Upload Android APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: zhihui-qinyuan-apk
-          path: zhihui-qinyuan-v1.4.8.apk
+          path: zhihui-qinyuan-v1.4.9.apk
 
       - name: Upload HarmonyOS project artifact
         uses: actions/upload-artifact@v4
         with:
           name: zhihui-qinyuan-harmonyos
-          path: zhihui-qinyuan-harmonyos-v1.4.8.zip
+          path: zhihui-qinyuan-harmonyos-v1.4.9.zip
 
-  # 保留历史 Release，只创建或更新独立的 v1.4.8
+  # 保留历史 Release，只创建或更新独立的 v1.4.9
   publish-release:
     needs: [build-android]
     runs-on: ubuntu-latest
@@ -90,20 +90,21 @@ jobs:
         with:
           name: zhihui-qinyuan-harmonyos
 
-      - name: Publish GitHub Release v1.4.8
+      - name: Publish GitHub Release v1.4.9
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.4.8
-          name: 智慧琴园 v1.4.8（全品牌灵动岛协议与自适应诊断 · 魅族 Flyme 实况通知 · 全品牌一键系统日历联动）
+          tag_name: v1.4.9
+          name: 智慧琴园 v1.4.9（100% 独立顶部悬浮灵动岛免厂商白名单 · 一键检查下载 GitHub 最新版）
           make_latest: "true"
           fail_on_unmatched_files: true
           body: |
-            智慧琴园 v1.4.8 更新：
-            - 新增魅族 Flyme AIOS 实况通知 / 灵动胶囊协议字段（`is_live`、`notification_capsule`、`flyme.live`），与 Android 16 原生 `Promoted Live Updates`、vivo `notification.superx` 原子岛、小米 `miui.focus.param` 超级岛、OPPO / 一加 `is_fluid_cloud` 流体云及荣耀实况通道并存兼容
-            - 新增全品牌机型智能识别（vivo / iQOO 原子岛、小米 / Redmi 超级岛、OPPO / 一加 / 真我流体云、荣耀灵动胶囊、华为实况窗、魅族 Flyme 实况通知、三星 Now Bar），设置页诊断信息、权限引导与「一键导入系统日历」按钮自动按用户手机品牌自适应展示
-            - 完整保留永久签名，直接覆盖安装即可升级
+            智慧琴园 v1.4.9 更新：
+            - 新增 100% 独立系统级顶部悬浮灵动岛（`FloatingIslandOverlay` + `SYSTEM_ALERT_WINDOW`）：完全摆脱小米超级岛 / vivo 原子岛 / OPPO 流体云 / 华为实况窗的企业白名单限制，听歌不冲突；收起态专为居中挖孔屏避让优化，轻触平滑弹簧展开大岛卡片，上滑即可快速收起
+            - 优化设置页权限诊断与引导：新增「1. 开启悬浮窗权限（必开）」一键直达系统「显示在其他应用上层 / 显示悬浮窗」开关，不再误导跳转无白名单开关的通知页
+            - 新增版本更新入口：设置页新增「检查更新 / 下载 GitHub 最新版」，自动拉取最新 Release 并在系统浏览器直链下载最新 APK
+            - 完整保留永久签名，直接覆盖安装即可升级保留原有课表
 
             该软件著作权归@余奕铭(2556551772)所有
           files: |
-            zhihui-qinyuan-v1.4.8.apk
-            zhihui-qinyuan-harmonyos-v1.4.8.zip
+            zhihui-qinyuan-v1.4.9.apk
+            zhihui-qinyuan-harmonyos-v1.4.9.zip

@@ -21,6 +21,8 @@ export interface IslandTriggerPayload {
 
 export interface IslandPermissionStatus {
   notificationsGranted: boolean;
+  overlayGranted?: boolean;
+  xiaomiFocusGranted?: boolean;
   canScheduleExact: boolean;
   ignoringBatteryOptimizations?: boolean;
   sdkInt?: number;
@@ -51,6 +53,8 @@ export interface IslandReminderPlugin {
     notificationsGranted?: boolean;
   }>;
   checkPermissionsStatus(): Promise<IslandPermissionStatus>;
+  openOverlaySettings(): Promise<{ opened: boolean }>;
+  openExternalUrl(options: { url: string }): Promise<{ opened: boolean }>;
   openNotificationChannelSettings(): Promise<{ opened: boolean }>;
   requestIgnoreBatteryOptimizations(): Promise<{ opened: boolean }>;
   openCalendarIcs(options: { icsContent: string }): Promise<{ opened: boolean }>;
@@ -105,6 +109,33 @@ export async function getIslandPermissionStatus(): Promise<IslandPermissionStatu
   }
   const webOk = typeof Notification !== 'undefined' && Notification.permission === 'granted';
   return { notificationsGranted: webOk, canScheduleExact: true };
+}
+
+export async function openSystemOverlaySettings(): Promise<boolean> {
+  if (!isAndroidApp()) return false;
+  try {
+    const res = await IslandReminder.openOverlaySettings();
+    return Boolean(res.opened);
+  } catch {
+    return false;
+  }
+}
+
+export async function openExternalBrowserUrl(url: string): Promise<boolean> {
+  if (isAndroidApp()) {
+    try {
+      const res = await IslandReminder.openExternalUrl({ url });
+      if (res.opened) return true;
+    } catch {
+      // fall through
+    }
+  }
+  try {
+    window.open(url, '_blank', 'noopener,noreferrer');
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export async function openSystemNotificationSettings(): Promise<boolean> {

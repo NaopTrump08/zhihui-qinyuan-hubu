@@ -49,6 +49,7 @@ public class SystemIslandService extends Service {
     public static final String ACTION_STOP_ALL = "edu.hubu.qinyuan.ISLAND_STOP_ALL";
 
     private MediaSession mediaSession;
+    private FloatingIslandOverlay floatingOverlay;
     private Bitmap cachedLogoBitmap;
     private AudioManager audioManager;
     private AudioManager.AudioPlaybackCallback audioCallback;
@@ -115,10 +116,13 @@ public class SystemIslandService extends Service {
     }
 
     public static String normalizeIslandMode(String mode) {
-        if ("origin-media".equals(mode) || "wakeup-classic".equals(mode)) {
+        if ("floating-island".equals(mode)
+            || "system-hybrid".equals(mode)
+            || "origin-media".equals(mode)
+            || "wakeup-classic".equals(mode)) {
             return mode;
         }
-        return "system-hybrid";
+        return "floating-island";
     }
 
     /**
@@ -188,6 +192,31 @@ public class SystemIslandService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
+        floatingOverlay = new FloatingIslandOverlay(this, new FloatingIslandOverlay.Listener() {
+            @Override
+            public void onOpenApp() {
+                Intent launch = new Intent(SystemIslandService.this, MainActivity.class);
+                launch.addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK
+                        | Intent.FLAG_ACTIVITY_SINGLE_TOP
+                        | Intent.FLAG_ACTIVITY_CLEAR_TOP
+                );
+                try {
+                    startActivity(launch);
+                } catch (Throwable ignored) {}
+            }
+
+            @Override
+            public void onDismissCurrent() {
+                Intent dismiss = new Intent(SystemIslandService.this, SystemIslandService.class);
+                dismiss.setAction(ACTION_DISMISS);
+                try {
+                    startService(dismiss);
+                } catch (Throwable ignored) {
+                    if (floatingOverlay != null) floatingOverlay.hide();
+                }
+            }
+        });
         audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && audioManager != null) {
             audioCallback = new AudioManager.AudioPlaybackCallback() {
@@ -306,6 +335,9 @@ public class SystemIslandService extends Service {
             audioCallback = null;
         }
         releaseMediaSession();
+        if (floatingOverlay != null) {
+            floatingOverlay.hide();
+        }
         super.onDestroy();
     }
 
@@ -313,6 +345,9 @@ public class SystemIslandService extends Service {
         handler.removeCallbacks(ticker);
         handler.removeCallbacks(musicRecheckRunnable);
         releaseMediaSession();
+        if (floatingOverlay != null) {
+            floatingOverlay.hide();
+        }
         stopForegroundCompat();
         stopSelf();
     }
@@ -349,6 +384,9 @@ public class SystemIslandService extends Service {
                 startForegroundSafely(stub, stubType);
             }
             releaseMediaSession();
+            if (floatingOverlay != null) {
+                floatingOverlay.hide();
+            }
             stopForegroundCompat();
             lastPostedKey = "";
             currentModel = null;
@@ -410,6 +448,33 @@ public class SystemIslandService extends Service {
         }
 
         startForegroundSafely(notification, fgsType);
+
+        // 独立顶部悬浮灵动岛：
+        // - 在 floating-island（默认）下，只要授予悬浮窗权限就 100% 独立弹出顶部胶囊；
+        // - 在 system-hybrid 下，若未获厂商白名单/Android 16 实况授权但已授予悬浮窗权限，也自动以独立悬浮胶囊兜底上岛！
+        boolean canOverlay = FloatingIslandOverlay.canDrawOverlays(this);
+        boolean wantsOverlay = "floating-island".equals(mode)
+            || ("system-hybrid".equals(mode)
+                && !IslandReminderPlugin.canPostPromotedNotifications(this)
+                && !IslandReminderPlugin.hasXiaomiFocusPermission(this));
+
+        if (floatingOverlay != null) {
+            if (canOverlay && wantsOverlay) {
+                FloatingIslandOverlay.Payload p = new FloatingIslandOverlay.Payload();
+                p.slotKey = model.slotKey;
+                p.title = model.title;
+                p.subtitle = model.subtitle;
+                p.badge = model.badge;
+                p.compactTimeText = model.compactTimeText;
+                p.shortChip = model.shortChip;
+                p.isOngoing = model.isOngoing;
+                p.isPreview = model.isPreview;
+                p.progressPercent = model.progressPercent;
+                floatingOverlay.showOrUpdate(p, !model.silentUpdate || model.isPreview);
+            } else {
+                floatingOverlay.hide();
+            }
+        }
     }
 
     private void startForegroundSafely(Notification notification, int preferredType) {
@@ -636,7 +701,7 @@ public class SystemIslandService extends Service {
         int leadMinutes = Math.max(1, prefs.getInt("leadMinutes", 15));
         boolean showOngoing = prefs.getBoolean("showOngoingCountdown", true);
         boolean alwaysShowTodayBar = prefs.getBoolean("alwaysShowTodayBar", true);
-        String islandMode = normalizeIslandMode(prefs.getString("islandMode", "system-hybrid"));
+        String islandMode = normalizeIslandMode(prefs.getString("islandMode", "floating-island"));
         String dismissedKey = prefs.getString("dismissedKey", "");
 
         // 1. 优先响应用户在设置页触发的 3 分钟真系统预览
