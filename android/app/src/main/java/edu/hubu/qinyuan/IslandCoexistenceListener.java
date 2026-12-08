@@ -95,13 +95,13 @@ public class IslandCoexistenceListener extends NotificationListenerService {
     }
 
     private boolean isIslandLikeNotification(Notification n, StatusBarNotification sbn) {
-        // 1. 媒体播放 / 通话 / 导航 / 计时器 / 闹钟等系统上岛类通知
+        // 1. 媒体播放 / 通话 / 导航 / 计时器 / 闹钟等系统上岛类通知（兼容 minSdk 22）
         String cat = n.category;
         if (Notification.CATEGORY_CALL.equals(cat)
             || Notification.CATEGORY_TRANSPORT.equals(cat)
-            || Notification.CATEGORY_NAVIGATION.equals(cat)
-            || Notification.CATEGORY_STOPWATCH.equals(cat)
-            || Notification.CATEGORY_ALARM.equals(cat)) {
+            || Notification.CATEGORY_ALARM.equals(cat)
+            || "navigation".equals(cat)
+            || "stopwatch".equals(cat)) {
             return true;
         }
 
