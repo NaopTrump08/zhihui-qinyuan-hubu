@@ -28,10 +28,11 @@ import {
   WIDGET_SKIN_PRESETS,
 } from '../constants/hubuPresets';
 import {
+  downloadAndInstallNativeApk,
   getIslandPermissionStatus,
   isAndroidNative,
-  openExternalBrowserUrl,
   openNativeCalendarIcs,
+  openSystemNotificationListenerSettings,
   openSystemNotificationSettings,
   openSystemOverlaySettings,
   requestIslandNotificationPermission,
@@ -91,9 +92,10 @@ const WIDGET_SIZE_OPTIONS: Array<{
 
 const LEAD_PRESETS = [5, 10, 15, 20, 30];
 
-const APP_VERSION = 'v1.5.1';
-const GITHUB_RELEASES_LATEST_URL =
-  'https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/latest';
+const APP_VERSION = 'v1.5.2';
+const LATEST_META_URL = 'https://naoptrump08.github.io/zhihui-qinyuan-hubu/latest.json';
+const DIRECT_LATEST_APK_URL =
+  'https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/latest/download/zhihui-qinyuan-latest.apk';
 const GITHUB_RELEASES_API_URL =
   'https://api.github.com/repos/NaopTrump08/zhihui-qinyuan-hubu/releases/latest';
 
@@ -104,8 +106,8 @@ const ISLAND_MODE_OPTIONS: Array<{
 }> = [
   {
     id: 'floating-island',
-    label: '独立顶部灵动岛（全机型免白名单·推荐）',
-    hint: '由智慧琴园 100% 独立在屏幕顶部挖孔处绘制系统级灵动岛胶囊，完全不受小米超级岛 / vivo 原子岛 / OPPO 流体云企业白名单限制，听歌不冲突；点击展开详情，上滑快速收起。需开启下方第 1 步「悬浮窗权限」。',
+    label: '挖孔左右独立灵动岛（全机型免白名单·推荐）',
+    hint: '精准贴合前置摄像头挖孔左右两翼，不挡时间与电量/WiFi；轻触从挖孔处展开交互大岛，点击外部自动收起，听歌/通话/其他应用上岛或横屏时自动收起避让。需开启下方第 1 步「悬浮窗权限」。',
   },
   {
     id: 'system-hybrid',
@@ -295,40 +297,95 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     if (checkingUpdate) return;
     setCheckingUpdate(true);
     try {
-      const controller = new AbortController();
-      const timer = window.setTimeout(() => controller.abort(), 4200);
+      let latestTag = '';
+      let directApkUrl = DIRECT_LATEST_APK_URL;
+      let apkFileName = 'zhihui-qinyuan-latest.apk';
+
+      // 1. 优先读取 GitHub Pages CDN 上的 latest.json（国内访问快、稳定）
       try {
-        const res = await fetch(GITHUB_RELEASES_API_URL, {
-          headers: { Accept: 'application/vnd.github+json' },
-          signal: controller.signal,
+        const ctrl1 = new AbortController();
+        const t1 = window.setTimeout(() => ctrl1.abort(), 3500);
+        const res = await fetch(`${LATEST_META_URL}?t=${Date.now()}`, {
+          cache: 'no-store',
+          signal: ctrl1.signal,
         });
-        window.clearTimeout(timer);
+        window.clearTimeout(t1);
         if (res.ok) {
-          const data = (await res.json()) as {
-            tag_name?: string;
-            html_url?: string;
-            assets?: Array<{ name?: string; browser_download_url?: string }>;
+          const meta = (await res.json()) as {
+            version?: string;
+            apkName?: string;
+            apkUrl?: string;
+            latestDirectUrl?: string;
           };
-          const latestTag = data.tag_name || '';
-          const apkAsset = nativeAndroid
-            ? data.assets?.find((a) => (a.name || '').toLowerCase().endsWith('.apk'))
-            : undefined;
-          const targetUrl =
-            apkAsset?.browser_download_url || data.html_url || GITHUB_RELEASES_LATEST_URL;
-          const isNewer = latestTag && latestTag.toLowerCase() !== APP_VERSION.toLowerCase();
-          onNotify(
-            isNewer
-              ? `发现新版本 ${latestTag}，正在跳转浏览器下载最新版…`
-              : `当前为 ${APP_VERSION}（GitHub 最新版 ${latestTag || APP_VERSION}），正在跳转下载页…`,
-          );
-          await openExternalBrowserUrl(targetUrl);
-          return;
+          if (meta.version) latestTag = meta.version;
+          if (meta.apkName) apkFileName = meta.apkName;
+          if (meta.apkUrl) directApkUrl = meta.apkUrl;
+          else if (meta.latestDirectUrl) directApkUrl = meta.latestDirectUrl;
         }
       } catch {
-        window.clearTimeout(timer);
+        // fallback to GitHub Releases API
       }
-      onNotify('正在跳转 GitHub 最新版发布页，下载最新版 APK 可直接覆盖安装保留课表…');
-      await openExternalBrowserUrl(GITHUB_RELEASES_LATEST_URL);
+
+      // 2. 兜底查询 GitHub Releases API 获取精确 APK 直链
+      if (!latestTag) {
+        try {
+          const ctrl2 = new AbortController();
+          const t2 = window.setTimeout(() => ctrl2.abort(), 3500);
+          const res = await fetch(GITHUB_RELEASES_API_URL, {
+            headers: { Accept: 'application/vnd.github+json' },
+            signal: ctrl2.signal,
+          });
+          window.clearTimeout(t2);
+          if (res.ok) {
+            const data = (await res.json()) as {
+              tag_name?: string;
+              assets?: Array<{ name?: string; browser_download_url?: string }>;
+            };
+            if (data.tag_name) latestTag = data.tag_name;
+            const apkAsset =
+              data.assets?.find(
+                (a) =>
+                  (a.name || '').toLowerCase().endsWith('.apk') &&
+                  !(a.name || '').toLowerCase().includes('latest'),
+              ) || data.assets?.find((a) => (a.name || '').toLowerCase().endsWith('.apk'));
+            if (apkAsset?.browser_download_url) {
+              directApkUrl = apkAsset.browser_download_url;
+              if (apkAsset.name) apkFileName = apkAsset.name;
+            }
+          }
+        } catch {
+          // 直接使用稳定直链 DIRECT_LATEST_APK_URL
+        }
+      }
+
+      const displayVer = latestTag || '最新版';
+      const isNewer = Boolean(
+        latestTag && latestTag.toLowerCase() !== APP_VERSION.toLowerCase(),
+      );
+
+      // 3. 直接自动下载 APK（绝不跳转 GitHub 网页让用户手动点）
+      const result = await downloadAndInstallNativeApk(
+        directApkUrl,
+        apkFileName,
+        displayVer,
+      );
+      if (result.started) {
+        if (nativeAndroid && result.method === 'download_manager') {
+          onNotify(
+            isNewer
+              ? `发现新版本 ${displayVer}，已开始后台自动下载（状态栏可看进度），完成后将自动拉起安装！`
+              : `已开始直链下载 ${displayVer} 最新安装包（状态栏可看进度），完成后自动拉起安装！`,
+          );
+        } else {
+          onNotify(
+            isNewer
+              ? `发现新版本 ${displayVer}，正在直接下载最新安装包…`
+              : `正在直接下载 ${displayVer} 安装包，下载完成后点击即可覆盖安装保留课表…`,
+          );
+        }
+      } else {
+        onNotify('自动下载启动失败，请检查网络连接后重试');
+      }
     } finally {
       setCheckingUpdate(false);
     }
@@ -677,7 +734,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <img src="./logo.png" alt="智慧琴园" className="brand-copyright-logo" />
           <div className="brand-copyright-body">
             <div className="brand-copyright-name">智慧琴园 · {APP_VERSION}</div>
-            <div className="brand-copyright-text">该软件著作权归@余奕铭(2556551772)所有</div>
+            <div className="brand-copyright-text">由 @卖余的鱼老板 设计开发</div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 7, flexWrap: 'wrap' }}>
               <button
                 type="button"
@@ -686,7 +743,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 onClick={handleOpenGithubUpdate}
               >
                 <Download size={12} />{' '}
-                {checkingUpdate ? '正在检查更新…' : '检查更新（GitHub 最新版）'}
+                {checkingUpdate ? '正在获取并下载…' : '检查更新（自动下载最新版）'}
               </button>
             </div>
           </div>
@@ -1295,6 +1352,22 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 onChange={(checked) => updateIsland({ alwaysShowTodayBar: checked })}
               />
             </label>
+            {nativeAndroid && (
+              <label className="neu-switch-row">
+                <div>
+                  <div style={{ fontWeight: 700, fontSize: 13.5 }}>
+                    其他应用上岛时自动收起避让
+                  </div>
+                  <div className="muted-text" style={{ fontSize: 11.5, marginTop: 2 }}>
+                    听歌、通话、横屏看视频自动收起避让；开启下方第 4 步后还可自动避让小米超级岛 / 外卖 / 打车 / 导航 / 计时器
+                  </div>
+                </div>
+                <NeumorphicSwitch
+                  checked={island.autoYieldToOtherIslands ?? true}
+                  onChange={(checked) => updateIsland({ autoYieldToOtherIslands: checked })}
+                />
+              </label>
+            )}
             <label className="neu-switch-row">
               <span>{nativeAndroid ? '开启系统后台灵动岛与通知守护' : '联动系统通知实时提醒'}</span>
               <NeumorphicSwitch
@@ -1332,8 +1405,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 }}
               >
                 {permStatus.overlayGranted
-                  ? '✓ 悬浮窗权限已开启！智慧琴园可 100% 独立在顶部挖孔处弹出灵动岛胶囊（轻触展开，上滑收起），不受小米超级岛 / 各厂商企业白名单限制。'
-                  : '小米超级岛 / 各厂商原生实况窗仅对企业白名单 App 开放；请点下方「1. 开启悬浮窗权限」，在系统页打开「显示在其他应用上层 / 显示悬浮窗」，即可让智慧琴园 100% 独立弹出顶部灵动岛！'}
+                  ? '✓ 悬浮窗权限已开启！智慧琴园已精准贴合前置摄像头左右两翼，轻触展开交互、点外部收起，听歌/通话/横屏自动避让。'
+                  : '请先点下方「1. 开启悬浮窗权限（必开）」，在系统页打开「允许显示在其他应用上层 / 显示悬浮窗」，即可在摄像头挖孔左右独立弹出可交互灵动岛！'}
               </div>
               <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap' }}>
                 <button
@@ -1393,6 +1466,86 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     ? '✓ 3. 后台保活已开启'
                     : '3. 开启后台保活（退出不掉线）'}
                 </button>
+
+                <button
+                  type="button"
+                  className={`btn btn-sm ${
+                    permStatus.coexistenceListenerGranted ? 'btn-outline' : 'btn-soft'
+                  }`}
+                  onClick={async () => {
+                    const opened = await openSystemNotificationListenerSettings();
+                    onNotify(
+                      opened
+                        ? '请找到「智慧琴园 · 灵动岛自动避让检测」并开启，即可在小米超级岛/外卖/导航/音乐上岛时自动收起避让！'
+                        : '请前往「设置 → 隐私/权限 → 通知使用权」开启智慧琴园自动避让检测',
+                    );
+                  }}
+                >
+                  {permStatus.coexistenceListenerGranted
+                    ? '✓ 4. 其他应用上岛避让已开启'
+                    : '4. 开启其他应用上岛避让（推荐）'}
+                </button>
+              </div>
+
+              {/* 挖孔灵动岛位置微调 */}
+              <div
+                style={{
+                  marginTop: 10,
+                  padding: '10px 12px',
+                  borderRadius: 12,
+                  background: 'var(--bg-recessed)',
+                  border: '1px solid var(--border-subtle)',
+                }}
+              >
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    marginBottom: 6,
+                  }}
+                >
+                  <span style={{ fontSize: 12.5, fontWeight: 800 }}>
+                    摄像头挖孔位置微调（自动适配，偏差时可微调）
+                  </span>
+                  <button
+                    type="button"
+                    className="btn-link-compact"
+                    onClick={() => updateIsland({ islandOffsetXDp: 0, islandOffsetYDp: 0 })}
+                  >
+                    归零重置
+                  </button>
+                </div>
+                <div className="form-row-2">
+                  <div>
+                    <label className="form-label">
+                      左右微调 ({island.islandOffsetXDp ?? 0}dp)
+                    </label>
+                    <input
+                      type="range"
+                      min={-40}
+                      max={40}
+                      step={1}
+                      value={island.islandOffsetXDp ?? 0}
+                      onChange={(e) => updateIsland({ islandOffsetXDp: Number(e.target.value) })}
+                      style={{ width: '100%' }}
+                    />
+                  </div>
+                  <div>
+                    <label className="form-label">
+                      上下微调 ({island.islandOffsetYDp ?? 0}dp)
+                    </label>
+                    <input
+                      type="range"
+                      min={-16}
+                      max={24}
+                      step={1}
+                      value={island.islandOffsetYDp ?? 0}
+                      onChange={(e) => updateIsland({ islandOffsetYDp: Number(e.target.value) })}
+                      style={{ width: '100%' }}
+                    />
+                  </div>
+                </div>
               </div>
             </div>
           )}
@@ -1667,7 +1820,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 onClick={handleOpenGithubUpdate}
               >
                 <Download size={13} />{' '}
-                {checkingUpdate ? '正在检查最新版…' : '检查更新 / 下载 GitHub 最新版'}
+                {checkingUpdate ? '正在自动下载最新版…' : '检查更新并自动下载最新版'}
               </button>
             </div>
           </div>
@@ -1676,7 +1829,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <img src="./logo.png" alt="智慧琴园" className="brand-copyright-logo" />
             <div className="brand-copyright-body">
               <div className="brand-copyright-name">智慧琴园 · {APP_VERSION}</div>
-              <div className="brand-copyright-text">该软件著作权归@余奕铭(2556551772)所有</div>
+              <div className="brand-copyright-text">由 @卖余的鱼老板 设计开发</div>
               <div style={{ marginTop: 6 }}>
                 <a
                   href="./privacy.html"

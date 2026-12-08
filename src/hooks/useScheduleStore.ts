@@ -76,6 +76,18 @@ export function normalizeScheduleState(
           typeof parsed.settings?.islandReminder?.alwaysShowTodayBar === 'boolean'
             ? parsed.settings.islandReminder.alwaysShowTodayBar
             : DEFAULT_SETTINGS.islandReminder.alwaysShowTodayBar,
+        autoYieldToOtherIslands:
+          typeof parsed.settings?.islandReminder?.autoYieldToOtherIslands === 'boolean'
+            ? parsed.settings.islandReminder.autoYieldToOtherIslands
+            : true,
+        islandOffsetXDp:
+          typeof parsed.settings?.islandReminder?.islandOffsetXDp === 'number'
+            ? Math.max(-80, Math.min(80, Math.round(parsed.settings.islandReminder.islandOffsetXDp)))
+            : 0,
+        islandOffsetYDp:
+          typeof parsed.settings?.islandReminder?.islandOffsetYDp === 'number'
+            ? Math.max(-24, Math.min(40, Math.round(parsed.settings.islandReminder.islandOffsetYDp)))
+            : 0,
         islandMode: normalizeIslandMode(parsed.settings?.islandReminder?.islandMode),
       },
       widget: {

@@ -4,8 +4,10 @@ import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.content.Context;
 import android.content.Intent;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.PixelFormat;
+import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
@@ -15,23 +17,30 @@ import android.provider.Settings;
 import android.text.TextUtils;
 import android.util.DisplayMetrics;
 import android.util.TypedValue;
+import android.view.DisplayCutout;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.WindowInsets;
 import android.view.WindowManager;
+import android.view.WindowMetrics;
 import android.view.animation.DecelerateInterpolator;
 import android.view.animation.OvershootInterpolator;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import java.util.List;
 
 /**
- * 智慧琴园 100% 独立系统级顶部悬浮灵动岛（绕过小米/vivo/OPPO/华为企业白名单限制）。
- * 特性：
- * 1. 基于 SYSTEM_ALERT_WINDOW (TYPE_APPLICATION_OVERLAY) 原生绘制，兼容 Android 8–16 / HyperOS 3 / OriginOS / ColorOS / MagicOS。
- * 2. 收起态（Compact Pill）专为居中挖孔屏优化：左右两翼分别显示“状态绿点+课程名”和“倒计时”，中间预留 30dp 纯黑摄像头桥接区，绝不被前摄遮挡文字。
- * 3. 轻触平滑弹簧展开为大岛卡片（Expanded Card），展示教室/节次/进度条与「打开课表 / 收起 / 本节关闭」快捷按钮；上滑即可快速收起本节提醒。
- * 4. 与音乐播放完全解耦，不抢占音频焦点、不与网易云/QQ音乐冲突。
+ * 智慧琴园 真·挖孔贴合型独立灵动岛（绕过小米/vivo/OPPO/华为企业白名单）。
+ * 核心特性：
+ * 1. Android 11+ 设置 setFitInsetsTypes(0) + LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS，
+ *    真正把胶囊绘制到物理屏幕顶部状态栏内、精准包裹前置摄像头挖孔（不再落到摄像头下方！）。
+ * 2. 读取系统 DisplayCutout 物理挖孔矩形，左右两翼严格等宽对称分布在前摄左右，
+ *    总宽度克制在状态栏中间空白安全区，绝不遮挡左侧时间与右侧 WiFi/信号/电量图标。
+ * 3. 纯黑 OLED 胶囊与物理黑孔融为一体：左侧显示状态圆点 + 精简课程名，中间无缝融合前摄，右侧显示倒计时。
+ * 4. 轻触从挖孔处平滑弹簧展开大岛卡片，点击卡片外部任意区域自动收起回挖孔胶囊，上滑快速隐藏本节提醒。
+ * 5. 支持用户在设置页微调 X/Y 偏移量，适配各种挖孔/水滴/药丸屏。
  */
 public class FloatingIslandOverlay {
     public interface Listener {
@@ -49,6 +58,20 @@ public class FloatingIslandOverlay {
         public boolean isOngoing;
         public boolean isPreview;
         public int progressPercent;
+        public int offsetXDp;
+        public int offsetYDp;
+    }
+
+    private static class CutoutGeometry {
+        int screenW;
+        int statusBarH;
+        int cutoutCenterX;
+        int cutoutCenterY;
+        int cutoutTop;
+        int cutoutBottom;
+        int cutoutW;
+        int cutoutH;
+        boolean hasCenterCutout;
     }
 
     private final Context appContext;
@@ -58,6 +81,9 @@ public class FloatingIslandOverlay {
 
     private FrameLayout rootContainer;
     private LinearLayout compactPill;
+    private LinearLayout leftWingBox;
+    private View cameraHoleSpacer;
+    private LinearLayout rightWingBox;
     private LinearLayout expandedCard;
     private WindowManager.LayoutParams layoutParams;
 
@@ -78,6 +104,8 @@ public class FloatingIslandOverlay {
     private boolean isExpanded = false;
     private String lastAnimatedSlotKey = "";
     private Payload latestPayload = null;
+    private int userOffsetXDp = 0;
+    private int userOffsetYDp = 0;
 
     private final Runnable autoCollapseTask = () -> {
         if (isAttached && isExpanded) {
@@ -101,6 +129,10 @@ public class FloatingIslandOverlay {
         }
     }
 
+    public boolean isShowing() {
+        return isAttached;
+    }
+
     public void showOrUpdate(final Payload payload, final boolean expandBriefly) {
         if (payload == null) {
             hide();
@@ -118,11 +150,20 @@ public class FloatingIslandOverlay {
             hideOnMain();
             return;
         }
+        // 横屏看视频 / 玩游戏时自动隐藏，绝不挡画面
+        if (appContext.getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE) {
+            hideOnMain();
+            return;
+        }
 
         latestPayload = payload;
+        userOffsetXDp = payload.offsetXDp;
+        userOffsetYDp = payload.offsetYDp;
+
         boolean newlyAttached = false;
         if (!isAttached) {
             ensureViewsBuilt();
+            applyCutoutGeometry();
             try {
                 windowManager.addView(rootContainer, layoutParams);
                 isAttached = true;
@@ -131,6 +172,8 @@ public class FloatingIslandOverlay {
                 isAttached = false;
                 return;
             }
+        } else {
+            applyCutoutGeometry();
         }
 
         bindPayload(payload);
@@ -142,20 +185,20 @@ public class FloatingIslandOverlay {
 
         if (newlyAttached) {
             rootContainer.setAlpha(0f);
-            rootContainer.setScaleX(0.76f);
-            rootContainer.setScaleY(0.76f);
+            rootContainer.setScaleX(0.68f);
+            rootContainer.setScaleY(0.75f);
             rootContainer.animate()
                 .alpha(1f)
                 .scaleX(1f)
                 .scaleY(1f)
-                .setDuration(300L)
-                .setInterpolator(new OvershootInterpolator(1.08f))
+                .setDuration(280L)
+                .setInterpolator(new OvershootInterpolator(1.06f))
                 .start();
         }
 
         if ((expandBriefly || payload.isPreview) && (newlyAttached || slotIsNew)) {
             setExpanded(true, !newlyAttached);
-            scheduleAutoCollapse(payload.isPreview ? 4200L : 5500L);
+            scheduleAutoCollapse(payload.isPreview ? 3800L : 5200L);
         } else {
             updateWindowPosition();
         }
@@ -180,6 +223,14 @@ public class FloatingIslandOverlay {
         rootContainer = new FrameLayout(appContext);
         rootContainer.setClipChildren(false);
         rootContainer.setClipToPadding(false);
+        // 展开状态下点击窗口外部自动收起回挖孔胶囊
+        rootContainer.setOnTouchListener((v, event) -> {
+            if (event.getActionMasked() == MotionEvent.ACTION_OUTSIDE && isExpanded) {
+                setExpanded(false, true);
+                return true;
+            }
+            return false;
+        });
 
         compactPill = buildCompactPill();
         expandedCard = buildExpandedCard();
@@ -207,77 +258,95 @@ public class FloatingIslandOverlay {
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
             overlayType,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
-                | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            buildWindowFlags(false),
             PixelFormat.TRANSLUCENT
         );
         layoutParams.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
         layoutParams.x = 0;
-        layoutParams.y = computeCompactTopOffsetPx();
+        layoutParams.y = 0;
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        // 关键：Android 11+ 必须清零 fitInsetsTypes 并使用 ALWAYS 挖孔模式，
+        // 才能把胶囊真正绘制到状态栏物理顶部、无缝包裹前置摄像头挖孔！
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            layoutParams.setFitInsetsTypes(0);
+            layoutParams.setFitInsetsSides(0);
+            layoutParams.setFitInsetsIgnoringVisibility(true);
+            layoutParams.layoutInDisplayCutoutMode =
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             layoutParams.layoutInDisplayCutoutMode =
                 WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
         }
+    }
+
+    private int buildWindowFlags(boolean expanded) {
+        int flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+            | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+            | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+            | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS;
+        if (expanded) {
+            flags |= WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH;
+        }
+        return flags;
     }
 
     private LinearLayout buildCompactPill() {
         LinearLayout pill = new LinearLayout(appContext);
         pill.setOrientation(LinearLayout.HORIZONTAL);
         pill.setGravity(Gravity.CENTER_VERTICAL);
-        pill.setPadding(dp(12), dp(6), dp(12), dp(6));
-        pill.setMinimumHeight(dp(34));
+        pill.setPadding(dp(9), 0, dp(9), 0);
 
         GradientDrawable bg = new GradientDrawable();
         bg.setShape(GradientDrawable.RECTANGLE);
-        bg.setCornerRadius(dp(18));
-        bg.setColor(Color.parseColor("#F5090B10"));
-        bg.setStroke(dp(1), Color.parseColor("#38FFFFFF"));
+        bg.setCornerRadius(dp(99));
+        bg.setColor(Color.parseColor("#FF000000"));
+        bg.setStroke(Math.max(1, dp(1) / 2), Color.parseColor("#2AFFFFFF"));
         pill.setBackground(bg);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-            pill.setElevation(dp(8));
+            pill.setElevation(dp(6));
         }
 
-        // Left wing: status dot + course name (sits cleanly to the left of center punch-hole)
-        LinearLayout leftWing = new LinearLayout(appContext);
-        leftWing.setOrientation(LinearLayout.HORIZONTAL);
-        leftWing.setGravity(Gravity.CENTER_VERTICAL);
+        // 左翼（摄像头左侧，严格等宽，贴近摄像头左缘，绝不侵入左上角时间图标）
+        leftWingBox = new LinearLayout(appContext);
+        leftWingBox.setOrientation(LinearLayout.HORIZONTAL);
+        leftWingBox.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
 
         compactDot = new View(appContext);
         GradientDrawable dotBg = new GradientDrawable();
         dotBg.setShape(GradientDrawable.OVAL);
         dotBg.setColor(Color.parseColor("#10B981"));
         compactDot.setBackground(dotBg);
-        LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(dp(7), dp(7));
-        dotLp.setMarginEnd(dp(6));
-        leftWing.addView(compactDot, dotLp);
+        LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(dp(6), dp(6));
+        dotLp.setMarginEnd(dp(4));
+        leftWingBox.addView(compactDot, dotLp);
 
         compactTitleView = new TextView(appContext);
         compactTitleView.setTextColor(Color.WHITE);
-        compactTitleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        compactTitleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
         compactTitleView.setTypeface(Typeface.DEFAULT_BOLD);
         compactTitleView.setSingleLine(true);
         compactTitleView.setEllipsize(TextUtils.TruncateAt.END);
-        compactTitleView.setMaxWidth(dp(106));
-        leftWing.addView(compactTitleView);
+        leftWingBox.addView(compactTitleView);
 
-        // Center punch-hole bridge so front camera lens blends cleanly into the black capsule
-        View notchBridge = new View(appContext);
-        LinearLayout.LayoutParams bridgeLp = new LinearLayout.LayoutParams(dp(32), dp(1));
+        // 中央摄像头物理挖孔融合区（纯黑无缝包裹前摄）
+        cameraHoleSpacer = new View(appContext);
 
-        // Right wing: live countdown chip (sits cleanly to the right of center punch-hole)
+        // 右翼（摄像头右侧，与左翼严格等宽，贴近摄像头右缘，绝不侵入右上角 WiFi/电量）
+        rightWingBox = new LinearLayout(appContext);
+        rightWingBox.setOrientation(LinearLayout.HORIZONTAL);
+        rightWingBox.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+
         compactChipView = new TextView(appContext);
         compactChipView.setTextColor(Color.parseColor("#34D399"));
-        compactChipView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        compactChipView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
         compactChipView.setTypeface(Typeface.DEFAULT_BOLD);
         compactChipView.setSingleLine(true);
-        compactChipView.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
-        compactChipView.setMinWidth(dp(46));
+        compactChipView.setEllipsize(TextUtils.TruncateAt.END);
+        rightWingBox.addView(compactChipView);
 
-        pill.addView(leftWing);
-        pill.addView(notchBridge, bridgeLp);
-        pill.addView(compactChipView);
+        pill.addView(leftWingBox, new LinearLayout.LayoutParams(dp(54), LinearLayout.LayoutParams.MATCH_PARENT));
+        pill.addView(cameraHoleSpacer, new LinearLayout.LayoutParams(dp(28), dp(1)));
+        pill.addView(rightWingBox, new LinearLayout.LayoutParams(dp(54), LinearLayout.LayoutParams.MATCH_PARENT));
 
         attachTouchBehavior(pill, true);
         return pill;
@@ -286,13 +355,13 @@ public class FloatingIslandOverlay {
     private LinearLayout buildExpandedCard() {
         LinearLayout card = new LinearLayout(appContext);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(16), dp(14), dp(16), dp(14));
+        card.setPadding(dp(16), dp(18), dp(16), dp(14));
 
         GradientDrawable bg = new GradientDrawable();
         bg.setShape(GradientDrawable.RECTANGLE);
-        bg.setCornerRadius(dp(26));
-        bg.setColor(Color.parseColor("#FA0B0F17"));
-        bg.setStroke(dp(1), Color.parseColor("#3BFFFFFF"));
+        bg.setCornerRadius(dp(28));
+        bg.setColor(Color.parseColor("#FA06080E"));
+        bg.setStroke(dp(1), Color.parseColor("#33FFFFFF"));
         card.setBackground(bg);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             card.setElevation(dp(14));
@@ -449,13 +518,11 @@ public class FloatingIslandOverlay {
 
                     case MotionEvent.ACTION_MOVE: {
                         float dy = event.getRawY() - downY;
-                        if (dy < -dp(26) && !swiped) {
+                        if (dy < -dp(24) && !swiped) {
                             swiped = true;
                             if (!isCompactTarget) {
-                                // Swipe up on expanded card collapses to compact pill first
                                 setExpanded(false, true);
                             } else if (listener != null) {
-                                // Swipe up on compact pill dismisses current course slot
                                 listener.onDismissCurrent();
                             } else {
                                 hide();
@@ -499,7 +566,7 @@ public class FloatingIslandOverlay {
         if (compactDot.getBackground() instanceof GradientDrawable) {
             ((GradientDrawable) compactDot.getBackground()).setColor(accentColor);
         }
-        compactTitleView.setText(!TextUtils.isEmpty(p.title) ? p.title : "智慧琴园");
+        compactTitleView.setText(shortenCompactTitle(p.title));
         compactChipView.setText(!TextUtils.isEmpty(p.shortChip) ? p.shortChip : "上课");
         compactChipView.setTextColor(chipColor);
 
@@ -532,6 +599,17 @@ public class FloatingIslandOverlay {
         }
     }
 
+    private static String shortenCompactTitle(String title) {
+        if (TextUtils.isEmpty(title)) return "课表";
+        String clean = title.trim();
+        int paren = clean.indexOf('(');
+        if (paren < 0) paren = clean.indexOf('（');
+        if (paren >= 2) {
+            clean = clean.substring(0, paren).trim();
+        }
+        return clean.length() > 4 ? clean.substring(0, 4) : clean;
+    }
+
     private void setExpanded(boolean expand, boolean animate) {
         if (!isAttached || rootContainer == null) return;
         mainHandler.removeCallbacks(autoCollapseTask);
@@ -553,14 +631,14 @@ public class FloatingIslandOverlay {
 
         showView.setVisibility(View.VISIBLE);
         showView.setAlpha(0f);
-        showView.setScaleX(expand ? 0.82f : 1.12f);
-        showView.setScaleY(expand ? 0.72f : 1.18f);
+        showView.setScaleX(expand ? 0.72f : 1.12f);
+        showView.setScaleY(expand ? 0.65f : 1.15f);
         showView.animate()
             .alpha(1f)
             .scaleX(1f)
             .scaleY(1f)
-            .setDuration(expand ? 280L : 220L)
-            .setInterpolator(expand ? new OvershootInterpolator(1.06f) : new DecelerateInterpolator())
+            .setDuration(expand ? 260L : 210L)
+            .setInterpolator(expand ? new OvershootInterpolator(1.05f) : new DecelerateInterpolator())
             .setListener(new AnimatorListenerAdapter() {
                 @Override
                 public void onAnimationEnd(Animator animation) {
@@ -577,9 +655,119 @@ public class FloatingIslandOverlay {
         mainHandler.postDelayed(autoCollapseTask, delayMs);
     }
 
+    private CutoutGeometry measureCutoutGeometry() {
+        CutoutGeometry g = new CutoutGeometry();
+        DisplayMetrics dm = appContext.getResources().getDisplayMetrics();
+        g.screenW = dm != null ? dm.widthPixels : dp(393);
+        g.statusBarH = getStatusBarHeightPx();
+        g.cutoutCenterX = g.screenW / 2;
+        g.cutoutW = dp(24);
+        g.cutoutH = dp(24);
+        g.cutoutTop = Math.max(dp(5), (g.statusBarH - g.cutoutH) / 2);
+        g.cutoutBottom = g.cutoutTop + g.cutoutH;
+        g.cutoutCenterY = g.cutoutTop + g.cutoutH / 2;
+        g.hasCenterCutout = true;
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && windowManager != null) {
+            try {
+                WindowMetrics metrics = windowManager.getCurrentWindowMetrics();
+                Rect bounds = metrics.getBounds();
+                if (bounds != null && bounds.width() > 0) {
+                    g.screenW = bounds.width();
+                    g.cutoutCenterX = g.screenW / 2;
+                }
+                WindowInsets insets = metrics.getWindowInsets();
+                if (insets != null) {
+                    int sbTop = insets.getInsetsIgnoringVisibility(WindowInsets.Type.statusBars()).top;
+                    if (sbTop > 0) g.statusBarH = sbTop;
+                    DisplayCutout cutout = insets.getDisplayCutout();
+                    if (cutout != null) {
+                        Rect topRect = cutout.getBoundingRectTop();
+                        if (topRect == null || topRect.isEmpty()) {
+                            List<Rect> rects = cutout.getBoundingRects();
+                            if (rects != null && !rects.isEmpty()) {
+                                topRect = rects.get(0);
+                            }
+                        }
+                        if (topRect != null && !topRect.isEmpty() && topRect.top < g.statusBarH + dp(20)) {
+                            int cx = topRect.centerX();
+                            // 仅当物理挖孔位于屏幕中央区域时贴合包裹；若在左上角则居中悬浮避让左侧时间
+                            if (cx > g.screenW * 0.34f && cx < g.screenW * 0.66f) {
+                                g.hasCenterCutout = true;
+                                g.cutoutCenterX = cx;
+                                g.cutoutTop = topRect.top;
+                                g.cutoutBottom = topRect.bottom;
+                                g.cutoutW = Math.max(dp(18), Math.min(dp(56), topRect.width()));
+                                g.cutoutH = Math.max(dp(18), Math.min(dp(36), topRect.height()));
+                                g.cutoutCenterY = topRect.centerY();
+                            } else {
+                                g.hasCenterCutout = false;
+                                g.cutoutCenterX = g.screenW / 2;
+                                g.cutoutCenterY = Math.max(dp(17), g.statusBarH / 2);
+                                g.cutoutTop = Math.max(dp(4), g.cutoutCenterY - dp(13));
+                                g.cutoutBottom = g.cutoutTop + dp(26);
+                                g.cutoutW = dp(10);
+                                g.cutoutH = dp(24);
+                            }
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {}
+        }
+        return g;
+    }
+
+    private void applyCutoutGeometry() {
+        if (compactPill == null || leftWingBox == null || cameraHoleSpacer == null || rightWingBox == null) return;
+        CutoutGeometry g = measureCutoutGeometry();
+
+        // 严格避让左侧时间栏（至少留 82dp）和右侧信号/WiFi/电量栏（至少留 90dp）
+        int maxHalfSafe = Math.min(g.cutoutCenterX - dp(82), g.screenW - g.cutoutCenterX - dp(90));
+        int camHoleW = g.hasCenterCutout ? Math.max(dp(24), g.cutoutW + dp(4)) : dp(8);
+        int wingW = Math.max(dp(44), Math.min(dp(58), maxHalfSafe - camHoleW / 2 - dp(9)));
+        int pillH = Math.max(dp(28), Math.min(Math.max(dp(30), g.statusBarH - dp(4)), g.cutoutH + dp(6)));
+
+        LinearLayout.LayoutParams leftLp = (LinearLayout.LayoutParams) leftWingBox.getLayoutParams();
+        leftLp.width = wingW;
+        leftLp.height = pillH;
+        leftWingBox.setLayoutParams(leftLp);
+
+        LinearLayout.LayoutParams holeLp = (LinearLayout.LayoutParams) cameraHoleSpacer.getLayoutParams();
+        holeLp.width = camHoleW;
+        cameraHoleSpacer.setLayoutParams(holeLp);
+
+        LinearLayout.LayoutParams rightLp = (LinearLayout.LayoutParams) rightWingBox.getLayoutParams();
+        rightLp.width = wingW;
+        rightLp.height = pillH;
+        rightWingBox.setLayoutParams(rightLp);
+
+        FrameLayout.LayoutParams pillLp = (FrameLayout.LayoutParams) compactPill.getLayoutParams();
+        pillLp.height = pillH;
+        compactPill.setLayoutParams(pillLp);
+
+        // 展开大岛时顶部锚定在挖孔顶部，内部 topPadding 刚好让前摄融入黑边顶部
+        if (expandedCard != null) {
+            int expY = Math.max(dp(4), g.cutoutTop - dp(3));
+            int topPad = Math.max(dp(16), (g.cutoutBottom - expY) + dp(8));
+            expandedCard.setPadding(dp(16), topPad, dp(16), dp(14));
+        }
+    }
+
     private void updateWindowPosition() {
         if (!isAttached || windowManager == null || rootContainer == null || layoutParams == null) return;
-        layoutParams.y = isExpanded ? computeExpandedTopOffsetPx() : computeCompactTopOffsetPx();
+        CutoutGeometry g = measureCutoutGeometry();
+        int pillH = Math.max(dp(28), Math.min(Math.max(dp(30), g.statusBarH - dp(4)), g.cutoutH + dp(6)));
+
+        layoutParams.flags = buildWindowFlags(isExpanded);
+        if (isExpanded) {
+            layoutParams.x = dp(userOffsetXDp);
+            layoutParams.y = Math.max(dp(4), g.cutoutTop - dp(3) + dp(userOffsetYDp));
+        } else {
+            int centerOffsetX = g.cutoutCenterX - (g.screenW / 2);
+            layoutParams.x = centerOffsetX + dp(userOffsetXDp);
+            layoutParams.y = Math.max(dp(2), (g.cutoutCenterY - pillH / 2) + dp(userOffsetYDp));
+        }
+
         try {
             windowManager.updateViewLayout(rootContainer, layoutParams);
         } catch (Throwable ignored) {}
@@ -592,18 +780,6 @@ public class FloatingIslandOverlay {
             if (h > 0) return h;
         }
         return dp(34);
-    }
-
-    private int computeCompactTopOffsetPx() {
-        int sb = getStatusBarHeightPx();
-        int pillH = dp(34);
-        int centered = (sb - pillH) / 2;
-        return Math.max(dp(4), centered);
-    }
-
-    private int computeExpandedTopOffsetPx() {
-        int sb = getStatusBarHeightPx();
-        return Math.max(dp(12), sb + dp(2));
     }
 
     private int getExpandedWidthPx() {

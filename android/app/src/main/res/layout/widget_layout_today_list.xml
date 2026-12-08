@@ -1,0 +1,243 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_round_mask">
+
+    <ImageView
+        android:id="@+id/widget_bg_view"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        android:scaleType="centerCrop" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:paddingLeft="12dp"
+        android:paddingTop="10dp"
+        android:paddingRight="12dp"
+        android:paddingBottom="9dp">
+
+        <!-- WakeUp 风格清爽双行顶部标题栏 -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingBottom="4dp">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/w_date_big"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:maxLines="1"
+                    android:shadowColor="#66000000"
+                    android:shadowDy="1"
+                    android:shadowRadius="2"
+                    android:text="2026/12/8"
+                    android:textColor="#F8FAFC"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/w_date_sub"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:shadowColor="#55000000"
+                    android:shadowDy="1"
+                    android:shadowRadius="2"
+                    android:text="智慧琴园 | 第15周 周二"
+                    android:textColor="#E2E8F0"
+                    android:textSize="11sp" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/w_status_pill"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/widget_pill_light"
+                android:maxLines="1"
+                android:paddingLeft="9dp"
+                android:paddingTop="4dp"
+                android:paddingRight="9dp"
+                android:paddingBottom="4dp"
+                android:text="待上 3 节"
+                android:textColor="#F8FAFC"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- 空课提示 -->
+        <TextView
+            android:id="@+id/w_empty"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:text="今日与明日暂无排课 · 享受课余时光"
+            android:textColor="#CBD5E1"
+            android:textSize="12.5sp"
+            android:visibility="gone" />
+
+        <!-- WakeUp 风格彩色半透课程卡片列表（最多 5 行，自适应填满卡片） -->
+        <LinearLayout
+            android:id="@+id/w_rows_container"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <!-- Row 0 -->
+            <FrameLayout
+                android:id="@+id/w_row_0"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_marginTop="5dp"
+                android:layout_weight="1"
+                android:visibility="gone">
+                <ImageView android:id="@+id/w_row_bg_0" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@null" android:scaleType="fitXY" android:src="@drawable/widget_wakeup_card_fill" />
+                <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@null" android:scaleType="fitXY" android:src="@drawable/widget_wakeup_card_stroke" />
+                <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center_vertical" android:orientation="horizontal" android:paddingLeft="10dp" android:paddingTop="4dp" android:paddingRight="10dp" android:paddingBottom="4dp">
+                    <LinearLayout android:layout_width="54dp" android:layout_height="wrap_content" android:orientation="vertical">
+                        <TextView android:id="@+id/w_row_t1_0" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1" android:textColor="#FFFFFF" android:textSize="11sp" android:textStyle="bold" />
+                        <TextView android:id="@+id/w_row_t2_0" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1" android:textColor="#E2FFFFFF" android:textSize="10.5sp" />
+                    </LinearLayout>
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:paddingLeft="6dp">
+                        <TextView android:id="@+id/w_row_name_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:textColor="#FFFFFF" android:textSize="13.5sp" android:textStyle="bold" />
+                        <TextView android:id="@+id/w_row_sub_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:ellipsize="end" android:maxLines="1" android:textColor="#EBFFFFFF" android:textSize="11sp" />
+                    </LinearLayout>
+                    <TextView android:id="@+id/w_row_tag_0" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1" android:paddingLeft="6dp" android:textColor="#FFFFFF" android:textSize="10.5sp" android:textStyle="bold" />
+                </LinearLayout>
+            </FrameLayout>
+
+            <!-- Row 1 -->
+            <FrameLayout
+                android:id="@+id/w_row_1"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_marginTop="5dp"
+                android:layout_weight="1"
+                android:visibility="gone">
+                <ImageView android:id="@+id/w_row_bg_1" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@null" android:scaleType="fitXY" android:src="@drawable/widget_wakeup_card_fill" />
+                <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@null" android:scaleType="fitXY" android:src="@drawable/widget_wakeup_card_stroke" />
+                <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center_vertical" android:orientation="horizontal" android:paddingLeft="10dp" android:paddingTop="4dp" android:paddingRight="10dp" android:paddingBottom="4dp">
+                    <LinearLayout android:layout_width="54dp" android:layout_height="wrap_content" android:orientation="vertical">
+                        <TextView android:id="@+id/w_row_t1_1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1" android:textColor="#FFFFFF" android:textSize="11sp" android:textStyle="bold" />
+                        <TextView android:id="@+id/w_row_t2_1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1" android:textColor="#E2FFFFFF" android:textSize="10.5sp" />
+                    </LinearLayout>
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:paddingLeft="6dp">
+                        <TextView android:id="@+id/w_row_name_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:textColor="#FFFFFF" android:textSize="13.5sp" android:textStyle="bold" />
+                        <TextView android:id="@+id/w_row_sub_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:ellipsize="end" android:maxLines="1" android:textColor="#EBFFFFFF" android:textSize="11sp" />
+                    </LinearLayout>
+                    <TextView android:id="@+id/w_row_tag_1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1" android:paddingLeft="6dp" android:textColor="#FFFFFF" android:textSize="10.5sp" android:textStyle="bold" />
+                </LinearLayout>
+            </FrameLayout>
+
+            <!-- Row 2 -->
+            <FrameLayout
+                android:id="@+id/w_row_2"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_marginTop="5dp"
+                android:layout_weight="1"
+                android:visibility="gone">
+                <ImageView android:id="@+id/w_row_bg_2" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@null" android:scaleType="fitXY" android:src="@drawable/widget_wakeup_card_fill" />
+                <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@null" android:scaleType="fitXY" android:src="@drawable/widget_wakeup_card_stroke" />
+                <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center_vertical" android:orientation="horizontal" android:paddingLeft="10dp" android:paddingTop="4dp" android:paddingRight="10dp" android:paddingBottom="4dp">
+                    <LinearLayout android:layout_width="54dp" android:layout_height="wrap_content" android:orientation="vertical">
+                        <TextView android:id="@+id/w_row_t1_2" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1" android:textColor="#FFFFFF" android:textSize="11sp" android:textStyle="bold" />
+                        <TextView android:id="@+id/w_row_t2_2" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1" android:textColor="#E2FFFFFF" android:textSize="10.5sp" />
+                    </LinearLayout>
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:paddingLeft="6dp">
+                        <TextView android:id="@+id/w_row_name_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:textColor="#FFFFFF" android:textSize="13.5sp" android:textStyle="bold" />
+                        <TextView android:id="@+id/w_row_sub_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:ellipsize="end" android:maxLines="1" android:textColor="#EBFFFFFF" android:textSize="11sp" />
+                    </LinearLayout>
+                    <TextView android:id="@+id/w_row_tag_2" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1" android:paddingLeft="6dp" android:textColor="#FFFFFF" android:textSize="10.5sp" android:textStyle="bold" />
+                </LinearLayout>
+            </FrameLayout>
+
+            <!-- Row 3 -->
+            <FrameLayout
+                android:id="@+id/w_row_3"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_marginTop="5dp"
+                android:layout_weight="1"
+                android:visibility="gone">
+                <ImageView android:id="@+id/w_row_bg_3" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@null" android:scaleType="fitXY" android:src="@drawable/widget_wakeup_card_fill" />
+                <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@null" android:scaleType="fitXY" android:src="@drawable/widget_wakeup_card_stroke" />
+                <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center_vertical" android:orientation="horizontal" android:paddingLeft="10dp" android:paddingTop="4dp" android:paddingRight="10dp" android:paddingBottom="4dp">
+                    <LinearLayout android:layout_width="54dp" android:layout_height="wrap_content" android:orientation="vertical">
+                        <TextView android:id="@+id/w_row_t1_3" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1" android:textColor="#FFFFFF" android:textSize="11sp" android:textStyle="bold" />
+                        <TextView android:id="@+id/w_row_t2_3" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1" android:textColor="#E2FFFFFF" android:textSize="10.5sp" />
+                    </LinearLayout>
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:paddingLeft="6dp">
+                        <TextView android:id="@+id/w_row_name_3" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:textColor="#FFFFFF" android:textSize="13.5sp" android:textStyle="bold" />
+                        <TextView android:id="@+id/w_row_sub_3" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:ellipsize="end" android:maxLines="1" android:textColor="#EBFFFFFF" android:textSize="11sp" />
+                    </LinearLayout>
+                    <TextView android:id="@+id/w_row_tag_3" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1" android:paddingLeft="6dp" android:textColor="#FFFFFF" android:textSize="10.5sp" android:textStyle="bold" />
+                </LinearLayout>
+            </FrameLayout>
+
+            <!-- Row 4 -->
+            <FrameLayout
+                android:id="@+id/w_row_4"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_marginTop="5dp"
+                android:layout_weight="1"
+                android:visibility="gone">
+                <ImageView android:id="@+id/w_row_bg_4" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@null" android:scaleType="fitXY" android:src="@drawable/widget_wakeup_card_fill" />
+                <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@null" android:scaleType="fitXY" android:src="@drawable/widget_wakeup_card_stroke" />
+                <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center_vertical" android:orientation="horizontal" android:paddingLeft="10dp" android:paddingTop="4dp" android:paddingRight="10dp" android:paddingBottom="4dp">
+                    <LinearLayout android:layout_width="54dp" android:layout_height="wrap_content" android:orientation="vertical">
+                        <TextView android:id="@+id/w_row_t1_4" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1" android:textColor="#FFFFFF" android:textSize="11sp" android:textStyle="bold" />
+                        <TextView android:id="@+id/w_row_t2_4" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1" android:textColor="#E2FFFFFF" android:textSize="10.5sp" />
+                    </LinearLayout>
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:paddingLeft="6dp">
+                        <TextView android:id="@+id/w_row_name_4" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:textColor="#FFFFFF" android:textSize="13.5sp" android:textStyle="bold" />
+                        <TextView android:id="@+id/w_row_sub_4" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:ellipsize="end" android:maxLines="1" android:textColor="#EBFFFFFF" android:textSize="11sp" />
+                    </LinearLayout>
+                    <TextView android:id="@+id/w_row_tag_4" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1" android:paddingLeft="6dp" android:textColor="#FFFFFF" android:textSize="10.5sp" android:textStyle="bold" />
+                </LinearLayout>
+            </FrameLayout>
+
+            <!-- 当课程很少且卡片很高时占位，防止单行卡片被拉太高 -->
+            <TextView
+                android:id="@+id/w_bottom_spacer"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:text=""
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <!-- 底部明日预告提示（如：明日还有 4 门课 ›） -->
+        <TextView
+            android:id="@+id/w_footer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="5dp"
+            android:gravity="center"
+            android:maxLines="1"
+            android:shadowColor="#66000000"
+            android:shadowDy="1"
+            android:shadowRadius="2"
+            android:text="明日还有 4 门课 ›"
+            android:textColor="#E2E8F0"
+            android:textSize="11.5sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+    </LinearLayout>
+</FrameLayout>

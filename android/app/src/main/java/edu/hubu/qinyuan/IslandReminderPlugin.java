@@ -2,19 +2,24 @@ package edu.hubu.qinyuan;
 
 import android.Manifest;
 import android.app.AlarmManager;
+import android.app.DownloadManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.database.Cursor;
 import android.graphics.BitmapFactory;
 import android.graphics.drawable.Icon;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
 import android.os.PowerManager;
 import android.provider.Settings;
 import android.view.View;
@@ -84,6 +89,7 @@ public class IslandReminderPlugin extends Plugin {
         Context ctx = getContext();
         boolean notifGranted = hasNotificationPermission(ctx);
         boolean overlayGranted = hasOverlayPermission(ctx);
+        boolean coexistenceGranted = IslandCoexistenceListener.isListenerEnabled(ctx);
         boolean xiaomiFocus = hasXiaomiFocusPermission(ctx);
         boolean exactAlarm = true;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -100,6 +106,7 @@ public class IslandReminderPlugin extends Plugin {
         JSObject ret = new JSObject();
         ret.put("notificationsGranted", notifGranted);
         ret.put("overlayGranted", overlayGranted);
+        ret.put("coexistenceListenerGranted", coexistenceGranted);
         ret.put("xiaomiFocusGranted", xiaomiFocus);
         ret.put("canScheduleExact", exactAlarm);
         ret.put("ignoringBatteryOptimizations", ignoringBattery);
@@ -161,6 +168,130 @@ public class IslandReminderPlugin extends Plugin {
         JSObject ret = new JSObject();
         ret.put("opened", opened);
         call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void openNotificationListenerSettings(PluginCall call) {
+        Context ctx = getContext();
+        boolean opened = false;
+        try {
+            Intent intent = new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            ctx.startActivity(intent);
+            opened = true;
+        } catch (Throwable ignored) {}
+        JSObject ret = new JSObject();
+        ret.put("opened", opened);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void downloadAndInstallApk(PluginCall call) {
+        final Context appCtx = getContext().getApplicationContext();
+        String url = call.getString(
+            "url",
+            "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/latest/download/zhihui-qinyuan-latest.apk"
+        );
+        String rawName = call.getString("fileName", "zhihui-qinyuan-latest.apk");
+        String versionLabel = call.getString("versionLabel", "最新版");
+
+        if (url == null || (!url.startsWith("https://") && !url.startsWith("http://"))) {
+            url = "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/latest/download/zhihui-qinyuan-latest.apk";
+        }
+        final String safeName = (rawName != null && rawName.endsWith(".apk"))
+            ? rawName.replaceAll("[^a-zA-Z0-9._-]", "_")
+            : "zhihui-qinyuan-latest.apk";
+
+        boolean started = false;
+        String method = "download_manager";
+
+        try {
+            DownloadManager dm = (DownloadManager) appCtx.getSystemService(Context.DOWNLOAD_SERVICE);
+            File dlDir = appCtx.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+            if (dm != null && dlDir != null) {
+                if (!dlDir.exists()) {
+                    dlDir.mkdirs();
+                }
+                final File targetFile = new File(dlDir, safeName);
+                if (targetFile.exists()) {
+                    targetFile.delete();
+                }
+
+                DownloadManager.Request req = new DownloadManager.Request(Uri.parse(url));
+                req.setTitle("智慧琴园 " + versionLabel + " 更新包");
+                req.setDescription("正在自动下载最新版安装包，完成后自动安装");
+                req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                req.setMimeType("application/vnd.android.package-archive");
+                req.setAllowedOverMetered(true);
+                req.setAllowedOverRoaming(true);
+                req.setDestinationInExternalFilesDir(appCtx, Environment.DIRECTORY_DOWNLOADS, safeName);
+
+                final long downloadId = dm.enqueue(req);
+                started = true;
+
+                BroadcastReceiver receiver = new BroadcastReceiver() {
+                    @Override
+                    public void onReceive(Context context, Intent intent) {
+                        long completedId = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L);
+                        if (completedId != downloadId) return;
+                        try {
+                            appCtx.unregisterReceiver(this);
+                        } catch (Throwable ignored) {}
+
+                        boolean ok = false;
+                        try {
+                            DownloadManager.Query q = new DownloadManager.Query().setFilterById(downloadId);
+                            try (Cursor c = dm.query(q)) {
+                                if (c != null && c.moveToFirst()) {
+                                    int statusIdx = c.getColumnIndex(DownloadManager.COLUMN_STATUS);
+                                    if (statusIdx >= 0 && c.getInt(statusIdx) == DownloadManager.STATUS_SUCCESSFUL) {
+                                        ok = true;
+                                    }
+                                }
+                            }
+                        } catch (Throwable ignored) {}
+
+                        if (ok && targetFile.exists()) {
+                            launchApkInstaller(appCtx, targetFile);
+                        }
+                    }
+                };
+                IntentFilter filter = new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    appCtx.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED);
+                } else {
+                    appCtx.registerReceiver(receiver, filter);
+                }
+            }
+        } catch (Throwable ignored) {
+            started = false;
+        }
+
+        if (!started) {
+            // 兜底：直接用系统浏览器打开 .apk 直链（直接触发下载而非打开网页）
+            method = "browser_direct";
+            try {
+                Intent browser = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                browser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                appCtx.startActivity(browser);
+                started = true;
+            } catch (Throwable ignored) {}
+        }
+
+        JSObject ret = new JSObject();
+        ret.put("started", started);
+        ret.put("method", method);
+        call.resolve(ret);
+    }
+
+    private static void launchApkInstaller(Context ctx, File apkFile) {
+        try {
+            Uri apkUri = FileProvider.getUriForFile(ctx, ctx.getPackageName() + ".fileprovider", apkFile);
+            Intent install = new Intent(Intent.ACTION_VIEW);
+            install.setDataAndType(apkUri, "application/vnd.android.package-archive");
+            install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            ctx.startActivity(install);
+        } catch (Throwable ignored) {}
     }
 
     @PluginMethod
@@ -297,7 +428,10 @@ public class IslandReminderPlugin extends Plugin {
         int leadMinutes = call.getInt("leadMinutes", 15);
         boolean showOngoingCountdown = call.getBoolean("showOngoingCountdown", true);
         boolean alwaysShowTodayBar = call.getBoolean("alwaysShowTodayBar", true);
-        String islandMode = call.getString("islandMode", "system-hybrid");
+        boolean autoYieldToOtherIslands = call.getBoolean("autoYieldToOtherIslands", true);
+        int islandOffsetXDp = call.getInt("islandOffsetXDp", 0);
+        int islandOffsetYDp = call.getInt("islandOffsetYDp", 0);
+        String islandMode = call.getString("islandMode", "floating-island");
         String semesterStartMonday = call.getString("semesterStartMonday", "2026-09-07");
         int maxWeeks = call.getInt("maxWeeks", 20);
         int currentWeek = call.getInt("currentWeek", 1);
@@ -313,6 +447,9 @@ public class IslandReminderPlugin extends Plugin {
         ed.putInt("leadMinutes", Math.max(1, leadMinutes));
         ed.putBoolean("showOngoingCountdown", showOngoingCountdown);
         ed.putBoolean("alwaysShowTodayBar", alwaysShowTodayBar);
+        ed.putBoolean("autoYieldToOtherIslands", autoYieldToOtherIslands);
+        ed.putInt("islandOffsetXDp", Math.max(-80, Math.min(80, islandOffsetXDp)));
+        ed.putInt("islandOffsetYDp", Math.max(-24, Math.min(40, islandOffsetYDp)));
         ed.putString("islandMode", SystemIslandService.normalizeIslandMode(islandMode));
         ed.putString("semesterStartMonday", semesterStartMonday != null ? semesterStartMonday : "");
         ed.putInt("maxWeeks", Math.max(1, maxWeeks));

@@ -25,6 +25,7 @@ import android.text.StaticLayout;
 import android.text.TextPaint;
 import android.text.TextUtils;
 import android.util.SizeF;
+import android.view.View;
 import android.widget.RemoteViews;
 import java.io.File;
 import java.text.SimpleDateFormat;
@@ -196,17 +197,8 @@ public class TodayScheduleWidgetProvider extends AppWidgetProvider {
         int minWidthDp = options != null ? options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, (int) defW) : (int) defW;
         int minHeightDp = options != null ? options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0) : 0;
         int maxHeightDp = options != null ? options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0) : 0;
-        int portraitHeightDp;
-        if (minHeightDp > 60 && maxHeightDp > 60) {
-            // 小米 HyperOS 等桌面常把 MAX_HEIGHT 算入图标标签留白，避免纵向偏高导致显示留边
-            portraitHeightDp = (maxHeightDp > minHeightDp * 1.25f) ? minHeightDp : maxHeightDp;
-        } else if (minHeightDp > 60) {
-            portraitHeightDp = minHeightDp;
-        } else if (maxHeightDp > 60) {
-            portraitHeightDp = maxHeightDp;
-        } else {
-            portraitHeightDp = (int) defH;
-        }
+        // 竖屏桌面真实高度在 Android AppWidget 规范中对应 OPTION_APPWIDGET_MAX_HEIGHT
+        int portraitHeightDp = maxHeightDp > 60 ? maxHeightDp : (minHeightDp > 60 ? minHeightDp : (int) defH);
         if (minWidthDp < 80) minWidthDp = (int) defW;
         if (portraitHeightDp < 80) portraitHeightDp = (int) defH;
 
@@ -217,6 +209,28 @@ public class TodayScheduleWidgetProvider extends AppWidgetProvider {
         manager.updateAppWidget(appWidgetId, views);
     }
 
+    private static final int[] ROW_IDS = new int[]{
+        R.id.w_row_0, R.id.w_row_1, R.id.w_row_2, R.id.w_row_3, R.id.w_row_4
+    };
+    private static final int[] ROW_BG_IDS = new int[]{
+        R.id.w_row_bg_0, R.id.w_row_bg_1, R.id.w_row_bg_2, R.id.w_row_bg_3, R.id.w_row_bg_4
+    };
+    private static final int[] ROW_T1_IDS = new int[]{
+        R.id.w_row_t1_0, R.id.w_row_t1_1, R.id.w_row_t1_2, R.id.w_row_t1_3, R.id.w_row_t1_4
+    };
+    private static final int[] ROW_T2_IDS = new int[]{
+        R.id.w_row_t2_0, R.id.w_row_t2_1, R.id.w_row_t2_2, R.id.w_row_t2_3, R.id.w_row_t2_4
+    };
+    private static final int[] ROW_NAME_IDS = new int[]{
+        R.id.w_row_name_0, R.id.w_row_name_1, R.id.w_row_name_2, R.id.w_row_name_3, R.id.w_row_name_4
+    };
+    private static final int[] ROW_SUB_IDS = new int[]{
+        R.id.w_row_sub_0, R.id.w_row_sub_1, R.id.w_row_sub_2, R.id.w_row_sub_3, R.id.w_row_sub_4
+    };
+    private static final int[] ROW_TAG_IDS = new int[]{
+        R.id.w_row_tag_0, R.id.w_row_tag_1, R.id.w_row_tag_2, R.id.w_row_tag_3, R.id.w_row_tag_4
+    };
+
     private static RemoteViews buildRemoteViewsForDp(
         Context context,
         int appWidgetId,
@@ -226,24 +240,165 @@ public class TodayScheduleWidgetProvider extends AppWidgetProvider {
         float heightDp,
         boolean clipBgRounded
     ) {
-        // 等比统一缩放：严格保持 widthDp:heightDp 比例不变，配合前景 fitCenter 彻底杜绝文字与圆点拉伸
         float safeW = Math.max(96f, widthDp);
         float safeH = Math.max(96f, heightDp);
-        float maxScaleArea = (float) Math.sqrt(390_000.0 / (safeW * safeH));
-        float maxScaleDim = 860f / Math.max(safeW, safeH);
-        float scale = Math.max(1.2f, Math.min(2.6f, Math.min(maxScaleArea, maxScaleDim)));
-
-        int bmpW = Math.max(180, Math.round(safeW * scale));
-        int bmpH = Math.max(160, Math.round(safeH * scale));
-        int bgW = Math.max(160, Math.round(bmpW * 0.72f));
-        int bgH = Math.max(150, Math.round(bmpH * 0.72f));
-
+        float bgScale = Math.max(1.1f, Math.min(2.0f, (float) Math.sqrt(260_000.0 / (safeW * safeH))));
+        int bgW = Math.max(180, Math.round(safeW * bgScale));
+        int bgH = Math.max(160, Math.round(safeH * bgScale));
         Bitmap bgBmp = drawBackgroundBitmap(context, data, bgW, bgH, safeW, clipBgRounded);
-        Bitmap fgBmp = drawForegroundBitmap(data, style, bmpW, bmpH, safeW, clipBgRounded);
 
-        RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_today_schedule);
-        views.setImageViewBitmap(R.id.widget_bg_view, bgBmp);
-        views.setImageViewBitmap(R.id.widget_canvas_view, fgBmp);
+        int mainTextColor = data.isLightText ? Color.parseColor("#F8FAFC") : Color.parseColor("#0F172A");
+        int subTextColor = data.isLightText ? Color.parseColor("#E2E8F0") : Color.parseColor("#334155");
+        int pillBgRes = data.isLightText ? R.drawable.widget_pill_light : R.drawable.widget_pill_dark;
+
+        RemoteViews views;
+        if (style == WidgetStyle.SPOTLIGHT_2X2) {
+            views = new RemoteViews(context.getPackageName(), R.layout.widget_layout_spotlight);
+            views.setImageViewBitmap(R.id.widget_bg_view, bgBmp);
+            views.setInt(R.id.w_dot, "setColorFilter", data.accentColor);
+            views.setTextViewText(R.id.w_date, data.datePillText);
+            views.setTextColor(R.id.w_date, mainTextColor);
+            views.setTextViewText(R.id.w_status_pill, data.statusPillText);
+            views.setTextColor(R.id.w_status_pill, mainTextColor);
+            views.setInt(R.id.w_status_pill, "setBackgroundResource", pillBgRes);
+
+            if (TextUtils.isEmpty(data.spotlightName)) {
+                views.setViewVisibility(R.id.w_spot_content, View.GONE);
+                views.setViewVisibility(R.id.w_empty, View.VISIBLE);
+                views.setTextColor(R.id.w_empty, subTextColor);
+            } else {
+                views.setViewVisibility(R.id.w_empty, View.GONE);
+                views.setViewVisibility(R.id.w_spot_content, View.VISIBLE);
+                views.setInt(R.id.w_spot_badge_bg, "setColorFilter", data.accentColor);
+                views.setInt(R.id.w_spot_badge_bg, "setImageAlpha", data.isLightText ? 68 : 42);
+                views.setTextViewText(
+                    R.id.w_spot_badge,
+                    !TextUtils.isEmpty(data.spotlightStatus) ? data.spotlightStatus : "下一节"
+                );
+                views.setTextColor(R.id.w_spot_badge, data.accentColor);
+                views.setTextViewText(R.id.w_spot_name, data.spotlightName);
+                views.setTextColor(R.id.w_spot_name, mainTextColor);
+                views.setTextViewText(
+                    R.id.w_spot_meta,
+                    !TextUtils.isEmpty(data.spotlightMeta) ? data.spotlightMeta : ""
+                );
+                views.setTextColor(R.id.w_spot_meta, subTextColor);
+                views.setViewVisibility(
+                    R.id.w_spot_meta,
+                    TextUtils.isEmpty(data.spotlightMeta) ? View.GONE : View.VISIBLE
+                );
+                views.setTextViewText(
+                    R.id.w_spot_loc,
+                    !TextUtils.isEmpty(data.spotlightLoc) ? data.spotlightLoc : ""
+                );
+                views.setTextColor(R.id.w_spot_loc, mainTextColor);
+            }
+        } else if (style == WidgetStyle.WEEK_GRID) {
+            views = new RemoteViews(context.getPackageName(), R.layout.widget_layout_week_grid);
+            views.setImageViewBitmap(R.id.widget_bg_view, bgBmp);
+            views.setInt(R.id.w_dot, "setColorFilter", data.accentColor);
+            views.setTextViewText(R.id.w_date, "第" + data.currentWeek + "周 · 本周课表");
+            views.setTextColor(R.id.w_date, mainTextColor);
+            views.setTextViewText(R.id.w_status_pill, WEEKDAY_NAMES[clampInt(data.isoToday - 1, 0, 6)]);
+            views.setTextColor(R.id.w_status_pill, mainTextColor);
+            views.setInt(R.id.w_status_pill, "setBackgroundResource", pillBgRes);
+
+            float gridW = Math.max(120f, safeW - 16f);
+            float gridH = Math.max(120f, safeH - 42f);
+            float maxScaleArea = (float) Math.sqrt(360_000.0 / (gridW * gridH));
+            float maxScaleDim = 820f / Math.max(gridW, gridH);
+            float scale = Math.max(1.2f, Math.min(2.4f, Math.min(maxScaleArea, maxScaleDim)));
+            int bmpW = Math.max(180, Math.round(gridW * scale));
+            int bmpH = Math.max(160, Math.round(gridH * scale));
+            Bitmap fgBmp = drawForegroundBitmap(data, WidgetStyle.WEEK_GRID, bmpW, bmpH, gridW, false);
+            views.setImageViewBitmap(R.id.widget_canvas_view, fgBmp);
+        } else {
+            // TODAY_MEDIUM & TODAY_LARGE：WakeUp 同款原生矢量自适应彩色半透卡片列表（绝不拉伸、无黑边）
+            views = new RemoteViews(context.getPackageName(), R.layout.widget_layout_today_list);
+            views.setImageViewBitmap(R.id.widget_bg_view, bgBmp);
+
+            Calendar cal = Calendar.getInstance();
+            String bigDate = cal.get(Calendar.YEAR) + "/" + (cal.get(Calendar.MONTH) + 1) + "/" + cal.get(Calendar.DAY_OF_MONTH);
+            String subDate = "智慧琴园 | 第" + data.currentWeek + "周 " + WEEKDAY_NAMES[clampInt(data.isoToday - 1, 0, 6)];
+            views.setTextViewText(R.id.w_date_big, bigDate);
+            views.setTextColor(R.id.w_date_big, mainTextColor);
+            views.setTextViewText(R.id.w_date_sub, subDate);
+            views.setTextColor(R.id.w_date_sub, subTextColor);
+            views.setTextViewText(R.id.w_status_pill, data.statusPillText);
+            views.setTextColor(R.id.w_status_pill, mainTextColor);
+            views.setInt(R.id.w_status_pill, "setBackgroundResource", pillBgRes);
+
+            int maxRows = (style == WidgetStyle.TODAY_LARGE || safeH >= 245f)
+                ? (safeH >= 310f ? 5 : 4)
+                : (safeH >= 185f ? 3 : 2);
+            List<WidgetItemModel> visible = selectVisibleTodayRows(data.items, maxRows);
+
+            if (visible.isEmpty()) {
+                views.setViewVisibility(R.id.w_rows_container, View.GONE);
+                views.setViewVisibility(R.id.w_empty, View.VISIBLE);
+                views.setTextColor(R.id.w_empty, subTextColor);
+            } else {
+                views.setViewVisibility(R.id.w_empty, View.GONE);
+                views.setViewVisibility(R.id.w_rows_container, View.VISIBLE);
+                for (int i = 0; i < ROW_IDS.length; i++) {
+                    if (i < visible.size()) {
+                        WidgetItemModel item = visible.get(i);
+                        views.setViewVisibility(ROW_IDS[i], View.VISIBLE);
+
+                        int cardColor = toWakeUpGlassCardColor(item.accentColor);
+                        int cardAlpha = item.isFinished ? 130 : (data.hasCustomBg ? 202 : 216);
+                        views.setInt(ROW_BG_IDS[i], "setColorFilter", cardColor);
+                        views.setInt(ROW_BG_IDS[i], "setImageAlpha", cardAlpha);
+
+                        String s1 = (item.startSection > 0 ? (item.startSection + "  ") : "") + safeText(item.startTime);
+                        String s2 = (item.endSection > 0 ? (item.endSection + "  ") : "") + safeText(item.endTime);
+                        views.setTextViewText(ROW_T1_IDS[i], s1);
+                        views.setTextViewText(ROW_T2_IDS[i], s2);
+                        views.setTextViewText(ROW_NAME_IDS[i], safeText(item.name));
+
+                        StringBuilder sub = new StringBuilder();
+                        if (!TextUtils.isEmpty(item.location)) {
+                            sub.append("◎ ").append(item.location);
+                        }
+                        if (!TextUtils.isEmpty(item.teacher) && !"待定".equals(item.teacher)) {
+                            if (sub.length() > 0) sub.append("  ");
+                            sub.append("· ").append(item.teacher);
+                        }
+                        views.setTextViewText(ROW_SUB_IDS[i], sub.toString());
+
+                        String tagText = item.isOngoing
+                            ? "上课中"
+                            : (item.isFinished ? "已结束" : (data.isTomorrowMode ? "明日" : ""));
+                        views.setTextViewText(ROW_TAG_IDS[i], tagText);
+                        views.setViewVisibility(
+                            ROW_TAG_IDS[i],
+                            TextUtils.isEmpty(tagText) ? View.GONE : View.VISIBLE
+                        );
+                    } else {
+                        views.setViewVisibility(ROW_IDS[i], View.GONE);
+                    }
+                }
+                // 若课程很少而卡片较高，启用底部留白占位避免单卡被拉得过胖
+                boolean needSpacer = (visible.size() <= 1 && safeH >= 150f)
+                    || (visible.size() == 2 && safeH >= 235f);
+                views.setViewVisibility(R.id.w_bottom_spacer, needSpacer ? View.VISIBLE : View.GONE);
+            }
+
+            // 底部明日预告（类似图三 WakeUp：明日还有 4 门课 ›）
+            String footerText = "";
+            if (!data.isTomorrowMode && !data.tomorrowItems.isEmpty()) {
+                footerText = "明日还有 " + data.tomorrowItems.size() + " 门课 ›";
+            } else if (data.items.size() > visible.size()) {
+                footerText = "今日共 " + data.items.size() + " 门课 · 点击查看全部 ›";
+            }
+            if (!TextUtils.isEmpty(footerText)) {
+                views.setViewVisibility(R.id.w_footer, View.VISIBLE);
+                views.setTextViewText(R.id.w_footer, footerText);
+                views.setTextColor(R.id.w_footer, subTextColor);
+            } else {
+                views.setViewVisibility(R.id.w_footer, View.GONE);
+            }
+        }
 
         Intent launch = new Intent(context, MainActivity.class);
         launch.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
@@ -255,6 +410,18 @@ public class TodayScheduleWidgetProvider extends AppWidgetProvider {
         );
         views.setOnClickPendingIntent(R.id.widget_root, pi);
         return views;
+    }
+
+    private static int toWakeUpGlassCardColor(int baseColor) {
+        float[] hsl = new float[3];
+        colorToHsl(baseColor, hsl);
+        float sat = Math.max(0.55f, Math.min(0.84f, hsl[1]));
+        float light = Math.max(0.40f, Math.min(0.54f, hsl[2]));
+        return hslToColor(hsl[0], sat, light);
+    }
+
+    private static String safeText(String s) {
+        return s != null ? s : "";
     }
 
     private static Bitmap drawBackgroundBitmap(
@@ -750,11 +917,8 @@ public class TodayScheduleWidgetProvider extends AppWidgetProvider {
         int height,
         float dp
     ) {
-        float padH = 10f * dp;
-        float padV = 10f * dp;
-        String headerLeft = "第" + data.currentWeek + "周 · 本周课表";
-        String headerRight = WEEKDAY_NAMES[clampInt(data.isoToday - 1, 0, 6)];
-        float gridTop = drawTopHeader(canvas, data, width, dp, padH + 2f * dp, padV, headerLeft, headerRight);
+        float padH = 4f * dp;
+        float gridTop = 2f * dp;
 
         boolean hasWeekendCourse = false;
         int maxSec = 10;

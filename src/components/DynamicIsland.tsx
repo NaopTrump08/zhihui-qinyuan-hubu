@@ -94,7 +94,10 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({
       leadMinutes: settings.leadMinutes,
       showOngoingCountdown: settings.showOngoingCountdown,
       alwaysShowTodayBar: settings.alwaysShowTodayBar ?? true,
-      islandMode: settings.islandMode || 'system-hybrid',
+      autoYieldToOtherIslands: settings.autoYieldToOtherIslands ?? true,
+      islandOffsetXDp: settings.islandOffsetXDp ?? 0,
+      islandOffsetYDp: settings.islandOffsetYDp ?? 0,
+      islandMode: settings.islandMode || 'floating-island',
       semesterStartMonday,
       maxWeeks,
       currentWeek,
@@ -113,6 +116,9 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({
     settings.leadMinutes,
     settings.showOngoingCountdown,
     settings.alwaysShowTodayBar,
+    settings.autoYieldToOtherIslands,
+    settings.islandOffsetXDp,
+    settings.islandOffsetYDp,
     settings.islandMode,
   ]);
 

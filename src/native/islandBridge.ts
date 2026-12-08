@@ -22,6 +22,7 @@ export interface IslandTriggerPayload {
 export interface IslandPermissionStatus {
   notificationsGranted: boolean;
   overlayGranted?: boolean;
+  coexistenceListenerGranted?: boolean;
   xiaomiFocusGranted?: boolean;
   canScheduleExact: boolean;
   ignoringBatteryOptimizations?: boolean;
@@ -39,6 +40,9 @@ export interface IslandDaemonSyncOptions {
   leadMinutes: number;
   showOngoingCountdown: boolean;
   alwaysShowTodayBar: boolean;
+  autoYieldToOtherIslands?: boolean;
+  islandOffsetXDp?: number;
+  islandOffsetYDp?: number;
   islandMode: IslandDisplayMode;
   semesterStartMonday: string;
   maxWeeks: number;
@@ -54,6 +58,12 @@ export interface IslandReminderPlugin {
   }>;
   checkPermissionsStatus(): Promise<IslandPermissionStatus>;
   openOverlaySettings(): Promise<{ opened: boolean }>;
+  openNotificationListenerSettings(): Promise<{ opened: boolean }>;
+  downloadAndInstallApk(options: {
+    url: string;
+    fileName?: string;
+    versionLabel?: string;
+  }): Promise<{ started: boolean; method?: string }>;
   openExternalUrl(options: { url: string }): Promise<{ opened: boolean }>;
   openNotificationChannelSettings(): Promise<{ opened: boolean }>;
   requestIgnoreBatteryOptimizations(): Promise<{ opened: boolean }>;
@@ -118,6 +128,48 @@ export async function openSystemOverlaySettings(): Promise<boolean> {
     return Boolean(res.opened);
   } catch {
     return false;
+  }
+}
+
+export async function openSystemNotificationListenerSettings(): Promise<boolean> {
+  if (!isAndroidApp()) return false;
+  try {
+    const res = await IslandReminder.openNotificationListenerSettings();
+    return Boolean(res.opened);
+  } catch {
+    return false;
+  }
+}
+
+export async function downloadAndInstallNativeApk(
+  url: string,
+  fileName?: string,
+  versionLabel?: string,
+): Promise<{ started: boolean; method?: string }> {
+  if (isAndroidApp()) {
+    try {
+      const res = await IslandReminder.downloadAndInstallApk({
+        url,
+        fileName,
+        versionLabel,
+      });
+      if (res.started) return res;
+    } catch {
+      // fall through
+    }
+  }
+  try {
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName || 'zhihui-qinyuan-latest.apk';
+    a.rel = 'noopener noreferrer';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    return { started: true, method: 'web_direct' };
+  } catch {
+    window.location.href = url;
+    return { started: true, method: 'web_redirect' };
   }
 }
 

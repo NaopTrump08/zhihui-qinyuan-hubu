@@ -328,7 +328,7 @@ export function App() {
             }}
           />
           <footer className="app-copyright-footer" style={{ marginTop: 14 }}>
-            该软件著作权归@余奕铭(2556551772)所有
+            卖余的鱼老板
           </footer>
         </div>
       </div>
@@ -513,7 +513,7 @@ export function App() {
         </div>
         {activeTab !== 'week' && (
           <footer className="app-copyright-footer">
-            该软件著作权归@余奕铭(2556551772)所有
+            卖余的鱼老板
           </footer>
         )}
       </main>

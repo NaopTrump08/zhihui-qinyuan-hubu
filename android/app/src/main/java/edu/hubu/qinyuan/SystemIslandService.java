@@ -9,6 +9,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ServiceInfo;
+import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.drawable.Icon;
@@ -47,6 +48,7 @@ public class SystemIslandService extends Service {
     public static final String ACTION_SHOW = "edu.hubu.qinyuan.ISLAND_SHOW";
     public static final String ACTION_DISMISS = "edu.hubu.qinyuan.ISLAND_DISMISS";
     public static final String ACTION_STOP_ALL = "edu.hubu.qinyuan.ISLAND_STOP_ALL";
+    public static final String ACTION_COEXISTENCE_CHANGED = "edu.hubu.qinyuan.ISLAND_COEXISTENCE_CHANGED";
 
     private MediaSession mediaSession;
     private FloatingIslandOverlay floatingOverlay;
@@ -70,8 +72,8 @@ public class SystemIslandService extends Service {
     private final Runnable musicRecheckRunnable = new Runnable() {
         @Override
         public void run() {
-            boolean musicNow = isExternalMusicPlaying();
-            if (musicNow != lastMusicActive) {
+            boolean occupiedNow = isOtherAppOccupyingIsland();
+            if (occupiedNow != lastMusicActive) {
                 evaluateAndRender(true);
             }
         }
@@ -224,7 +226,9 @@ public class SystemIslandService extends Service {
                 public void onPlaybackConfigChanged(List<AudioPlaybackConfiguration> configs) {
                     super.onPlaybackConfigChanged(configs);
                     handler.removeCallbacks(musicRecheckRunnable);
-                    handler.postDelayed(musicRecheckRunnable, 280L);
+                    // 音乐开始时立即避让（180ms），切歌/暂停时延迟 1.4s 再恢复防闪烁
+                    boolean activeNow = isOtherAppOccupyingIsland();
+                    handler.postDelayed(musicRecheckRunnable, activeNow ? 180L : 1400L);
                 }
             };
             try {
@@ -247,6 +251,16 @@ public class SystemIslandService extends Service {
         if (ACTION_STOP_ALL.equals(action)) {
             shutdownCleanly();
             return START_NOT_STICKY;
+        }
+
+        if (ACTION_COEXISTENCE_CHANGED.equals(action)) {
+            handler.removeCallbacks(musicRecheckRunnable);
+            if (currentModel != null) {
+                renderActiveModel(currentModel);
+            } else {
+                evaluateAndRender(true);
+            }
+            return START_STICKY;
         }
 
         if (ACTION_DISMISS.equals(action)) {
@@ -352,16 +366,40 @@ public class SystemIslandService extends Service {
         stopSelf();
     }
 
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        if (currentModel != null) {
+            renderActiveModel(currentModel);
+        }
+    }
+
     private boolean isExternalMusicPlaying() {
         if (audioManager == null) {
             audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
         }
         if (audioManager == null) return false;
         try {
-            return audioManager.isMusicActive();
-        } catch (Throwable ignored) {
-            return false;
+            if (audioManager.isMusicActive()) return true;
+            int audioMode = audioManager.getMode();
+            if (audioMode == AudioManager.MODE_IN_CALL
+                || audioMode == AudioManager.MODE_IN_COMMUNICATION
+                || audioMode == AudioManager.MODE_RINGTONE) {
+                return true;
+            }
+        } catch (Throwable ignored) {}
+        return false;
+    }
+
+    private boolean isOtherAppOccupyingIsland() {
+        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        boolean autoYield = prefs.getBoolean("autoYieldToOtherIslands", true);
+        if (!autoYield) return false;
+        if (getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE) {
+            return true;
         }
+        if (isExternalMusicPlaying()) return true;
+        return IslandCoexistenceListener.isOtherAppIslandActive();
     }
 
     private void evaluateAndRender(boolean fromTicker) {
@@ -413,7 +451,7 @@ public class SystemIslandService extends Service {
     private void renderActiveModel(IslandRenderModel model) {
         currentModel = model;
         String mode = normalizeIslandMode(model.islandMode);
-        lastMusicActive = isExternalMusicPlaying();
+        lastMusicActive = isOtherAppOccupyingIsland();
 
         // Android 16 实况通知 / 原子岛（system-hybrid）必须使用非 MediaStyle 的 ProgressStyle/BigText 实况通道，
         // 因为 MediaStyle 会被系统从状态栏实况胶囊（Promoted Live Updates）和部分厂商原子岛降级排除。
@@ -459,7 +497,9 @@ public class SystemIslandService extends Service {
                 && !IslandReminderPlugin.hasXiaomiFocusPermission(this));
 
         if (floatingOverlay != null) {
-            if (canOverlay && wantsOverlay) {
+            boolean shouldYield = lastMusicActive && !model.isPreview;
+            if (canOverlay && wantsOverlay && !shouldYield) {
+                SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
                 FloatingIslandOverlay.Payload p = new FloatingIslandOverlay.Payload();
                 p.slotKey = model.slotKey;
                 p.title = model.title;
@@ -470,6 +510,8 @@ public class SystemIslandService extends Service {
                 p.isOngoing = model.isOngoing;
                 p.isPreview = model.isPreview;
                 p.progressPercent = model.progressPercent;
+                p.offsetXDp = prefs.getInt("islandOffsetXDp", 0);
+                p.offsetYDp = prefs.getInt("islandOffsetYDp", 0);
                 floatingOverlay.showOrUpdate(p, !model.silentUpdate || model.isPreview);
             } else {
                 floatingOverlay.hide();

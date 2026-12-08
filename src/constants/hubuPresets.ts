@@ -308,6 +308,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
     enableSystemNotification: true,
     alwaysShowTodayBar: true,
     islandMode: 'floating-island',
+    autoYieldToOtherIslands: true,
+    islandOffsetXDp: 0,
+    islandOffsetYDp: 0,
   },
   widget: {
     size: 'medium',

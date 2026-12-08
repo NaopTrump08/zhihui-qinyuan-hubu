@@ -19,6 +19,12 @@ export interface IslandReminderSettings {
   alwaysShowTodayBar?: boolean;
   /** 安卓系统级上岛渲染引擎 */
   islandMode?: IslandDisplayMode;
+  /** 其他应用（听歌/通话/小米超级岛/导航/横屏）上岛时自动收起避让 */
+  autoYieldToOtherIslands?: boolean;
+  /** 顶部挖孔灵动岛水平微调偏移 (dp) */
+  islandOffsetXDp?: number;
+  /** 顶部挖孔灵动岛垂直微调偏移 (dp) */
+  islandOffsetYDp?: number;
 }
 
 export interface WidgetSettings {

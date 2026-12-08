@@ -38,6 +38,19 @@ jobs:
       - name: Build web assets
         run: npm run build
 
+      - name: Generate latest.json for one-click auto-updater
+        run: |
+          cat > dist/latest.json << 'EOF'
+          {
+            "version": "v1.5.2",
+            "versionCode": 21,
+            "apkName": "zhihui-qinyuan-v1.5.2.apk",
+            "apkUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/download/v1.5.2/zhihui-qinyuan-v1.5.2.apk",
+            "latestDirectUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/latest/download/zhihui-qinyuan-latest.apk",
+            "releaseUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/tag/v1.5.2"
+          }
+          EOF
+
       - name: Deploy PWA to gh-pages branch
         uses: peaceiris/actions-gh-pages@v4
         with:
@@ -60,22 +73,25 @@ jobs:
 
       - name: Package Android APK and HarmonyOS project zip
         run: |
-          cp android/app/build/outputs/apk/release/app-release.apk zhihui-qinyuan-v1.5.1.apk
-          zip -qr zhihui-qinyuan-harmonyos-v1.5.1.zip harmonyos
+          cp android/app/build/outputs/apk/release/app-release.apk zhihui-qinyuan-v1.5.2.apk
+          cp android/app/build/outputs/apk/release/app-release.apk zhihui-qinyuan-latest.apk
+          zip -qr zhihui-qinyuan-harmonyos-v1.5.2.zip harmonyos
 
       - name: Upload Android APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: zhihui-qinyuan-apk
-          path: zhihui-qinyuan-v1.5.1.apk
+          path: |
+            zhihui-qinyuan-v1.5.2.apk
+            zhihui-qinyuan-latest.apk
 
       - name: Upload HarmonyOS project artifact
         uses: actions/upload-artifact@v4
         with:
           name: zhihui-qinyuan-harmonyos
-          path: zhihui-qinyuan-harmonyos-v1.5.1.zip
+          path: zhihui-qinyuan-harmonyos-v1.5.2.zip
 
-  # 保留历史 Release，只创建或更新独立的 v1.5.1
+  # 保留历史 Release，只创建或更新独立的 v1.5.2
   publish-release:
     needs: [build-android]
     runs-on: ubuntu-latest
@@ -90,23 +106,23 @@ jobs:
         with:
           name: zhihui-qinyuan-harmonyos
 
-      - name: Publish GitHub Release v1.5.1
+      - name: Publish GitHub Release v1.5.2
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.5.1
-          name: 智慧琴园 v1.5.1（修复小组件文字拉伸 · 程序内联动换样式 · 背景取景裁剪 · 二级设置菜单）
+          tag_name: v1.5.2
+          name: 智慧琴园 v1.5.2（WakeUp 原生矢量小组件 · 挖孔左右贴合可交互灵动岛与自动避让 · 一键自动下载更新）
           make_latest: "true"
           fail_on_unmatched_files: true
           body: |
-            智慧琴园 v1.5.1 更新：
-            - 彻底修复桌面小组件文字与圆点横向拉伸变形问题（双层分离渲染：背景 centerCrop 铺满圆角无留白、前景文字严格 fitCenter 等比 1:1 渲染，适配小米 HyperOS 等各类桌面比例）
-            - 新增「程序内切换小组件样式联动桌面」开关（默认开启）：在设置中切换 2×2 下节课 / 4×2 今日列表 / 4×4 今日全景 / 4×4 本周网格，桌面上已添加的小组件即时同步切换，无需删除重加
-            - 新增「自定义背景取景裁剪框」：上传自定义小组件背景图并切换 4×2 / 2×2 / 4×4 比例时，可直接拖动取景框或用滑块调节左右/上下焦点与 1.0×~2.5× 缩放，实时同步到桌面小组件
-            - 全新整理设置中心一二级菜单结构：一级菜单提示清晰、实时显示当前配置摘要，低频功能收纳至二级页面，清爽不杂乱
-            - 完整包含 v1.5.0「液态玻璃 Liquid Glass / 亚克力磨砂 Acrylic」双质感自由切换、独立顶部悬浮灵动岛及 GitHub 一键更新入口
+            智慧琴园 v1.5.2 更新：
+            - 全新 WakeUp 风格 Android 原生矢量桌面小组件：彻底告别位图比例怪异与上下留白，支持 2×2 下节课、4×2 / 4×3 / 4×4 彩色半透玻璃课程卡片列表及本周课表网格，全屏贴合无拉伸、支持自定义背景取景裁剪与程序内样式联动
+            - 重构真·挖孔左右贴合独立灵动岛：采用 Android 11+ 状态栏物理顶部挖孔绘制（setFitInsetsTypes(0) + LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS），精准包裹前置摄像头左右两翼，绝不挡住时间与 WiFi/电量图标；支持点击从挖孔展开交互大岛、点击外部收起、位置微调，并在听歌、通话、横屏或其他应用上岛（小米超级岛/外卖/打车/导航/计时器）时自动收起避让
+            - 升级「检查更新」为真·一键直链自动下载并拉起 APK 安装（通过 DownloadManager 后台静默拉取并在完成后自动呼起系统安装器，不再打开 GitHub 网页让用户手动点下载）
+            - 全面清理软件著作权字样与个人编号，统一署名为「卖余的鱼老板」
             - 完整保留永久签名，直接覆盖安装即可升级保留原有课表
 
-            该软件著作权归@余奕铭(2556551772)所有
+            由 @卖余的鱼老板 设计开发
           files: |
-            zhihui-qinyuan-v1.5.1.apk
-            zhihui-qinyuan-harmonyos-v1.5.1.zip
+            zhihui-qinyuan-v1.5.2.apk
+            zhihui-qinyuan-latest.apk
+            zhihui-qinyuan-harmonyos-v1.5.2.zip
