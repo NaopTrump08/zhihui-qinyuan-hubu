@@ -60,22 +60,22 @@ jobs:
 
       - name: Package Android APK and HarmonyOS project zip
         run: |
-          cp android/app/build/outputs/apk/release/app-release.apk zhihui-qinyuan-v1.5.0.apk
-          zip -qr zhihui-qinyuan-harmonyos-v1.5.0.zip harmonyos
+          cp android/app/build/outputs/apk/release/app-release.apk zhihui-qinyuan-v1.5.1.apk
+          zip -qr zhihui-qinyuan-harmonyos-v1.5.1.zip harmonyos
 
       - name: Upload Android APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: zhihui-qinyuan-apk
-          path: zhihui-qinyuan-v1.5.0.apk
+          path: zhihui-qinyuan-v1.5.1.apk
 
       - name: Upload HarmonyOS project artifact
         uses: actions/upload-artifact@v4
         with:
           name: zhihui-qinyuan-harmonyos
-          path: zhihui-qinyuan-harmonyos-v1.5.0.zip
+          path: zhihui-qinyuan-harmonyos-v1.5.1.zip
 
-  # 保留历史 Release，只创建或更新独立的 v1.5.0
+  # 保留历史 Release，只创建或更新独立的 v1.5.1
   publish-release:
     needs: [build-android]
     runs-on: ubuntu-latest
@@ -90,20 +90,23 @@ jobs:
         with:
           name: zhihui-qinyuan-harmonyos
 
-      - name: Publish GitHub Release v1.5.0
+      - name: Publish GitHub Release v1.5.1
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.5.0
-          name: 智慧琴园 v1.5.0（液态玻璃 / 亚克力双质感自由切换 · 独立顶部悬浮灵动岛 · GitHub 一键更新）
+          tag_name: v1.5.1
+          name: 智慧琴园 v1.5.1（修复小组件文字拉伸 · 程序内联动换样式 · 背景取景裁剪 · 二级设置菜单）
           make_latest: "true"
           fail_on_unmatched_files: true
           body: |
-            智慧琴园 v1.5.0 更新：
-            - 恢复完整 3D 光学折射「液态玻璃 Liquid Glass」质感（底部胶囊 3D 弯月面折射、滑动水滴透镜、通透高光边缘与晶莹课程块反光），并新增「界面材质质感」一键切换功能，可在「液态玻璃 Liquid Glass」与「亚克力磨砂 Acrylic」之间自由切换
-            - 包含 v1.4.9 全部新特性：100% 独立系统级顶部悬浮灵动岛（绕过小米/vivo/OPPO/华为企业白名单，挖孔屏居中避让、点击展开大岛、上滑收起）及设置页 GitHub 最新版一键更新入口
+            智慧琴园 v1.5.1 更新：
+            - 彻底修复桌面小组件文字与圆点横向拉伸变形问题（双层分离渲染：背景 centerCrop 铺满圆角无留白、前景文字严格 fitCenter 等比 1:1 渲染，适配小米 HyperOS 等各类桌面比例）
+            - 新增「程序内切换小组件样式联动桌面」开关（默认开启）：在设置中切换 2×2 下节课 / 4×2 今日列表 / 4×4 今日全景 / 4×4 本周网格，桌面上已添加的小组件即时同步切换，无需删除重加
+            - 新增「自定义背景取景裁剪框」：上传自定义小组件背景图并切换 4×2 / 2×2 / 4×4 比例时，可直接拖动取景框或用滑块调节左右/上下焦点与 1.0×~2.5× 缩放，实时同步到桌面小组件
+            - 全新整理设置中心一二级菜单结构：一级菜单提示清晰、实时显示当前配置摘要，低频功能收纳至二级页面，清爽不杂乱
+            - 完整包含 v1.5.0「液态玻璃 Liquid Glass / 亚克力磨砂 Acrylic」双质感自由切换、独立顶部悬浮灵动岛及 GitHub 一键更新入口
             - 完整保留永久签名，直接覆盖安装即可升级保留原有课表
 
             该软件著作权归@余奕铭(2556551772)所有
           files: |
-            zhihui-qinyuan-v1.5.0.apk
-            zhihui-qinyuan-harmonyos-v1.5.0.zip
+            zhihui-qinyuan-v1.5.1.apk
+            zhihui-qinyuan-harmonyos-v1.5.1.zip

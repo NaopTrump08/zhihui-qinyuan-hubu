@@ -1,22 +1,28 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowDown,
+  ArrowLeft,
   ArrowUp,
   BellRing,
   Calendar,
+  ChevronRight,
   Clock,
   Copy,
+  Crop,
   Download,
   ExternalLink,
   Image as ImageIcon,
   LayoutPanelTop,
+  Move,
   Palette,
   Play,
+  RotateCcw,
   Share2,
   Smartphone,
   Upload,
 } from 'lucide-react';
 import {
+  BELL_SCHEDULE_PRESETS,
   THEME_PRESETS,
   WALLPAPER_PRESETS,
   WIDGET_SKIN_PRESETS,
@@ -37,6 +43,7 @@ import type {
   CourseItem,
   IslandDisplayMode,
   TabKey,
+  WidgetSettings,
 } from '../types/schedule';
 import { exportToIcs } from '../utils/timetableParser';
 import { BellScheduleEditor } from './BellScheduleEditor';
@@ -54,6 +61,15 @@ interface SettingsViewProps {
   onNotify: (msg: string) => void;
 }
 
+type SettingsSection =
+  | 'root'
+  | 'widget'
+  | 'appearance'
+  | 'island'
+  | 'schedule'
+  | 'dock'
+  | 'more';
+
 const ALL_TAB_META: Array<{ key: TabKey; label: string; locked?: boolean }> = [
   { key: 'today', label: '今日' },
   { key: 'week', label: '课表' },
@@ -62,9 +78,20 @@ const ALL_TAB_META: Array<{ key: TabKey; label: string; locked?: boolean }> = [
   { key: 'settings', label: '设置', locked: true },
 ];
 
+const WIDGET_SIZE_OPTIONS: Array<{
+  id: WidgetSettings['size'];
+  label: string;
+  ratioLabel: string;
+}> = [
+  { id: 'compact', label: '2×2 下节课', ratioLabel: '1:1 方卡' },
+  { id: 'medium', label: '4×2 今日列表', ratioLabel: '2:1 横卡' },
+  { id: 'large', label: '4×4 今日全景', ratioLabel: '1:1 大卡' },
+  { id: 'week', label: '4×4 本周网格', ratioLabel: '1:1 网格' },
+];
+
 const LEAD_PRESETS = [5, 10, 15, 20, 30];
 
-const APP_VERSION = 'v1.5.0';
+const APP_VERSION = 'v1.5.1';
 const GITHUB_RELEASES_LATEST_URL =
   'https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/latest';
 const GITHUB_RELEASES_API_URL =
@@ -100,7 +127,6 @@ const ISLAND_MODE_OPTIONS: Array<{
 interface IslandBrandCopy {
   islandName: string;
   calendarBtn: string;
-  legacyDetail: string;
 }
 
 function resolveIslandBrandCopy(status: IslandPermissionStatus): IslandBrandCopy {
@@ -109,63 +135,47 @@ function resolveIslandBrandCopy(status: IslandPermissionStatus): IslandBrandCopy
     return {
       islandName: '原子岛',
       calendarBtn: '一键导入系统日历（联动原子岛）',
-      legacyDetail:
-        'vivo OriginOS 5 仅对自带「原子日历」及签约白名单 App 开放顶部原子岛；除常驻状态栏倒计时外，推荐点下方「一键导入系统日历」由原子日历原生上岛！',
     };
   }
   if (/xiaomi|redmi|poco/.test(key)) {
     return {
       islandName: '超级岛 / 焦点通知',
       calendarBtn: '一键导入系统日历（联动超级岛）',
-      legacyDetail:
-        '小米 HyperOS 2 及以下对第三方焦点通知 / 超级岛有开放平台白名单限制；除常驻状态栏与锁屏倒计时外，推荐点下方「一键导入系统日历」由系统日历联动提醒！',
     };
   }
   if (/oppo|oneplus|realme/.test(key)) {
     return {
       islandName: '流体云',
       calendarBtn: '一键导入系统日历（联动流体云）',
-      legacyDetail:
-        'OPPO / 一加 ColorOS 15 流体云仅对合作白名单开放；除常驻状态栏倒计时外，推荐点下方「一键导入系统日历」由系统日历联动流体云提醒！',
     };
   }
   if (/honor/.test(key)) {
     return {
       islandName: '灵动胶囊',
       calendarBtn: '一键导入系统日历（联动灵动胶囊）',
-      legacyDetail:
-        '荣耀 MagicOS 8/9 灵动胶囊需厂商实况窗白名单；除常驻状态栏与锁屏卡片外，推荐点下方「一键导入系统日历」由系统日程联动提醒！',
     };
   }
   if (/huawei/.test(key)) {
     return {
       islandName: '实况窗',
       calendarBtn: '一键导入系统日历（联动日程提醒）',
-      legacyDetail:
-        '华为实况窗需开放平台 LiveViewKit 白名单；当前通过常驻状态栏倒计时 + 锁屏卡片 + 桌面小组件提醒，也可一键导入系统日历联动！',
     };
   }
   if (/meizu/.test(key)) {
     return {
       islandName: 'Flyme 实况通知',
       calendarBtn: '一键导入系统日历（联动实况通知）',
-      legacyDetail:
-        '已写入 Flyme 实况胶囊协议与常驻状态栏倒计时，如未弹出顶部胶囊可同时点下方「一键导入系统日历」联动提醒！',
     };
   }
   if (/samsung/.test(key)) {
     return {
       islandName: 'Now Bar 实况',
       calendarBtn: '一键导入系统日历（联动日程提醒）',
-      legacyDetail:
-        '升级至 One UI 8（Android 16）可直连 Now Bar 实况胶囊；当前版本走状态栏倒计时 + 锁屏通知，也可一键导入系统日历！',
     };
   }
   return {
     islandName: status.islandBrandName || '系统灵动岛',
     calendarBtn: '一键导入系统日历（全品牌联动灵动岛）',
-    legacyDetail:
-      '系统将通过状态栏实时倒计时 + 锁屏实况卡片提醒，也可点击下方「一键导入系统日历」借系统日历触发原子岛 / 超级岛 / 流体云 / 灵动胶囊提醒！',
   };
 }
 
@@ -206,6 +216,36 @@ function compressImageFile(
   reader.readAsDataURL(file);
 }
 
+const SUBPAGE_META: Record<
+  Exclude<SettingsSection, 'root'>,
+  { title: string; subtitle: string }
+> = {
+  widget: {
+    title: '桌面小组件',
+    subtitle: '样式切换与桌面联动 · 背景皮肤与取景裁剪',
+  },
+  appearance: {
+    title: '外观与材质',
+    subtitle: '液态玻璃 / 亚克力质感 · 主题配色 · 课表壁纸',
+  },
+  island: {
+    title: '顶部灵动岛与提醒',
+    subtitle: '独立悬浮灵动岛 · 课前提醒 · 权限与保活',
+  },
+  schedule: {
+    title: '学期与作息时间',
+    subtitle: '开学日期与周次校准 · 秋令/夏令作息与每节时长',
+  },
+  dock: {
+    title: '底部菜单栏定制',
+    subtitle: '自定义底栏显示入口与排列顺序',
+  },
+  more: {
+    title: '多端安装、分享与隐私',
+    subtitle: 'iPhone / 鸿蒙 / 安卓安装指南 · 分享口令 · 协议',
+  },
+};
+
 export const SettingsView: React.FC<SettingsViewProps> = ({
   courses,
   settings,
@@ -218,12 +258,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 }) => {
   const bgFileRef = useRef<HTMLInputElement>(null);
   const widgetBgRef = useRef<HTMLInputElement>(null);
+  const cropDragRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    origPosX: number;
+    origPosY: number;
+  } | null>(null);
 
-  const island = settings.islandReminder;
-  const dockTabs = settings.dockTabs;
-  const widget = settings.widget;
-
-  const nativeAndroid = isAndroidNative();
+  const [activeSection, setActiveSection] = useState<SettingsSection>('root');
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [permStatus, setPermStatus] = useState<IslandPermissionStatus>({
     notificationsGranted: true,
@@ -232,6 +275,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     canScheduleExact: true,
     ignoringBatteryOptimizations: false,
   });
+
+  const island = settings.islandReminder;
+  const dockTabs = settings.dockTabs;
+  const widget = settings.widget;
+  const bgPosX = Math.max(0, Math.min(100, widget.customBgPosX ?? 50));
+  const bgPosY = Math.max(0, Math.min(100, widget.customBgPosY ?? 50));
+  const bgZoom = Math.max(1, Math.min(2.5, widget.customBgZoom ?? 1));
+  const syncStyleToDesktop = widget.syncStyleToDesktop ?? true;
+
+  const nativeAndroid = isAndroidNative();
+
+  const openSection = (section: SettingsSection) => {
+    setActiveSection(section);
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  };
 
   const handleOpenGithubUpdate = async () => {
     if (checkingUpdate) return;
@@ -373,336 +431,541 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const handleWidgetBackgroundUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    compressImageFile(file, 720, (compressed, isDark) => {
-      updateWidget({ customBgImage: compressed, customBgIsDark: isDark });
-      onNotify('已更新桌面小组件自定义背景');
+    compressImageFile(file, 960, (compressed, isDark) => {
+      updateWidget({
+        customBgImage: compressed,
+        customBgIsDark: isDark,
+        customBgPosX: 50,
+        customBgPosY: 50,
+        customBgZoom: 1,
+      });
+      onNotify('已上传小组件自定义背景，可在下方拖动画面选取要显示的部分');
     });
     e.target.value = '';
   };
 
+  const handleCropPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.currentTarget.setPointerCapture(e.pointerId);
+    cropDragRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      origPosX: bgPosX,
+      origPosY: bgPosY,
+    };
+  };
+
+  const handleCropPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = cropDragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const w = Math.max(80, rect.width);
+    const h = Math.max(80, rect.height);
+    const dxPct = ((e.clientX - drag.startX) / w) * 100;
+    const dyPct = ((e.clientY - drag.startY) / h) * 100;
+    const nextX = Math.max(0, Math.min(100, Math.round(drag.origPosX - dxPct)));
+    const nextY = Math.max(0, Math.min(100, Math.round(drag.origPosY - dyPct)));
+    updateWidget({ customBgPosX: nextX, customBgPosY: nextY });
+  };
+
+  const handleCropPointerEnd = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (cropDragRef.current?.pointerId === e.pointerId) {
+      cropDragRef.current = null;
+    }
+  };
+
+  // 一级菜单实时摘要标签
+  const currentWidgetMeta =
+    WIDGET_SIZE_OPTIONS.find((opt) => opt.id === widget.size) || WIDGET_SIZE_OPTIONS[1];
+  const currentTheme =
+    THEME_PRESETS.find((t) => t.id === settings.themeId) || THEME_PRESETS[0];
+  const currentMaterialLabel =
+    (settings.surfaceMaterial || 'liquid-glass') === 'liquid-glass' ? '液态玻璃' : '亚克力磨砂';
+  const currentBellPreset =
+    BELL_SCHEDULE_PRESETS.find((b) => b.id === settings.bellPresetId)?.name.split('（')[0] ||
+    '自定义作息';
+  const needsOverlayPerm =
+    nativeAndroid &&
+    island.enabled &&
+    (island.islandMode === 'floating-island' ||
+      island.islandMode === 'system-hybrid' ||
+      !island.islandMode) &&
+    !permStatus.overlayGranted;
+
+  // ==========================================
+  // 一级设置主菜单
+  // ==========================================
+  if (activeSection === 'root') {
+    return (
+      <div>
+        <div className="hero-header">
+          <div className="hero-top-row">
+            <h1 className="hero-title">设置中心</h1>
+            <button
+              type="button"
+              className="pill-badge"
+              style={{ border: '1px solid rgba(255,255,255,0.45)', cursor: 'pointer' }}
+              onClick={onOpenImport}
+            >
+              <Upload size={13} /> 导入 / 备份
+            </button>
+          </div>
+        </div>
+
+        {/* 核心常用功能分组 */}
+        <div className="card settings-hub-group">
+          <div className="settings-hub-section-label">常用个性化</div>
+
+          <button
+            type="button"
+            className="settings-hub-row"
+            onClick={() => openSection('widget')}
+          >
+            <span
+              className="settings-hub-icon"
+              style={{ background: 'linear-gradient(135deg, #0b7050, #10b981)' }}
+            >
+              <Smartphone size={18} />
+            </span>
+            <div className="settings-hub-body">
+              <div className="settings-hub-title-row">
+                <span className="settings-hub-title">桌面小组件</span>
+                <span className="settings-hub-badge">
+                  {currentWidgetMeta.label}
+                  {syncStyleToDesktop ? ' · 联动中' : ''}
+                </span>
+              </div>
+              <div className="settings-hub-desc">
+                程序内一键联动切换桌面样式 · 上传背景图与自由框选显示区域
+              </div>
+            </div>
+            <ChevronRight size={17} className="settings-hub-chevron" />
+          </button>
+
+          <button
+            type="button"
+            className="settings-hub-row"
+            onClick={() => openSection('appearance')}
+          >
+            <span
+              className="settings-hub-icon"
+              style={{ background: 'linear-gradient(135deg, #2563eb, #38bdf8)' }}
+            >
+              <Palette size={18} />
+            </span>
+            <div className="settings-hub-body">
+              <div className="settings-hub-title-row">
+                <span className="settings-hub-title">外观与材质</span>
+                <span className="settings-hub-badge">
+                  {currentMaterialLabel} · {currentTheme.name}
+                </span>
+              </div>
+              <div className="settings-hub-desc">
+                切换液态玻璃 / 亚克力磨砂质感 · 主题配色与课表壁纸
+              </div>
+            </div>
+            <ChevronRight size={17} className="settings-hub-chevron" />
+          </button>
+
+          <button
+            type="button"
+            className="settings-hub-row"
+            onClick={() => openSection('island')}
+          >
+            <span
+              className="settings-hub-icon"
+              style={{ background: 'linear-gradient(135deg, #7c3aed, #a855f7)' }}
+            >
+              <BellRing size={18} />
+            </span>
+            <div className="settings-hub-body">
+              <div className="settings-hub-title-row">
+                <span className="settings-hub-title">顶部灵动岛与提醒</span>
+                <span className={`settings-hub-badge ${needsOverlayPerm ? 'is-warn' : ''}`}>
+                  {needsOverlayPerm
+                    ? '待开悬浮窗'
+                    : island.enabled
+                      ? `提前 ${island.leadMinutes} 分钟`
+                      : '已关闭'}
+                </span>
+              </div>
+              <div className="settings-hub-desc">
+                独立悬浮灵动岛权限配置 · 课前提醒与后台保活设置
+              </div>
+            </div>
+            <ChevronRight size={17} className="settings-hub-chevron" />
+          </button>
+
+          <button
+            type="button"
+            className="settings-hub-row"
+            onClick={() => openSection('schedule')}
+          >
+            <span
+              className="settings-hub-icon"
+              style={{ background: 'linear-gradient(135deg, #d97706, #f59e0b)' }}
+            >
+              <Clock size={18} />
+            </span>
+            <div className="settings-hub-body">
+              <div className="settings-hub-title-row">
+                <span className="settings-hub-title">学期与作息时间</span>
+                <span className="settings-hub-badge">
+                  第 {currentWeek} 周 · {currentBellPreset}
+                </span>
+              </div>
+              <div className="settings-hub-desc">
+                校准开学日期与当前周次 · 切换秋令/夏令作息及每节课时
+              </div>
+            </div>
+            <ChevronRight size={17} className="settings-hub-chevron" />
+          </button>
+        </div>
+
+        {/* 二级收纳：低频系统选项 */}
+        <div className="card settings-hub-group">
+          <div className="settings-hub-section-label">更多设置</div>
+
+          <button
+            type="button"
+            className="settings-hub-row"
+            onClick={() => openSection('dock')}
+          >
+            <span
+              className="settings-hub-icon"
+              style={{ background: 'linear-gradient(135deg, #0891b2, #2dd4bf)' }}
+            >
+              <LayoutPanelTop size={18} />
+            </span>
+            <div className="settings-hub-body">
+              <div className="settings-hub-title-row">
+                <span className="settings-hub-title">底部菜单栏定制</span>
+                <span className="settings-hub-badge">已显示 {dockTabs.length} 项</span>
+              </div>
+              <div className="settings-hub-desc">
+                选择底部导航栏显示的页面入口并调整先后顺序
+              </div>
+            </div>
+            <ChevronRight size={17} className="settings-hub-chevron" />
+          </button>
+
+          <button
+            type="button"
+            className="settings-hub-row"
+            onClick={() => openSection('more')}
+          >
+            <span
+              className="settings-hub-icon"
+              style={{ background: 'linear-gradient(135deg, #475569, #64748b)' }}
+            >
+              <Share2 size={18} />
+            </span>
+            <div className="settings-hub-body">
+              <div className="settings-hub-title-row">
+                <span className="settings-hub-title">多端安装、分享与隐私</span>
+              </div>
+              <div className="settings-hub-desc">
+                苹果 / 鸿蒙 / 安卓安装说明 · 复制分享口令 · 隐私政策
+              </div>
+            </div>
+            <ChevronRight size={17} className="settings-hub-chevron" />
+          </button>
+        </div>
+
+        {/* 软件版本与一键更新卡 */}
+        <div className="card brand-copyright-card">
+          <img src="./logo.png" alt="智慧琴园" className="brand-copyright-logo" />
+          <div className="brand-copyright-body">
+            <div className="brand-copyright-name">智慧琴园 · {APP_VERSION}</div>
+            <div className="brand-copyright-text">该软件著作权归@余奕铭(2556551772)所有</div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 7, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="btn btn-soft btn-sm"
+                disabled={checkingUpdate}
+                onClick={handleOpenGithubUpdate}
+              >
+                <Download size={12} />{' '}
+                {checkingUpdate ? '正在检查更新…' : '检查更新（GitHub 最新版）'}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ==========================================
+  // 二级菜单页面
+  // ==========================================
+  const subMeta = SUBPAGE_META[activeSection];
+
   return (
     <div>
-      <div className="hero-header">
-        <div className="hero-top-row">
-          <h1 className="hero-title">个性化设置中心</h1>
-          <button
-            type="button"
-            className="pill-badge"
-            style={{ border: '1px solid rgba(255,255,255,0.45)', cursor: 'pointer' }}
-            onClick={onOpenImport}
-          >
-            <Upload size={13} /> 导入/备份
-          </button>
+      <div className="card settings-subpage-header">
+        <button
+          type="button"
+          className="settings-back-btn"
+          onClick={() => openSection('root')}
+        >
+          <ArrowLeft size={15} /> 返回设置
+        </button>
+        <div className="settings-subpage-titles">
+          <div className="settings-subpage-title">{subMeta.title}</div>
+          <div className="settings-subpage-subtitle">{subMeta.subtitle}</div>
         </div>
       </div>
 
-      {/* 1. 桌面小组件工坊 */}
-      <div className="card">
-        <div className="card-title-row">
-          <h2 className="card-title">
-            <Smartphone size={16} color="var(--primary)" /> 桌面小组件
-          </h2>
-          <button
-            type="button"
-            className="btn btn-soft btn-sm"
-            onClick={onOpenStandaloneWidget}
-          >
-            <ExternalLink size={12} /> 独立小窗模式
-          </button>
-        </div>
-
-        {/* 实时交互预览 */}
-        <div style={{ marginBottom: 14 }}>
-          <DesktopWidgetCard
-            courses={courses}
-            currentWeek={currentWeek}
-            bellSchedule={settings.bellSchedule}
-            widget={widget}
-          />
-        </div>
-
-        <div className="widget-options-grid" style={{ marginBottom: 10 }}>
-          <div>
-            <label className="form-label">小组件样式（桌面共提供 4 种可自由拉大尺寸）</label>
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-              {(
-                [
-                  { id: 'compact', label: '2×2 下节课' },
-                  { id: 'medium', label: '4×2 今日列表' },
-                  { id: 'large', label: '4×4 今日全景' },
-                  { id: 'week', label: '4×4 本周网格' },
-                ] as const
-              ).map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  className={`btn btn-sm ${widget.size === opt.id ? 'btn-primary' : 'btn-outline'}`}
-                  onClick={() => updateWidget({ size: opt.id })}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div>
-            <label className="form-label">文字色彩</label>
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-              {(
-                [
-                  { id: 'auto', label: '自动' },
-                  { id: 'light', label: '浅白' },
-                  { id: 'dark', label: '深黑' },
-                ] as const
-              ).map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  className={`btn btn-sm ${
-                    widget.textTheme === opt.id ? 'btn-primary' : 'btn-outline'
-                  }`}
-                  onClick={() => updateWidget({ textTheme: opt.id })}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        <div className="form-group">
-          <label className="form-label">小组件背景皮肤 / 自定义图片</label>
-          <div className="swatch-strip">
-            {WIDGET_SKIN_PRESETS.map((skin) => (
+      {/* 二级页 1：桌面小组件 */}
+      {activeSection === 'widget' && (
+        <>
+          <div className="card">
+            <div className="card-title-row">
+              <h2 className="card-title">
+                <Smartphone size={16} color="var(--primary)" /> 小组件预览与桌面联动
+              </h2>
               <button
-                key={skin.id}
                 type="button"
-                className={`swatch-btn ${
-                  !widget.customBgImage && widget.skinId === skin.id ? 'active' : ''
-                }`}
-                onClick={() => updateWidget({ skinId: skin.id, customBgImage: undefined })}
+                className="btn btn-soft btn-sm"
+                onClick={onOpenStandaloneWidget}
               >
-                <span className="swatch-dot" style={{ background: skin.backgroundCss }} />
-                <span>{skin.name}</span>
+                <ExternalLink size={12} /> 独立小窗模式
               </button>
-            ))}
-          </div>
-        </div>
+            </div>
 
-        <input
-          ref={widgetBgRef}
-          type="file"
-          accept="image/*"
-          hidden
-          onChange={handleWidgetBackgroundUpload}
-        />
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-          <button
-            type="button"
-            className="btn btn-soft btn-sm"
-            onClick={() => widgetBgRef.current?.click()}
-          >
-            <ImageIcon size={14} /> 上传自定义小组件背景
-          </button>
-          {widget.customBgImage && (
-            <button
-              type="button"
-              className="btn btn-outline btn-sm"
-              onClick={() => updateWidget({ customBgImage: undefined })}
-            >
-              恢复预设皮肤
-            </button>
-          )}
-        </div>
+            <div style={{ marginBottom: 14 }}>
+              <DesktopWidgetCard
+                courses={courses}
+                currentWeek={currentWeek}
+                bellSchedule={settings.bellSchedule}
+                widget={widget}
+              />
+            </div>
 
-        <p className="muted-text" style={{ margin: '8px 0 0', fontSize: 11.5, lineHeight: 1.5 }}>
-          桌面长按空白处 → 添加小组件，搜索「智慧琴园」即可任选 <strong>4×4 本周课表网格</strong>、
-          <strong>4×4 今日全景大卡片</strong>、<strong>4×2 今日列表</strong> 或{' '}
-          <strong>2×2 下节课倒计时</strong>，添加到桌面后也可长按边缘自由拖大；上方选择的皮肤与文字颜色会同步到全部桌面小组件。
-        </p>
-
-        {widget.customBgImage && (
-          <div style={{ marginTop: 10 }}>
-            <label className="form-label">
-              小组件背景遮罩浓度 ({Math.round(widget.overlayOpacity * 100)}%)
+            <label className="neu-switch-row" style={{ marginBottom: 8 }}>
+              <div>
+                <div style={{ fontWeight: 700, fontSize: 13.5 }}>
+                  程序内切换样式时，自动联动刷新桌面小组件
+                </div>
+                <div className="muted-text" style={{ fontSize: 11.5, marginTop: 2 }}>
+                  开启后无需删除重加，点击下方样式即可把桌面上已添加的小组件直接切换为对应样式
+                </div>
+              </div>
+              <NeumorphicSwitch
+                checked={syncStyleToDesktop}
+                onChange={(checked) => {
+                  updateWidget({ syncStyleToDesktop: checked });
+                  onNotify(
+                    checked
+                      ? '已开启桌面小组件样式联动：程序内切换样式会直接更新桌面组件'
+                      : '已关闭样式联动：桌面各小组件恢复各自独立样式',
+                  );
+                }}
+              />
             </label>
+
+            <div className="widget-options-grid" style={{ marginBottom: 10 }}>
+              <div>
+                <label className="form-label">小组件样式</label>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  {WIDGET_SIZE_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      className={`btn btn-sm ${widget.size === opt.id ? 'btn-primary' : 'btn-outline'}`}
+                      onClick={() => {
+                        updateWidget({ size: opt.id });
+                        if (syncStyleToDesktop) {
+                          onNotify(`已切换为「${opt.label}」，并同步联动刷新桌面小组件`);
+                        }
+                      }}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <label className="form-label">文字色彩</label>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  {(
+                    [
+                      { id: 'auto', label: '自动' },
+                      { id: 'light', label: '浅白' },
+                      { id: 'dark', label: '深黑' },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      className={`btn btn-sm ${
+                        widget.textTheme === opt.id ? 'btn-primary' : 'btn-outline'
+                      }`}
+                      onClick={() => updateWidget({ textTheme: opt.id })}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="card">
+            <div className="card-title-row">
+              <h2 className="card-title">
+                <ImageIcon size={16} color="var(--primary)" /> 背景皮肤与自定义背景裁剪
+              </h2>
+            </div>
+
+            <div className="form-group">
+              <label className="form-label">预设背景皮肤</label>
+              <div className="swatch-strip">
+                {WIDGET_SKIN_PRESETS.map((skin) => (
+                  <button
+                    key={skin.id}
+                    type="button"
+                    className={`swatch-btn ${
+                      !widget.customBgImage && widget.skinId === skin.id ? 'active' : ''
+                    }`}
+                    onClick={() => updateWidget({ skinId: skin.id, customBgImage: undefined })}
+                  >
+                    <span className="swatch-dot" style={{ background: skin.backgroundCss }} />
+                    <span>{skin.name}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
             <input
-              type="range"
-              min={0.1}
-              max={0.8}
-              step={0.05}
-              value={widget.overlayOpacity}
-              onChange={(e) => updateWidget({ overlayOpacity: Number(e.target.value) })}
-              style={{ width: '100%' }}
+              ref={widgetBgRef}
+              type="file"
+              accept="image/*"
+              hidden
+              onChange={handleWidgetBackgroundUpload}
             />
-          </div>
-        )}
-      </div>
-
-      {/* 2. 主题色、界面材质与自定义课表背景画廊 */}
-      <div className="card">
-        <div className="card-title-row">
-          <h2 className="card-title">
-            <Palette size={16} color="var(--primary)" /> 主题色、材质质感与背景
-          </h2>
-        </div>
-
-        <div className="form-group">
-          <label className="form-label">界面材质质感</label>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
-            <button
-              type="button"
-              className={`btn btn-sm ${
-                (settings.surfaceMaterial || 'liquid-glass') === 'liquid-glass'
-                  ? 'btn-primary'
-                  : 'btn-outline'
-              }`}
-              onClick={() => {
-                onUpdateSettings({ surfaceMaterial: 'liquid-glass' });
-                onNotify('已切换为「液态玻璃」质感：开启 3D 光学折射底栏与水滴透镜');
-              }}
-            >
-              液态玻璃 Liquid Glass（默认）
-            </button>
-            <button
-              type="button"
-              className={`btn btn-sm ${
-                settings.surfaceMaterial === 'acrylic' ? 'btn-primary' : 'btn-outline'
-              }`}
-              onClick={() => {
-                onUpdateSettings({ surfaceMaterial: 'acrylic' });
-                onNotify('已切换为「亚克力磨砂」质感：柔和毛玻璃、复杂壁纸下更高对比度');
-              }}
-            >
-              亚克力磨砂 Acrylic
-            </button>
-          </div>
-          <p className="muted-text" style={{ margin: 0, fontSize: 11.5, lineHeight: 1.5 }}>
-            {(settings.surfaceMaterial || 'liquid-glass') === 'liquid-glass'
-              ? '当前为液态玻璃质感：底部胶囊与滑动水滴开启 3D 弯月面光学折射、通透高光边缘与晶莹课程块反光。'
-              : '当前为亚克力磨砂质感：卡片、工具栏与底栏采用柔和雾面高模糊毛玻璃，低反光、阅读更清晰省电。'}
-          </p>
-        </div>
-
-        <div className="form-group">
-          <label className="form-label">全局主题配色</label>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            {THEME_PRESETS.map((theme) => (
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
               <button
-                key={theme.id}
                 type="button"
-                className={`btn btn-sm ${
-                  settings.themeId === theme.id ? 'btn-primary' : 'btn-outline'
-                }`}
-                onClick={() => onUpdateSettings({ themeId: theme.id })}
+                className="btn btn-primary btn-sm"
+                onClick={() => widgetBgRef.current?.click()}
               >
-                <span
-                  style={{
-                    width: 10,
-                    height: 10,
-                    borderRadius: '50%',
-                    backgroundColor: theme.primary,
-                  }}
-                />
-                {theme.name}
+                <ImageIcon size={14} />{' '}
+                {widget.customBgImage ? '更换自定义背景图' : '上传自定义小组件背景'}
               </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="form-group">
-          <label className="form-label">课表背景预设画廊</label>
-          <div className="wallpaper-gallery">
-            {WALLPAPER_PRESETS.map((preset) => {
-              const isSelected =
-                !settings.backgroundImage && settings.wallpaperPresetId === preset.id;
-              return (
+              {widget.customBgImage && (
                 <button
-                  key={preset.id}
                   type="button"
-                  className={`wallpaper-tile ${isSelected ? 'active' : ''}`}
-                  onClick={() => {
-                    onUpdateSettings({
-                      wallpaperPresetId: preset.id,
-                      backgroundImage: undefined,
-                    });
-                    onNotify(`已切换课表背景：${preset.name}`);
-                  }}
+                  className="btn btn-outline btn-sm"
+                  onClick={() => updateWidget({ customBgImage: undefined })}
                 >
-                  <div
-                    className="wallpaper-thumb"
-                    style={{ background: preset.previewColor }}
-                  />
-                  <span className="wallpaper-name">{preset.name}</span>
+                  恢复预设皮肤
                 </button>
-              );
-            })}
-          </div>
-        </div>
+              )}
+            </div>
 
-        <input
-          ref={bgFileRef}
-          type="file"
-          accept="image/*"
-          hidden
-          onChange={handleBackgroundUpload}
-        />
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-          <button
-            type="button"
-            className="btn btn-primary btn-sm"
-            onClick={() => bgFileRef.current?.click()}
-          >
-            <ImageIcon size={14} /> 上传本地图片作课表背景
-          </button>
-          {settings.backgroundImage && (
-            <button
-              type="button"
-              className="btn btn-outline btn-sm"
-              onClick={() => onUpdateSettings({ backgroundImage: undefined })}
-            >
-              移除自定义图片
-            </button>
-          )}
-        </div>
+            {widget.customBgImage && (
+              <div className="widget-crop-panel">
+                <div className="widget-crop-head">
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 800 }}>
+                    <Crop size={14} color="var(--primary)" />
+                    <span>
+                      自定义背景取景框（{currentWidgetMeta.label} · {currentWidgetMeta.ratioLabel}）
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn-link-compact"
+                    onClick={() => {
+                      updateWidget({ customBgPosX: 50, customBgPosY: 50, customBgZoom: 1 });
+                      onNotify('已重置自定义背景取景位置');
+                    }}
+                  >
+                    <RotateCcw size={11} style={{ verticalAlign: -1, marginRight: 3 }} />
+                    重置居中
+                  </button>
+                </div>
 
-        {(settings.backgroundImage || settings.wallpaperPresetId !== 'default-lattice') && (
-          <div style={{ marginTop: 12 }}>
-            {settings.backgroundImage && (
-              <div className="wallpaper-preview-bar">
-                <img
-                  src={settings.backgroundImage}
-                  alt="当前课表壁纸缩略图"
-                  className="wallpaper-mini-img"
-                />
-                <div style={{ flex: 1 }}>
+                <p className="muted-text" style={{ margin: '0 0 10px', fontSize: 11.5, lineHeight: 1.45 }}>
+                  切换 4×2 / 2×2 / 4×4 等不同比例时，可直接拖动下方画框或调节滑块，精准选定图片的哪一部分显示在桌面小组件背景中。
+                </p>
+
+                <div className="widget-crop-stage-wrap">
+                  <div
+                    className={`widget-crop-stage ratio-${widget.size}`}
+                    onPointerDown={handleCropPointerDown}
+                    onPointerMove={handleCropPointerMove}
+                    onPointerUp={handleCropPointerEnd}
+                    onPointerCancel={handleCropPointerEnd}
+                  >
+                    <div
+                      className="widget-custom-bg-layer"
+                      style={{
+                        backgroundImage: `url(${widget.customBgImage})`,
+                        backgroundPosition: `${bgPosX}% ${bgPosY}%`,
+                        transform: `scale(${bgZoom})`,
+                        transformOrigin: `${bgPosX}% ${bgPosY}%`,
+                      }}
+                    />
+                    <div className="widget-crop-grid" />
+                    <div className="widget-crop-hint">
+                      <Move size={11} /> 拖动画面选定背景区域
+                    </div>
+                  </div>
+                </div>
+
+                <div className="widget-crop-sliders">
                   <div className="form-row-2">
                     <div>
-                      <label className="form-label">
-                        背景显色 ({Math.round(settings.backgroundOpacity * 100)}%)
-                      </label>
+                      <label className="form-label">左右焦点 ({Math.round(bgPosX)}%)</label>
                       <input
                         type="range"
-                        min={0.15}
-                        max={0.95}
-                        step={0.05}
-                        value={settings.backgroundOpacity}
-                        onChange={(e) =>
-                          onUpdateSettings({ backgroundOpacity: Number(e.target.value) })
-                        }
+                        min={0}
+                        max={100}
+                        step={1}
+                        value={bgPosX}
+                        onChange={(e) => updateWidget({ customBgPosX: Number(e.target.value) })}
                         style={{ width: '100%' }}
                       />
                     </div>
                     <div>
-                      <label className="form-label">模糊度 ({settings.backgroundBlur}px)</label>
+                      <label className="form-label">上下焦点 ({Math.round(bgPosY)}%)</label>
                       <input
                         type="range"
                         min={0}
-                        max={16}
+                        max={100}
                         step={1}
-                        value={settings.backgroundBlur}
-                        onChange={(e) =>
-                          onUpdateSettings({ backgroundBlur: Number(e.target.value) })
-                        }
+                        value={bgPosY}
+                        onChange={(e) => updateWidget({ customBgPosY: Number(e.target.value) })}
+                        style={{ width: '100%' }}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="form-row-2">
+                    <div>
+                      <label className="form-label">画面放大 ({bgZoom.toFixed(2)}×)</label>
+                      <input
+                        type="range"
+                        min={1}
+                        max={2.5}
+                        step={0.05}
+                        value={bgZoom}
+                        onChange={(e) => updateWidget({ customBgZoom: Number(e.target.value) })}
+                        style={{ width: '100%' }}
+                      />
+                    </div>
+                    <div>
+                      <label className="form-label">
+                        背景遮罩浓度 ({Math.round(widget.overlayOpacity * 100)}%)
+                      </label>
+                      <input
+                        type="range"
+                        min={0.1}
+                        max={0.8}
+                        step={0.05}
+                        value={widget.overlayOpacity}
+                        onChange={(e) => updateWidget({ overlayOpacity: Number(e.target.value) })}
                         style={{ width: '100%' }}
                       />
                     </div>
@@ -711,548 +974,728 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </div>
             )}
 
-            <label className="neu-switch-row" style={{ marginTop: 8 }}>
-              <span>隐藏底层点阵网格</span>
-              <NeumorphicSwitch
-                size="sm"
-                checked={settings.hideLatticeOnWallpaper}
-                onChange={(checked) =>
-                  onUpdateSettings({ hideLatticeOnWallpaper: checked })
-                }
-              />
-            </label>
+            <p className="muted-text" style={{ margin: '10px 0 0', fontSize: 11.5, lineHeight: 1.5 }}>
+              首次使用请在桌面长按空白处 → 添加小组件，搜索「智慧琴园」添加任意一个卡片；添加后长按边缘可自由调整尺寸，文字已采用等比渲染防拉伸，后续直接在上方切换样式与取景区域即可实时联动。
+            </p>
           </div>
-        )}
-      </div>
+        </>
+      )}
 
-      {/* 3. 系统级灵动岛与常驻提醒（WakeUp 模式） */}
-      <div className="card">
-        <div className="card-title-row">
-          <h2 className="card-title">
-            <BellRing size={16} color="var(--primary)" /> 系统级灵动岛与常驻提醒
-          </h2>
-          <label
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 8,
-              fontSize: 12.5,
-              fontWeight: 700,
-              cursor: 'pointer',
-            }}
-          >
-            <span>启用</span>
-            <NeumorphicSwitch
-              size="sm"
-              checked={island.enabled}
-              onChange={(checked) => updateIsland({ enabled: checked })}
-            />
-          </label>
-        </div>
-
-        <div className="form-group">
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              marginBottom: 6,
-            }}
-          >
-            <label className="form-label" style={{ marginBottom: 0 }}>
-              课前重点提醒时间
-            </label>
-            <span style={{ fontSize: 13, fontWeight: 800, color: 'var(--primary)' }}>
-              提前 {island.leadMinutes} 分钟
-            </span>
+      {/* 二级页 2：外观与材质 */}
+      {activeSection === 'appearance' && (
+        <div className="card">
+          <div className="card-title-row">
+            <h2 className="card-title">
+              <Palette size={16} color="var(--primary)" /> 材质质感、主题配色与壁纸
+            </h2>
           </div>
 
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
-            {LEAD_PRESETS.map((m) => (
+          <div className="form-group">
+            <label className="form-label">界面材质质感</label>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
               <button
-                key={m}
                 type="button"
                 className={`btn btn-sm ${
-                  island.leadMinutes === m ? 'btn-primary' : 'btn-outline'
+                  (settings.surfaceMaterial || 'liquid-glass') === 'liquid-glass'
+                    ? 'btn-primary'
+                    : 'btn-outline'
                 }`}
-                onClick={() => updateIsland({ leadMinutes: m })}
+                onClick={() => {
+                  onUpdateSettings({ surfaceMaterial: 'liquid-glass' });
+                  onNotify('已切换为「液态玻璃」质感：开启 3D 光学折射底栏与水滴透镜');
+                }}
               >
-                {m} 分钟
+                液态玻璃 Liquid Glass（默认）
               </button>
-            ))}
+              <button
+                type="button"
+                className={`btn btn-sm ${
+                  settings.surfaceMaterial === 'acrylic' ? 'btn-primary' : 'btn-outline'
+                }`}
+                onClick={() => {
+                  onUpdateSettings({ surfaceMaterial: 'acrylic' });
+                  onNotify('已切换为「亚克力磨砂」质感：柔和毛玻璃、复杂壁纸下更高对比度');
+                }}
+              >
+                亚克力磨砂 Acrylic
+              </button>
+            </div>
+            <p className="muted-text" style={{ margin: 0, fontSize: 11.5, lineHeight: 1.5 }}>
+              {(settings.surfaceMaterial || 'liquid-glass') === 'liquid-glass'
+                ? '当前为液态玻璃质感：底部胶囊与滑动水滴开启 3D 弯月面光学折射、通透高光边缘与晶莹课程块反光。'
+                : '当前为亚克力磨砂质感：卡片、工具栏与底栏采用柔和雾面高模糊毛玻璃，低反光、阅读更清晰省电。'}
+            </p>
           </div>
 
-          <input
-            type="range"
-            min={1}
-            max={60}
-            step={1}
-            value={island.leadMinutes}
-            onChange={(e) => updateIsland({ leadMinutes: Number(e.target.value) })}
-            style={{ width: '100%' }}
-          />
-        </div>
-
-        {nativeAndroid && (
           <div className="form-group">
-            <label className="form-label">系统灵动岛上岛方式（退出软件后仍常驻）</label>
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 6 }}>
-              {ISLAND_MODE_OPTIONS.map((opt) => {
-                const currentMode =
-                  ISLAND_MODE_OPTIONS.some((o) => o.id === island.islandMode)
-                    ? island.islandMode
-                    : 'floating-island';
-                const active = currentMode === opt.id;
+            <label className="form-label">全局主题配色</label>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              {THEME_PRESETS.map((theme) => (
+                <button
+                  key={theme.id}
+                  type="button"
+                  className={`btn btn-sm ${
+                    settings.themeId === theme.id ? 'btn-primary' : 'btn-outline'
+                  }`}
+                  onClick={() => onUpdateSettings({ themeId: theme.id })}
+                >
+                  <span
+                    style={{
+                      width: 10,
+                      height: 10,
+                      borderRadius: '50%',
+                      backgroundColor: theme.primary,
+                    }}
+                  />
+                  {theme.name}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="form-group">
+            <label className="form-label">课表背景预设画廊</label>
+            <div className="wallpaper-gallery">
+              {WALLPAPER_PRESETS.map((preset) => {
+                const isSelected =
+                  !settings.backgroundImage && settings.wallpaperPresetId === preset.id;
                 return (
                   <button
-                    key={opt.id}
+                    key={preset.id}
                     type="button"
-                    className={`btn btn-sm ${active ? 'btn-primary' : 'btn-outline'}`}
-                    onClick={() => updateIsland({ islandMode: opt.id })}
+                    className={`wallpaper-tile ${isSelected ? 'active' : ''}`}
+                    onClick={() => {
+                      onUpdateSettings({
+                        wallpaperPresetId: preset.id,
+                        backgroundImage: undefined,
+                      });
+                      onNotify(`已切换课表背景：${preset.name}`);
+                    }}
                   >
-                    {opt.label}
+                    <div
+                      className="wallpaper-thumb"
+                      style={{ background: preset.previewColor }}
+                    />
+                    <span className="wallpaper-name">{preset.name}</span>
                   </button>
                 );
               })}
             </div>
-            <p className="muted-text" style={{ margin: 0, lineHeight: 1.5 }}>
-              {
-                (
-                  ISLAND_MODE_OPTIONS.find(
-                    (o) => o.id === island.islandMode,
-                  ) || ISLAND_MODE_OPTIONS[0]
-                ).hint
-              }
-            </p>
           </div>
-        )}
 
-        {!nativeAndroid && (
-          <p className="muted-text" style={{ margin: '0 0 10px', lineHeight: 1.55 }}>
-            倒计时按实际上课时间计算。iPhone 用系统时敏通知（装上 Live Activity
-            扩展后由系统灵动岛显示）；鸿蒙端同步实况通知；网页端保留顶部预览胶囊。
-          </p>
-        )}
-
-        <div style={{ display: 'grid', gap: 4, marginBottom: 12 }}>
-          <label className="neu-switch-row">
-            <span>上课期间显示下课倒计时</span>
-            <NeumorphicSwitch
-              checked={island.showOngoingCountdown}
-              onChange={(checked) => updateIsland({ showOngoingCountdown: checked })}
-            />
-          </label>
-          <label className="neu-switch-row">
-            <span>退出软件后全天常驻下节课（WakeUp 常驻模式）</span>
-            <NeumorphicSwitch
-              checked={island.alwaysShowTodayBar ?? true}
-              onChange={(checked) => updateIsland({ alwaysShowTodayBar: checked })}
-            />
-          </label>
-          <label className="neu-switch-row">
-            <span>{nativeAndroid ? '开启系统后台灵动岛与通知守护' : '联动系统通知实时提醒'}</span>
-            <NeumorphicSwitch
-              checked={island.enableSystemNotification}
-              onChange={async (checked) => {
-                if (checked) {
-                  const ok = await requestIslandNotificationPermission();
-                  if (!ok) {
-                    onNotify('请先在弹窗或系统设置中授予通知权限，才能在手机系统级显示提醒');
-                  }
-                  if (nativeAndroid) {
-                    getIslandPermissionStatus().then(setPermStatus).catch(() => {});
-                  }
-                }
-                updateIsland({ enableSystemNotification: checked });
-              }}
-            />
-          </label>
-        </div>
-
-        {nativeAndroid && (
-          <div style={{ marginBottom: 12 }}>
-            <div className="form-label" style={{ marginBottom: 6 }}>
-              独立灵动岛权限配置（全机型免厂商白名单）
-            </div>
-            <div
-              className="muted-text"
-              style={{
-                fontSize: 11.5,
-                lineHeight: 1.55,
-                padding: '8px 10px',
-                borderRadius: 10,
-                background: 'var(--bg-page)',
-                marginBottom: 8,
-              }}
+          <input
+            ref={bgFileRef}
+            type="file"
+            accept="image/*"
+            hidden
+            onChange={handleBackgroundUpload}
+          />
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={() => bgFileRef.current?.click()}
             >
-              {permStatus.overlayGranted
-                ? '✓ 悬浮窗权限已开启！智慧琴园可 100% 独立在顶部挖孔处弹出灵动岛胶囊（轻触展开，上滑收起），不受小米超级岛 / 各厂商企业白名单限制。'
-                : `小米超级岛 / 各厂商原生实况窗仅对企业白名单 App 开放；请点下方「1. 开启悬浮窗权限」，在系统页打开「显示在其他应用上层 / 显示悬浮窗」，即可让智慧琴园 100% 独立弹出顶部灵动岛！`}
-            </div>
-            <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap' }}>
+              <ImageIcon size={14} /> 上传本地图片作课表背景
+            </button>
+            {settings.backgroundImage && (
               <button
                 type="button"
-                className={`btn btn-sm ${
-                  permStatus.overlayGranted ? 'btn-outline' : 'btn-primary'
-                }`}
-                onClick={async () => {
-                  const opened = await openSystemOverlaySettings();
-                  onNotify(
-                    opened
-                      ? '请在打开的系统页面中开启「允许显示在其他应用上层 / 显示悬浮窗」，返回后即可立即弹出顶部灵动岛！'
-                      : '请前往手机「设置 → 应用管理 → 智慧琴园 → 权限管理」手动开启「显示悬浮窗」',
+                className="btn btn-outline btn-sm"
+                onClick={() => onUpdateSettings({ backgroundImage: undefined })}
+              >
+                移除自定义图片
+              </button>
+            )}
+          </div>
+
+          {(settings.backgroundImage || settings.wallpaperPresetId !== 'default-lattice') && (
+            <div style={{ marginTop: 12 }}>
+              {settings.backgroundImage && (
+                <div className="wallpaper-preview-bar">
+                  <img
+                    src={settings.backgroundImage}
+                    alt="当前课表壁纸缩略图"
+                    className="wallpaper-mini-img"
+                  />
+                  <div style={{ flex: 1 }}>
+                    <div className="form-row-2">
+                      <div>
+                        <label className="form-label">
+                          背景显色 ({Math.round(settings.backgroundOpacity * 100)}%)
+                        </label>
+                        <input
+                          type="range"
+                          min={0.15}
+                          max={0.95}
+                          step={0.05}
+                          value={settings.backgroundOpacity}
+                          onChange={(e) =>
+                            onUpdateSettings({ backgroundOpacity: Number(e.target.value) })
+                          }
+                          style={{ width: '100%' }}
+                        />
+                      </div>
+                      <div>
+                        <label className="form-label">模糊度 ({settings.backgroundBlur}px)</label>
+                        <input
+                          type="range"
+                          min={0}
+                          max={16}
+                          step={1}
+                          value={settings.backgroundBlur}
+                          onChange={(e) =>
+                            onUpdateSettings({ backgroundBlur: Number(e.target.value) })
+                          }
+                          style={{ width: '100%' }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <label className="neu-switch-row" style={{ marginTop: 8 }}>
+                <span>隐藏底层点阵网格</span>
+                <NeumorphicSwitch
+                  size="sm"
+                  checked={settings.hideLatticeOnWallpaper}
+                  onChange={(checked) =>
+                    onUpdateSettings({ hideLatticeOnWallpaper: checked })
+                  }
+                />
+              </label>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* 二级页 3：顶部灵动岛与提醒 */}
+      {activeSection === 'island' && (
+        <div className="card">
+          <div className="card-title-row">
+            <h2 className="card-title">
+              <BellRing size={16} color="var(--primary)" /> 系统级灵动岛与常驻提醒
+            </h2>
+            <label
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 8,
+                fontSize: 12.5,
+                fontWeight: 700,
+                cursor: 'pointer',
+              }}
+            >
+              <span>启用</span>
+              <NeumorphicSwitch
+                size="sm"
+                checked={island.enabled}
+                onChange={(checked) => updateIsland({ enabled: checked })}
+              />
+            </label>
+          </div>
+
+          <div className="form-group">
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                marginBottom: 6,
+              }}
+            >
+              <label className="form-label" style={{ marginBottom: 0 }}>
+                课前重点提醒时间
+              </label>
+              <span style={{ fontSize: 13, fontWeight: 800, color: 'var(--primary)' }}>
+                提前 {island.leadMinutes} 分钟
+              </span>
+            </div>
+
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
+              {LEAD_PRESETS.map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  className={`btn btn-sm ${
+                    island.leadMinutes === m ? 'btn-primary' : 'btn-outline'
+                  }`}
+                  onClick={() => updateIsland({ leadMinutes: m })}
+                >
+                  {m} 分钟
+                </button>
+              ))}
+            </div>
+
+            <input
+              type="range"
+              min={1}
+              max={60}
+              step={1}
+              value={island.leadMinutes}
+              onChange={(e) => updateIsland({ leadMinutes: Number(e.target.value) })}
+              style={{ width: '100%' }}
+            />
+          </div>
+
+          {nativeAndroid && (
+            <div className="form-group">
+              <label className="form-label">系统灵动岛上岛方式（退出软件后仍常驻）</label>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 6 }}>
+                {ISLAND_MODE_OPTIONS.map((opt) => {
+                  const currentMode =
+                    ISLAND_MODE_OPTIONS.some((o) => o.id === island.islandMode)
+                      ? island.islandMode
+                      : 'floating-island';
+                  const active = currentMode === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      className={`btn btn-sm ${active ? 'btn-primary' : 'btn-outline'}`}
+                      onClick={() => updateIsland({ islandMode: opt.id })}
+                    >
+                      {opt.label}
+                    </button>
                   );
+                })}
+              </div>
+              <p className="muted-text" style={{ margin: 0, lineHeight: 1.5 }}>
+                {
+                  (
+                    ISLAND_MODE_OPTIONS.find(
+                      (o) => o.id === island.islandMode,
+                    ) || ISLAND_MODE_OPTIONS[0]
+                  ).hint
+                }
+              </p>
+            </div>
+          )}
+
+          {!nativeAndroid && (
+            <p className="muted-text" style={{ margin: '0 0 10px', lineHeight: 1.55 }}>
+              倒计时按实际上课时间计算。iPhone 用系统时敏通知（装上 Live Activity
+              扩展后由系统灵动岛显示）；鸿蒙端同步实况通知；网页端保留顶部预览胶囊。
+            </p>
+          )}
+
+          <div style={{ display: 'grid', gap: 4, marginBottom: 12 }}>
+            <label className="neu-switch-row">
+              <span>上课期间显示下课倒计时</span>
+              <NeumorphicSwitch
+                checked={island.showOngoingCountdown}
+                onChange={(checked) => updateIsland({ showOngoingCountdown: checked })}
+              />
+            </label>
+            <label className="neu-switch-row">
+              <span>退出软件后全天常驻下节课（WakeUp 常驻模式）</span>
+              <NeumorphicSwitch
+                checked={island.alwaysShowTodayBar ?? true}
+                onChange={(checked) => updateIsland({ alwaysShowTodayBar: checked })}
+              />
+            </label>
+            <label className="neu-switch-row">
+              <span>{nativeAndroid ? '开启系统后台灵动岛与通知守护' : '联动系统通知实时提醒'}</span>
+              <NeumorphicSwitch
+                checked={island.enableSystemNotification}
+                onChange={async (checked) => {
+                  if (checked) {
+                    const ok = await requestIslandNotificationPermission();
+                    if (!ok) {
+                      onNotify('请先在弹窗或系统设置中授予通知权限，才能在手机系统级显示提醒');
+                    }
+                    if (nativeAndroid) {
+                      getIslandPermissionStatus().then(setPermStatus).catch(() => {});
+                    }
+                  }
+                  updateIsland({ enableSystemNotification: checked });
+                }}
+              />
+            </label>
+          </div>
+
+          {nativeAndroid && (
+            <div style={{ marginBottom: 12 }}>
+              <div className="form-label" style={{ marginBottom: 6 }}>
+                独立灵动岛权限配置（全机型免厂商白名单）
+              </div>
+              <div
+                className="muted-text"
+                style={{
+                  fontSize: 11.5,
+                  lineHeight: 1.55,
+                  padding: '8px 10px',
+                  borderRadius: 10,
+                  background: 'var(--bg-page)',
+                  marginBottom: 8,
                 }}
               >
                 {permStatus.overlayGranted
-                  ? '✓ 1. 悬浮窗灵动岛权限已开启'
-                  : '1. 开启悬浮窗权限（必开）'}
-              </button>
-
-              <button
-                type="button"
-                className={`btn btn-sm ${
-                  permStatus.notificationsGranted ? 'btn-outline' : 'btn-primary'
-                }`}
-                onClick={async () => {
-                  const ok = await requestIslandNotificationPermission();
-                  const st = await getIslandPermissionStatus();
-                  setPermStatus(st);
-                  if (!ok) {
-                    await openSystemNotificationSettings();
-                    onNotify('请在系统通知页打开「允许通知」，以维持后台灵动岛守护进程');
-                  } else {
-                    onNotify('✓ 系统通知权限已就绪');
-                  }
-                }}
-              >
-                {permStatus.notificationsGranted
-                  ? '✓ 2. 系统通知已开启'
-                  : '2. 授权系统通知'}
-              </button>
-
-              <button
-                type="button"
-                className={`btn btn-sm ${
-                  permStatus.ignoringBatteryOptimizations ? 'btn-outline' : 'btn-primary'
-                }`}
-                onClick={async () => {
-                  await requestSystemBatteryKeepAlive();
-                  window.setTimeout(() => {
-                    getIslandPermissionStatus().then(setPermStatus).catch(() => {});
-                  }, 900);
-                }}
-              >
-                {permStatus.ignoringBatteryOptimizations
-                  ? '✓ 3. 后台保活已开启'
-                  : '3. 开启后台保活（退出不掉线）'}
-              </button>
-            </div>
-          </div>
-        )}
-
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-          <button
-            type="button"
-            className="btn btn-primary btn-sm"
-            onClick={async () => {
-              if (!island.enabled || !island.enableSystemNotification) {
-                updateIsland({ enabled: true, enableSystemNotification: true });
-              }
-              await requestIslandNotificationPermission();
-              onTriggerIslandPreview();
-              if (nativeAndroid) {
-                const st = await getIslandPermissionStatus();
-                setPermStatus(st);
-                const curMode = island.islandMode || 'floating-island';
-                if (curMode === 'floating-island' || curMode === 'system-hybrid') {
-                  if (st.overlayGranted) {
-                    onNotify('顶部独立灵动岛已弹出（持续 3 分钟）！轻触展开详情，上滑可快速收起。');
-                  } else {
-                    onNotify('尚未开启悬浮窗权限！请先点上方「1. 开启悬浮窗权限（必开）」即可在顶部挖孔处独立弹出灵动岛。');
-                  }
-                } else if (curMode === 'origin-media') {
-                  onNotify('已发送媒体播控岛测试卡片（持续 3 分钟），可查看媒体岛或下拉通知栏！');
-                } else {
-                  onNotify('已发送常驻状态栏倒计时提醒（持续 3 分钟），请查看顶部状态栏与下拉通知栏！');
-                }
-              }
-            }}
-          >
-            <Play size={13} />{' '}
-            {nativeAndroid
-              ? '立即测试顶部灵动岛'
-              : '立即预览灵动岛提醒'}
-          </button>
-
-          <button
-            type="button"
-            className="btn btn-soft btn-sm"
-            onClick={async () => {
-              if (courses.length === 0) {
-                onNotify('请先导入课程表，再导出到系统日历');
-                return;
-              }
-              const ics = exportToIcs(
-                courses,
-                settings.semesterStartMonday,
-                settings.bellSchedule,
-                island.leadMinutes,
-              );
-              if (nativeAndroid) {
-                const opened = await openNativeCalendarIcs(ics);
-                onNotify(
-                  opened
-                    ? `已唤起系统日历导入课表（含提前 ${island.leadMinutes} 分钟提醒），确认导入后可联动 ${islandBrand.islandName} / 系统日程提醒！`
-                    : '未找到系统日历导入器，可前往「导入 → 导出系统日历 (.ics)」手动导入',
-                );
-              } else {
-                const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
-                const a = document.createElement('a');
-                a.href = URL.createObjectURL(blob);
-                a.download = '智慧琴园课表.ics';
-                a.click();
-                onNotify(`已下载 .ics 日历文件（含提前 ${island.leadMinutes} 分钟提醒），用系统日历打开即可同步提醒`);
-              }
-            }}
-          >
-            <Calendar size={13} />{' '}
-            {nativeAndroid ? islandBrand.calendarBtn : '一键导入系统日历（全品牌联动提醒）'}
-          </button>
-        </div>
-      </div>
-
-      {/* 4. 底部菜单栏功能数量与顺序定制 */}
-      <div className="card">
-        <div className="card-title-row">
-          <h2 className="card-title">
-            <LayoutPanelTop size={16} color="var(--primary)" /> 底部菜单栏定制
-          </h2>
-          <span className="muted-text">{dockTabs.length} 项</span>
-        </div>
-
-        <div style={{ display: 'grid', gap: 7 }}>
-          {ALL_TAB_META.map((item) => {
-            const enabled = dockTabs.includes(item.key);
-            const idx = dockTabs.indexOf(item.key);
-            return (
-              <div key={item.key} className="settings-dock-row">
-                <label
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 10,
-                    flex: 1,
-                    cursor: item.locked ? 'default' : 'pointer',
+                  ? '✓ 悬浮窗权限已开启！智慧琴园可 100% 独立在顶部挖孔处弹出灵动岛胶囊（轻触展开，上滑收起），不受小米超级岛 / 各厂商企业白名单限制。'
+                  : '小米超级岛 / 各厂商原生实况窗仅对企业白名单 App 开放；请点下方「1. 开启悬浮窗权限」，在系统页打开「显示在其他应用上层 / 显示悬浮窗」，即可让智慧琴园 100% 独立弹出顶部灵动岛！'}
+              </div>
+              <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${
+                    permStatus.overlayGranted ? 'btn-outline' : 'btn-primary'
+                  }`}
+                  onClick={async () => {
+                    const opened = await openSystemOverlaySettings();
+                    onNotify(
+                      opened
+                        ? '请在打开的系统页面中开启「允许显示在其他应用上层 / 显示悬浮窗」，返回后即可立即弹出顶部灵动岛！'
+                        : '请前往手机「设置 → 应用管理 → 智慧琴园 → 权限管理」手动开启「显示悬浮窗」',
+                    );
                   }}
                 >
-                  <NeumorphicSwitch
-                    size="sm"
-                    checked={enabled}
-                    disabled={item.locked}
-                    ariaLabel={item.label}
-                    onChange={() => toggleDockTab(item.key)}
-                  />
-                  <div style={{ fontSize: 13.5, fontWeight: 700 }}>{item.label}</div>
-                </label>
+                  {permStatus.overlayGranted
+                    ? '✓ 1. 悬浮窗灵动岛权限已开启'
+                    : '1. 开启悬浮窗权限（必开）'}
+                </button>
 
-                {enabled && (
-                  <div style={{ display: 'flex', gap: 4 }}>
-                    <button
-                      type="button"
-                      className="btn btn-outline btn-sm"
-                      disabled={idx <= 0}
-                      onClick={() => moveDockTab(item.key, -1)}
-                      aria-label={`上移${item.label}`}
-                    >
-                      <ArrowUp size={13} />
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-outline btn-sm"
-                      disabled={idx < 0 || idx >= dockTabs.length - 1}
-                      onClick={() => moveDockTab(item.key, 1)}
-                      aria-label={`下移${item.label}`}
-                    >
-                      <ArrowDown size={13} />
-                    </button>
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      </div>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${
+                    permStatus.notificationsGranted ? 'btn-outline' : 'btn-primary'
+                  }`}
+                  onClick={async () => {
+                    const ok = await requestIslandNotificationPermission();
+                    const st = await getIslandPermissionStatus();
+                    setPermStatus(st);
+                    if (!ok) {
+                      await openSystemNotificationSettings();
+                      onNotify('请在系统通知页打开「允许通知」，以维持后台灵动岛守护进程');
+                    } else {
+                      onNotify('✓ 系统通知权限已就绪');
+                    }
+                  }}
+                >
+                  {permStatus.notificationsGranted
+                    ? '✓ 2. 系统通知已开启'
+                    : '2. 授权系统通知'}
+                </button>
 
-      <div className="responsive-two-col" style={{ marginBottom: 13 }}>
-        {/* 5. 学期与校历 */}
-        <div className="card">
-          <div className="card-title-row">
-            <h2 className="card-title">
-              <Calendar size={16} color="var(--primary)" /> 学期与当前周次校准
-            </h2>
-          </div>
-          <div className="form-group">
-            <label className="form-label">学期名称</label>
-            <input
-              className="form-input"
-              value={settings.semesterName}
-              onChange={(e) => onUpdateSettings({ semesterName: e.target.value })}
-            />
-          </div>
-          <div className="form-row-2">
-            <div className="form-group">
-              <label className="form-label">第一周周一日期</label>
-              <input
-                type="date"
-                className="form-input"
-                value={settings.semesterStartMonday}
-                onChange={(e) => onUpdateSettings({ semesterStartMonday: e.target.value })}
-              />
-            </div>
-            <div className="form-group">
-              <label className="form-label">快速设定本周（第{currentWeek}周）</label>
-              <select
-                className="form-select"
-                value={currentWeek}
-                onChange={(e) => handleCalibrateCurrentWeek(Number(e.target.value))}
-              >
-                {Array.from({ length: settings.maxWeeks }, (_, i) => i + 1).map((w) => (
-                  <option key={w} value={w}>
-                    第 {w} 周
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-          <label className="neu-switch-row">
-            <span>在周课表中显示周六、周日</span>
-            <NeumorphicSwitch
-              checked={settings.showWeekend}
-              onChange={(checked) => onUpdateSettings({ showWeekend: checked })}
-            />
-          </label>
-        </div>
-
-        {/* 6. 湖大作息与课时长度 */}
-        <div className="card">
-          <div className="card-title-row">
-            <h2 className="card-title">
-              <Clock size={16} color="var(--primary)" /> 作息与课时长度
-            </h2>
-          </div>
-
-          <BellScheduleEditor
-            bellPresetId={settings.bellPresetId}
-            bellSchedule={settings.bellSchedule}
-            onApplySchedule={(nextSchedule, presetId = 'custom') =>
-              onUpdateSettings({
-                bellPresetId: presetId,
-                bellSchedule: nextSchedule,
-              })
-            }
-            onNotify={onNotify}
-          />
-        </div>
-      </div>
-
-      {/* 7. 全平台安装与分享（苹果 / 华为 / 安卓） */}
-      <div className="card">
-        <div className="card-title-row">
-          <h2 className="card-title">
-            <Share2 size={16} color="var(--primary)" /> 全平台安装与分享（苹果 / 华为 / 安卓）
-          </h2>
-        </div>
-
-        <div style={{ display: 'grid', gap: 8, marginBottom: 12 }}>
-          <div className="settings-dock-row">
-            <div>
-              <div style={{ fontSize: 13, fontWeight: 700 }}>苹果 iPhone / iPad</div>
-              <div className="muted-text" style={{ fontSize: 11.5 }}>
-                Safari 打开在线版点击底部「分享 → 添加到主屏幕」免签直装，或下载 `.ipa` 自签 / TestFlight
+                <button
+                  type="button"
+                  className={`btn btn-sm ${
+                    permStatus.ignoringBatteryOptimizations ? 'btn-outline' : 'btn-primary'
+                  }`}
+                  onClick={async () => {
+                    await requestSystemBatteryKeepAlive();
+                    window.setTimeout(() => {
+                      getIslandPermissionStatus().then(setPermStatus).catch(() => {});
+                    }, 900);
+                  }}
+                >
+                  {permStatus.ignoringBatteryOptimizations
+                    ? '✓ 3. 后台保活已开启'
+                    : '3. 开启后台保活（退出不掉线）'}
+                </button>
               </div>
             </div>
-          </div>
-          <div className="settings-dock-row">
-            <div>
-              <div style={{ fontSize: 13, fontWeight: 700 }}>华为鸿蒙 HarmonyOS</div>
-              <div className="muted-text" style={{ fontSize: 11.5 }}>
-                鸿蒙 4.2 及以下直装 `.apk`；纯血鸿蒙 5.0+ 用华为浏览器添加到桌面离线运行，或使用鸿蒙工程编译 `.hap` 万能卡片
-              </div>
-            </div>
-          </div>
-          <div className="settings-dock-row">
-            <div>
-              <div style={{ fontSize: 13, fontWeight: 700 }}>Android 全机型</div>
-              <div className="muted-text" style={{ fontSize: 11.5 }}>
-                永久签名版 `.apk`，支持后续版本直接覆盖升级保留课表；跨端切换可用「导入页 → 复制全量备份码」
-              </div>
-            </div>
-          </div>
-        </div>
+          )}
 
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <button
-            type="button"
-            className="btn btn-primary btn-sm"
-            onClick={async () => {
-              const shareText =
-                '【智慧琴园 · 湖北大学课表助手】支持苹果 iPhone、华为鸿蒙、安卓全平台！\n' +
-                '👉 苹果 iOS / 纯血鸿蒙免签直装在线版：https://naoptrump08.github.io/zhihui-qinyuan-hubu/\n' +
-                '📦 安卓永久签名 APK / iOS IPA / 鸿蒙工程下载：https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/latest';
-              try {
-                await navigator.clipboard.writeText(shareText);
-                onNotify('已复制全平台安装与分享口令！可直接发到 QQ / 微信群。');
-              } catch {
-                onNotify('在线安装地址：https://naoptrump08.github.io/zhihui-qinyuan-hubu/');
-              }
-            }}
-          >
-            <Copy size={13} /> 复制全平台分享口令
-          </button>
-          <button
-            type="button"
-            className="btn btn-outline btn-sm"
-            disabled={checkingUpdate}
-            onClick={handleOpenGithubUpdate}
-          >
-            <Download size={13} /> {checkingUpdate ? '正在检查最新版…' : '检查更新 / 下载 GitHub 最新版'}
-          </button>
-        </div>
-      </div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={async () => {
+                if (!island.enabled || !island.enableSystemNotification) {
+                  updateIsland({ enabled: true, enableSystemNotification: true });
+                }
+                await requestIslandNotificationPermission();
+                onTriggerIslandPreview();
+                if (nativeAndroid) {
+                  const st = await getIslandPermissionStatus();
+                  setPermStatus(st);
+                  const curMode = island.islandMode || 'floating-island';
+                  if (curMode === 'floating-island' || curMode === 'system-hybrid') {
+                    if (st.overlayGranted) {
+                      onNotify('顶部独立灵动岛已弹出（持续 3 分钟）！轻触展开详情，上滑可快速收起。');
+                    } else {
+                      onNotify('尚未开启悬浮窗权限！请先点上方「1. 开启悬浮窗权限（必开）」即可在顶部挖孔处独立弹出灵动岛。');
+                    }
+                  } else if (curMode === 'origin-media') {
+                    onNotify('已发送媒体播控岛测试卡片（持续 3 分钟），可查看媒体岛或下拉通知栏！');
+                  } else {
+                    onNotify('已发送常驻状态栏倒计时提醒（持续 3 分钟），请查看顶部状态栏与下拉通知栏！');
+                  }
+                }
+              }}
+            >
+              <Play size={13} />{' '}
+              {nativeAndroid ? '立即测试顶部灵动岛' : '立即预览灵动岛提醒'}
+            </button>
 
-      {/* 8. 软件信息、版本更新与著作权声明 */}
-      <div className="card brand-copyright-card">
-        <img src="./logo.png" alt="智慧琴园" className="brand-copyright-logo" />
-        <div className="brand-copyright-body">
-          <div className="brand-copyright-name">智慧琴园 · {APP_VERSION}</div>
-          <div className="brand-copyright-text">该软件著作权归@余奕铭(2556551772)所有</div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 6, flexWrap: 'wrap' }}>
             <button
               type="button"
               className="btn btn-soft btn-sm"
-              disabled={checkingUpdate}
-              onClick={handleOpenGithubUpdate}
-            >
-              <Download size={12} /> {checkingUpdate ? '正在检查更新…' : '检查更新（GitHub 最新版）'}
-            </button>
-            <a
-              href="./privacy.html"
-              target="_blank"
-              rel="noopener noreferrer"
-              style={{
-                fontSize: 11.5,
-                color: 'var(--primary)',
-                fontWeight: 700,
-                textDecoration: 'none',
-                display: 'inline-block',
+              onClick={async () => {
+                if (courses.length === 0) {
+                  onNotify('请先导入课程表，再导出到系统日历');
+                  return;
+                }
+                const ics = exportToIcs(
+                  courses,
+                  settings.semesterStartMonday,
+                  settings.bellSchedule,
+                  island.leadMinutes,
+                );
+                if (nativeAndroid) {
+                  const opened = await openNativeCalendarIcs(ics);
+                  onNotify(
+                    opened
+                      ? `已唤起系统日历导入课表（含提前 ${island.leadMinutes} 分钟提醒），确认导入后可联动 ${islandBrand.islandName} / 系统日程提醒！`
+                      : '未找到系统日历导入器，可前往「导入 → 导出系统日历 (.ics)」手动导入',
+                  );
+                } else {
+                  const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
+                  const a = document.createElement('a');
+                  a.href = URL.createObjectURL(blob);
+                  a.download = '智慧琴园课表.ics';
+                  a.click();
+                  onNotify(`已下载 .ics 日历文件（含提前 ${island.leadMinutes} 分钟提醒），用系统日历打开即可同步提醒`);
+                }
               }}
             >
-              《隐私政策与用户服务协议》
-            </a>
+              <Calendar size={13} />{' '}
+              {nativeAndroid ? islandBrand.calendarBtn : '一键导入系统日历（全品牌联动提醒）'}
+            </button>
           </div>
         </div>
-      </div>
+      )}
+
+      {/* 二级页 4：学期与作息时间 */}
+      {activeSection === 'schedule' && (
+        <div className="responsive-two-col">
+          <div className="card">
+            <div className="card-title-row">
+              <h2 className="card-title">
+                <Calendar size={16} color="var(--primary)" /> 学期与当前周次校准
+              </h2>
+            </div>
+            <div className="form-group">
+              <label className="form-label">学期名称</label>
+              <input
+                className="form-input"
+                value={settings.semesterName}
+                onChange={(e) => onUpdateSettings({ semesterName: e.target.value })}
+              />
+            </div>
+            <div className="form-row-2">
+              <div className="form-group">
+                <label className="form-label">第一周周一日期</label>
+                <input
+                  type="date"
+                  className="form-input"
+                  value={settings.semesterStartMonday}
+                  onChange={(e) => onUpdateSettings({ semesterStartMonday: e.target.value })}
+                />
+              </div>
+              <div className="form-group">
+                <label className="form-label">快速设定本周（第{currentWeek}周）</label>
+                <select
+                  className="form-select"
+                  value={currentWeek}
+                  onChange={(e) => handleCalibrateCurrentWeek(Number(e.target.value))}
+                >
+                  {Array.from({ length: settings.maxWeeks }, (_, i) => i + 1).map((w) => (
+                    <option key={w} value={w}>
+                      第 {w} 周
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            <label className="neu-switch-row">
+              <span>在周课表中显示周六、周日</span>
+              <NeumorphicSwitch
+                checked={settings.showWeekend}
+                onChange={(checked) => onUpdateSettings({ showWeekend: checked })}
+              />
+            </label>
+          </div>
+
+          <div className="card">
+            <div className="card-title-row">
+              <h2 className="card-title">
+                <Clock size={16} color="var(--primary)" /> 作息与课时长度
+              </h2>
+            </div>
+
+            <BellScheduleEditor
+              bellPresetId={settings.bellPresetId}
+              bellSchedule={settings.bellSchedule}
+              onApplySchedule={(nextSchedule, presetId = 'custom') =>
+                onUpdateSettings({
+                  bellPresetId: presetId,
+                  bellSchedule: nextSchedule,
+                })
+              }
+              onNotify={onNotify}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* 二级页 5：底部菜单栏定制 */}
+      {activeSection === 'dock' && (
+        <div className="card">
+          <div className="card-title-row">
+            <h2 className="card-title">
+              <LayoutPanelTop size={16} color="var(--primary)" /> 底部菜单栏入口与排序
+            </h2>
+            <span className="muted-text">{dockTabs.length} 项</span>
+          </div>
+
+          <div style={{ display: 'grid', gap: 7 }}>
+            {ALL_TAB_META.map((item) => {
+              const enabled = dockTabs.includes(item.key);
+              const idx = dockTabs.indexOf(item.key);
+              return (
+                <div key={item.key} className="settings-dock-row">
+                  <label
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 10,
+                      flex: 1,
+                      cursor: item.locked ? 'default' : 'pointer',
+                    }}
+                  >
+                    <NeumorphicSwitch
+                      size="sm"
+                      checked={enabled}
+                      disabled={item.locked}
+                      ariaLabel={item.label}
+                      onChange={() => toggleDockTab(item.key)}
+                    />
+                    <div style={{ fontSize: 13.5, fontWeight: 700 }}>{item.label}</div>
+                  </label>
+
+                  {enabled && (
+                    <div style={{ display: 'flex', gap: 4 }}>
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-sm"
+                        disabled={idx <= 0}
+                        onClick={() => moveDockTab(item.key, -1)}
+                        aria-label={`上移${item.label}`}
+                      >
+                        <ArrowUp size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-sm"
+                        disabled={idx < 0 || idx >= dockTabs.length - 1}
+                        onClick={() => moveDockTab(item.key, 1)}
+                        aria-label={`下移${item.label}`}
+                      >
+                        <ArrowDown size={13} />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* 二级页 6：多端安装、分享与隐私 */}
+      {activeSection === 'more' && (
+        <>
+          <div className="card">
+            <div className="card-title-row">
+              <h2 className="card-title">
+                <Share2 size={16} color="var(--primary)" /> 全平台安装与分享（苹果 / 华为 / 安卓）
+              </h2>
+            </div>
+
+            <div style={{ display: 'grid', gap: 8, marginBottom: 12 }}>
+              <div className="settings-dock-row">
+                <div>
+                  <div style={{ fontSize: 13, fontWeight: 700 }}>苹果 iPhone / iPad</div>
+                  <div className="muted-text" style={{ fontSize: 11.5 }}>
+                    Safari 打开在线版点击底部「分享 → 添加到主屏幕」免签直装，或下载 `.ipa` 自签 / TestFlight
+                  </div>
+                </div>
+              </div>
+              <div className="settings-dock-row">
+                <div>
+                  <div style={{ fontSize: 13, fontWeight: 700 }}>华为鸿蒙 HarmonyOS</div>
+                  <div className="muted-text" style={{ fontSize: 11.5 }}>
+                    鸿蒙 4.2 及以下直装 `.apk`；纯血鸿蒙 5.0+ 用华为浏览器添加到桌面离线运行，或使用鸿蒙工程编译 `.hap` 万能卡片
+                  </div>
+                </div>
+              </div>
+              <div className="settings-dock-row">
+                <div>
+                  <div style={{ fontSize: 13, fontWeight: 700 }}>Android 全机型</div>
+                  <div className="muted-text" style={{ fontSize: 11.5 }}>
+                    永久签名版 `.apk`，支持后续版本直接覆盖升级保留课表；跨端切换可用「导入页 → 复制全量备份码」
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={async () => {
+                  const shareText =
+                    '【智慧琴园 · 湖北大学课表助手】支持苹果 iPhone、华为鸿蒙、安卓全平台！\n' +
+                    '👉 苹果 iOS / 纯血鸿蒙免签直装在线版：https://naoptrump08.github.io/zhihui-qinyuan-hubu/\n' +
+                    '📦 安卓永久签名 APK / iOS IPA / 鸿蒙工程下载：https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/latest';
+                  try {
+                    await navigator.clipboard.writeText(shareText);
+                    onNotify('已复制全平台安装与分享口令！可直接发到 QQ / 微信群。');
+                  } catch {
+                    onNotify('在线安装地址：https://naoptrump08.github.io/zhihui-qinyuan-hubu/');
+                  }
+                }}
+              >
+                <Copy size={13} /> 复制全平台分享口令
+              </button>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                disabled={checkingUpdate}
+                onClick={handleOpenGithubUpdate}
+              >
+                <Download size={13} />{' '}
+                {checkingUpdate ? '正在检查最新版…' : '检查更新 / 下载 GitHub 最新版'}
+              </button>
+            </div>
+          </div>
+
+          <div className="card brand-copyright-card">
+            <img src="./logo.png" alt="智慧琴园" className="brand-copyright-logo" />
+            <div className="brand-copyright-body">
+              <div className="brand-copyright-name">智慧琴园 · {APP_VERSION}</div>
+              <div className="brand-copyright-text">该软件著作权归@余奕铭(2556551772)所有</div>
+              <div style={{ marginTop: 6 }}>
+                <a
+                  href="./privacy.html"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{
+                    fontSize: 12,
+                    color: 'var(--primary)',
+                    fontWeight: 700,
+                    textDecoration: 'none',
+                  }}
+                >
+                  查看《隐私政策与用户服务协议》 →
+                </a>
+              </div>
+            </div>
+          </div>
+        </>
+      )}
     </div>
   );
 };

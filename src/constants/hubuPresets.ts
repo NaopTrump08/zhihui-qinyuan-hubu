@@ -312,6 +312,10 @@ export const DEFAULT_SETTINGS: AppSettings = {
   widget: {
     size: 'medium',
     skinId: 'obsidian-glass',
+    customBgPosX: 50,
+    customBgPosY: 50,
+    customBgZoom: 1,
+    syncStyleToDesktop: true,
     overlayOpacity: 0.38,
     textTheme: 'auto',
   },

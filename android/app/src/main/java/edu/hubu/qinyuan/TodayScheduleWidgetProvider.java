@@ -85,6 +85,11 @@ public class TodayScheduleWidgetProvider extends AppWidgetProvider {
             Color.parseColor("#0C2D27")
         };
         boolean hasCustomBg = false;
+        float bgPosX = 50f;
+        float bgPosY = 50f;
+        float bgZoom = 1.0f;
+        boolean syncStyleToDesktop = true;
+        WidgetStyle preferredStyle = null;
         boolean showWeekend = false;
         int currentWeek = 1;
         int isoToday = 1;
@@ -159,24 +164,27 @@ public class TodayScheduleWidgetProvider extends AppWidgetProvider {
         );
         String payloadStr = prefs.getString(ScheduleWidgetPlugin.KEY_PAYLOAD, "");
         ParsedWidgetData parsed = parsePayload(payloadStr);
+        WidgetStyle effectiveStyle = (parsed.syncStyleToDesktop && parsed.preferredStyle != null)
+            ? parsed.preferredStyle
+            : style;
         Bundle options = manager.getAppWidgetOptions(appWidgetId);
 
-        float defW = style == WidgetStyle.SPOTLIGHT_2X2 ? 160f : 320f;
-        float defH = (style == WidgetStyle.TODAY_LARGE || style == WidgetStyle.WEEK_GRID)
-            ? 320f
-            : (style == WidgetStyle.SPOTLIGHT_2X2 ? 160f : 176f);
+        float defW = effectiveStyle == WidgetStyle.SPOTLIGHT_2X2 ? 164f : 328f;
+        float defH = (effectiveStyle == WidgetStyle.TODAY_LARGE || effectiveStyle == WidgetStyle.WEEK_GRID)
+            ? 328f
+            : (effectiveStyle == WidgetStyle.SPOTLIGHT_2X2 ? 164f : 172f);
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && options != null) {
             ArrayList<SizeF> sizes = options.getParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES);
             if (sizes != null && !sizes.isEmpty()) {
                 Map<SizeF, RemoteViews> viewMap = new LinkedHashMap<>();
-                int maxEntries = Math.min(4, sizes.size());
+                int maxEntries = Math.min(3, sizes.size());
                 for (int i = 0; i < maxEntries; i++) {
                     SizeF sz = sizes.get(i);
                     float wDp = sz.getWidth() > 50f ? sz.getWidth() : defW;
                     float hDp = sz.getHeight() > 50f ? sz.getHeight() : defH;
                     RemoteViews rv = buildRemoteViewsForDp(
-                        context, appWidgetId, parsed, style, wDp, hDp, false
+                        context, appWidgetId, parsed, effectiveStyle, wDp, hDp, false
                     );
                     viewMap.put(sz, rv);
                 }
@@ -186,16 +194,25 @@ public class TodayScheduleWidgetProvider extends AppWidgetProvider {
         }
 
         int minWidthDp = options != null ? options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, (int) defW) : (int) defW;
-        int portraitHeightDp = options != null ? options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0) : 0;
-        if (portraitHeightDp <= 0 && options != null) {
-            portraitHeightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, (int) defH);
+        int minHeightDp = options != null ? options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0) : 0;
+        int maxHeightDp = options != null ? options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0) : 0;
+        int portraitHeightDp;
+        if (minHeightDp > 60 && maxHeightDp > 60) {
+            // 小米 HyperOS 等桌面常把 MAX_HEIGHT 算入图标标签留白，避免纵向偏高导致显示留边
+            portraitHeightDp = (maxHeightDp > minHeightDp * 1.25f) ? minHeightDp : maxHeightDp;
+        } else if (minHeightDp > 60) {
+            portraitHeightDp = minHeightDp;
+        } else if (maxHeightDp > 60) {
+            portraitHeightDp = maxHeightDp;
+        } else {
+            portraitHeightDp = (int) defH;
         }
         if (minWidthDp < 80) minWidthDp = (int) defW;
         if (portraitHeightDp < 80) portraitHeightDp = (int) defH;
 
         boolean clipBg = Build.VERSION.SDK_INT < Build.VERSION_CODES.S;
         RemoteViews views = buildRemoteViewsForDp(
-            context, appWidgetId, parsed, style, minWidthDp, portraitHeightDp, clipBg
+            context, appWidgetId, parsed, effectiveStyle, minWidthDp, portraitHeightDp, clipBg
         );
         manager.updateAppWidget(appWidgetId, views);
     }
@@ -209,17 +226,24 @@ public class TodayScheduleWidgetProvider extends AppWidgetProvider {
         float heightDp,
         boolean clipBgRounded
     ) {
-        // 控制总像素量在 ~560K px 内（高分清晰且安全低于 Binder RemoteViews 内存上限）
-        float scale = (float) Math.min(2.6, Math.sqrt(560_000.0 / Math.max(1.0, widthDp * heightDp)));
-        scale = Math.max(1.4f, scale);
+        // 等比统一缩放：严格保持 widthDp:heightDp 比例不变，配合前景 fitCenter 彻底杜绝文字与圆点拉伸
+        float safeW = Math.max(96f, widthDp);
+        float safeH = Math.max(96f, heightDp);
+        float maxScaleArea = (float) Math.sqrt(390_000.0 / (safeW * safeH));
+        float maxScaleDim = 860f / Math.max(safeW, safeH);
+        float scale = Math.max(1.2f, Math.min(2.6f, Math.min(maxScaleArea, maxScaleDim)));
 
-        int bmpW = clampInt(Math.round(widthDp * scale), 300, 960);
-        int bmpH = clampInt(Math.round(heightDp * scale), 260, 980);
+        int bmpW = Math.max(180, Math.round(safeW * scale));
+        int bmpH = Math.max(160, Math.round(safeH * scale));
+        int bgW = Math.max(160, Math.round(bmpW * 0.72f));
+        int bgH = Math.max(150, Math.round(bmpH * 0.72f));
 
-        Bitmap combined = drawCombinedBitmap(context, data, style, bmpW, bmpH, widthDp, clipBgRounded);
+        Bitmap bgBmp = drawBackgroundBitmap(context, data, bgW, bgH, safeW, clipBgRounded);
+        Bitmap fgBmp = drawForegroundBitmap(data, style, bmpW, bmpH, safeW, clipBgRounded);
 
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_today_schedule);
-        views.setImageViewBitmap(R.id.widget_canvas_view, combined);
+        views.setImageViewBitmap(R.id.widget_bg_view, bgBmp);
+        views.setImageViewBitmap(R.id.widget_canvas_view, fgBmp);
 
         Intent launch = new Intent(context, MainActivity.class);
         launch.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
@@ -233,16 +257,16 @@ public class TodayScheduleWidgetProvider extends AppWidgetProvider {
         return views;
     }
 
-    private static Bitmap drawCombinedBitmap(
+    private static Bitmap drawBackgroundBitmap(
         Context context,
         ParsedWidgetData data,
-        WidgetStyle style,
         int width,
         int height,
         float widthDp,
         boolean clipRounded
     ) {
-        Bitmap bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+        Bitmap.Config cfg = clipRounded ? Bitmap.Config.ARGB_8888 : Bitmap.Config.RGB_565;
+        Bitmap bmp = Bitmap.createBitmap(width, height, cfg);
         Canvas canvas = new Canvas(bmp);
         float dp = width / Math.max(90f, widthDp);
         RectF rootRect = new RectF(0f, 0f, width, height);
@@ -253,15 +277,14 @@ public class TodayScheduleWidgetProvider extends AppWidgetProvider {
             canvas.clipPath(clipPath);
         }
 
-        // 1. 绘制背景皮肤 / 自定义图片 / 半透对比度遮罩
         boolean drewCustom = false;
         if (data.hasCustomBg) {
             File bgFile = new File(context.getFilesDir(), ScheduleWidgetPlugin.BG_FILE_NAME);
             if (bgFile.exists()) {
-                Bitmap bgBmp = BitmapFactory.decodeFile(bgFile.getAbsolutePath());
-                if (bgBmp != null) {
-                    drawCenterCrop(canvas, bgBmp, width, height);
-                    bgBmp.recycle();
+                Bitmap srcBmp = BitmapFactory.decodeFile(bgFile.getAbsolutePath());
+                if (srcBmp != null) {
+                    drawFocalCrop(canvas, srcBmp, width, height, data.bgPosX, data.bgPosY, data.bgZoom);
+                    srcBmp.recycle();
                     drewCustom = true;
                 }
             }
@@ -289,6 +312,21 @@ public class TodayScheduleWidgetProvider extends AppWidgetProvider {
             canvas.drawRect(rootRect, scrimPaint);
         }
 
+        return bmp;
+    }
+
+    private static Bitmap drawForegroundBitmap(
+        ParsedWidgetData data,
+        WidgetStyle style,
+        int width,
+        int height,
+        float widthDp,
+        boolean clipRounded
+    ) {
+        Bitmap bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(bmp);
+        float dp = width / Math.max(90f, widthDp);
+
         if (clipRounded) {
             Paint borderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
             borderPaint.setStyle(Paint.Style.STROKE);
@@ -297,7 +335,6 @@ public class TodayScheduleWidgetProvider extends AppWidgetProvider {
             canvas.drawRoundRect(new RectF(1f, 1f, width - 1f, height - 1f), 22f * dp, 22f * dp, borderPaint);
         }
 
-        // 2. 按小组件样式绘制对应高清晰度内容
         if (style == WidgetStyle.WEEK_GRID) {
             drawWeekGridWidget(canvas, data, width, height, dp);
         } else if (style == WidgetStyle.SPOTLIGHT_2X2) {
@@ -973,6 +1010,20 @@ public class TodayScheduleWidgetProvider extends AppWidgetProvider {
             data.scrimAlpha = (float) json.optDouble("scrimAlpha", 0.3);
             data.accentColor = safeColor(json.optString("accentHex", "#34D399"), Color.parseColor("#34D399"));
             data.hasCustomBg = json.optBoolean("hasCustomBg", false);
+            data.bgPosX = (float) Math.max(0.0, Math.min(100.0, json.optDouble("customBgPosX", 50.0)));
+            data.bgPosY = (float) Math.max(0.0, Math.min(100.0, json.optDouble("customBgPosY", 50.0)));
+            data.bgZoom = (float) Math.max(1.0, Math.min(2.5, json.optDouble("customBgZoom", 1.0)));
+            data.syncStyleToDesktop = json.optBoolean("syncStyleToDesktop", true);
+            String sizeKey = json.optString("size", "");
+            if ("compact".equals(sizeKey)) {
+                data.preferredStyle = WidgetStyle.SPOTLIGHT_2X2;
+            } else if ("medium".equals(sizeKey)) {
+                data.preferredStyle = WidgetStyle.TODAY_MEDIUM;
+            } else if ("large".equals(sizeKey)) {
+                data.preferredStyle = WidgetStyle.TODAY_LARGE;
+            } else if ("week".equals(sizeKey)) {
+                data.preferredStyle = WidgetStyle.WEEK_GRID;
+            }
             data.showWeekend = json.optBoolean("showWeekend", false);
 
             JSONArray gradArr = json.optJSONArray("gradColors");
@@ -1406,20 +1457,44 @@ public class TodayScheduleWidgetProvider extends AppWidgetProvider {
             + " " + WEEKDAY_NAMES[isoToday - 1];
     }
 
-    private static void drawCenterCrop(Canvas canvas, Bitmap src, int dstW, int dstH) {
-        float srcRatio = (float) src.getWidth() / Math.max(1, src.getHeight());
-        float dstRatio = (float) dstW / Math.max(1, dstH);
-        Rect srcRect;
+    private static void drawFocalCrop(
+        Canvas canvas,
+        Bitmap src,
+        int dstW,
+        int dstH,
+        float posXPercent,
+        float posYPercent,
+        float zoom
+    ) {
+        int srcW = Math.max(1, src.getWidth());
+        int srcH = Math.max(1, src.getHeight());
+        float srcRatio = (float) srcW / srcH;
+        float dstRatio = (float) Math.max(1, dstW) / Math.max(1, dstH);
+
+        float baseCropW;
+        float baseCropH;
         if (srcRatio > dstRatio) {
-            int cropW = Math.round(src.getHeight() * dstRatio);
-            int left = (src.getWidth() - cropW) / 2;
-            srcRect = new Rect(left, 0, left + cropW, src.getHeight());
+            baseCropH = srcH;
+            baseCropW = srcH * dstRatio;
         } else {
-            int cropH = Math.round(src.getWidth() / dstRatio);
-            int top = (src.getHeight() - cropH) / 2;
-            srcRect = new Rect(0, top, src.getWidth(), top + cropH);
+            baseCropW = srcW;
+            baseCropH = srcW / dstRatio;
         }
-        canvas.drawBitmap(src, srcRect, new Rect(0, 0, dstW, dstH), new Paint(Paint.FILTER_BITMAP_FLAG));
+
+        float safeZoom = Math.max(1.0f, Math.min(2.5f, zoom));
+        int cropW = clampInt(Math.round(baseCropW / safeZoom), 1, srcW);
+        int cropH = clampInt(Math.round(baseCropH / safeZoom), 1, srcH);
+
+        float fx = Math.max(0f, Math.min(100f, posXPercent)) / 100f;
+        float fy = Math.max(0f, Math.min(100f, posYPercent)) / 100f;
+        int maxLeft = Math.max(0, srcW - cropW);
+        int maxTop = Math.max(0, srcH - cropH);
+        int left = clampInt(Math.round(maxLeft * fx), 0, maxLeft);
+        int top = clampInt(Math.round(maxTop * fy), 0, maxTop);
+
+        Rect srcRect = new Rect(left, top, left + cropW, top + cropH);
+        Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
+        canvas.drawBitmap(src, srcRect, new Rect(0, 0, dstW, dstH), paint);
     }
 
     private static int safeColor(String hex, int fallback) {

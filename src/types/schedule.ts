@@ -26,6 +26,14 @@ export interface WidgetSettings {
   skinId: string;
   customBgImage?: string;
   customBgIsDark?: boolean;
+  /** 自定义背景取景水平焦点 0-100 (%)，默认 50 */
+  customBgPosX?: number;
+  /** 自定义背景取景垂直焦点 0-100 (%)，默认 50 */
+  customBgPosY?: number;
+  /** 自定义背景取景放大倍数 1.0-2.5，默认 1.0 */
+  customBgZoom?: number;
+  /** 程序内切换小组件样式时，自动联动刷新桌面已添加的小组件 */
+  syncStyleToDesktop?: boolean;
   overlayOpacity: number; // 0.15 - 0.8
   textTheme: 'auto' | 'light' | 'dark';
 }

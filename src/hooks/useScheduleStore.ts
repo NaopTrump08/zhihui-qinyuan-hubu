@@ -82,6 +82,22 @@ export function normalizeScheduleState(
         ...DEFAULT_SETTINGS.widget,
         ...(parsed.settings?.widget || {}),
         customBgImage: parsed.settings?.widget?.customBgImage ?? fallbackBg?.widgetBg,
+        customBgPosX:
+          typeof parsed.settings?.widget?.customBgPosX === 'number'
+            ? Math.max(0, Math.min(100, parsed.settings.widget.customBgPosX))
+            : 50,
+        customBgPosY:
+          typeof parsed.settings?.widget?.customBgPosY === 'number'
+            ? Math.max(0, Math.min(100, parsed.settings.widget.customBgPosY))
+            : 50,
+        customBgZoom:
+          typeof parsed.settings?.widget?.customBgZoom === 'number'
+            ? Math.max(1, Math.min(2.5, parsed.settings.widget.customBgZoom))
+            : 1,
+        syncStyleToDesktop:
+          typeof parsed.settings?.widget?.syncStyleToDesktop === 'boolean'
+            ? parsed.settings.widget.syncStyleToDesktop
+            : true,
       },
       backgroundImage: parsed.settings?.backgroundImage ?? fallbackBg?.appBg,
       wallpaperPresetId:

@@ -66,6 +66,10 @@ export interface WidgetSyncPayload {
   textColorHex: string;
   hasCustomBg: boolean;
   customBgBase64?: string;
+  customBgPosX: number;
+  customBgPosY: number;
+  customBgZoom: number;
+  syncStyleToDesktop: boolean;
   overlayOpacity: number;
   semesterStartMonday: string;
   maxWeeks: number;
@@ -191,6 +195,10 @@ export async function syncNativeDesktopWidget(
     textColorHex: isLightText ? '#F8FAFC' : '#0F172A',
     hasCustomBg: Boolean(widget.customBgImage),
     customBgBase64: widget.customBgImage,
+    customBgPosX: Math.max(0, Math.min(100, widget.customBgPosX ?? 50)),
+    customBgPosY: Math.max(0, Math.min(100, widget.customBgPosY ?? 50)),
+    customBgZoom: Math.max(1, Math.min(2.5, widget.customBgZoom ?? 1)),
+    syncStyleToDesktop: widget.syncStyleToDesktop ?? true,
     overlayOpacity: widget.overlayOpacity,
     semesterStartMonday,
     maxWeeks,

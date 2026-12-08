@@ -192,17 +192,30 @@ export const DesktopWidgetCard: React.FC<DesktopWidgetCardProps> = ({
       </div>
     ));
 
+  const bgPosX = Math.max(0, Math.min(100, widget.customBgPosX ?? 50));
+  const bgPosY = Math.max(0, Math.min(100, widget.customBgPosY ?? 50));
+  const bgZoom = Math.max(1, Math.min(2.5, widget.customBgZoom ?? 1));
+
   return (
     <div
       className={`desktop-widget-card ${widget.size} ${isLightText ? 'is-light-text' : 'is-dark-text'} ${
         standalone ? 'standalone' : ''
       }`}
       style={{
-        background: widget.customBgImage
-          ? `url(${widget.customBgImage}) center / cover no-repeat`
-          : skin.backgroundCss,
+        background: widget.customBgImage ? '#0b1220' : skin.backgroundCss,
       }}
     >
+      {widget.customBgImage && (
+        <div
+          className="widget-custom-bg-layer"
+          style={{
+            backgroundImage: `url(${widget.customBgImage})`,
+            backgroundPosition: `${bgPosX}% ${bgPosY}%`,
+            transform: `scale(${bgZoom})`,
+            transformOrigin: `${bgPosX}% ${bgPosY}%`,
+          }}
+        />
+      )}
       {scrimBackground && (
         <div
           className="widget-bg-scrim"

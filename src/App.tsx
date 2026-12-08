@@ -99,17 +99,20 @@ export function App() {
     setSelectedWeek(currentWeek);
   }, [currentWeek]);
 
-  // 自动同步桌面小组件数据到安卓原生 AppWidget
+  // 自动同步桌面小组件数据到安卓原生 AppWidget（260ms 防抖，拖动裁剪/滑块时保持 60fps 丝滑）
   useEffect(() => {
-    syncNativeDesktopWidget(
-      state.courses,
-      currentWeek,
-      state.settings.bellSchedule,
-      state.settings.widget,
-      state.settings.semesterStartMonday,
-      state.settings.maxWeeks,
-      state.settings.showWeekend,
-    );
+    const timer = window.setTimeout(() => {
+      syncNativeDesktopWidget(
+        state.courses,
+        currentWeek,
+        state.settings.bellSchedule,
+        state.settings.widget,
+        state.settings.semesterStartMonday,
+        state.settings.maxWeeks,
+        state.settings.showWeekend,
+      );
+    }, 260);
+    return () => window.clearTimeout(timer);
   }, [
     state.courses,
     currentWeek,
