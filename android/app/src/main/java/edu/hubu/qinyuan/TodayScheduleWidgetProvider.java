@@ -918,6 +918,7 @@ public class TodayScheduleWidgetProvider extends AppWidgetProvider {
         float dp
     ) {
         float padH = 4f * dp;
+        float padV = 4f * dp;
         float gridTop = 2f * dp;
 
         boolean hasWeekendCourse = false;
