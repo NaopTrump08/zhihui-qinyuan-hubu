@@ -1,4 +1,4 @@
-const CACHE_NAME = 'zhihui-qinyuan-v1.4.7';
+const CACHE_NAME = 'zhihui-qinyuan-v1.5.4';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -9,6 +9,7 @@ const CORE_ASSETS = [
   './icon-512.png',
   './apple-touch-icon.png',
   './favicon.png',
+  './fonts/qinyuan-serif-subset.woff2',
 ];
 
 self.addEventListener('install', (event) => {
