@@ -27,6 +27,7 @@ interface WeekGridViewProps {
   bellSchedule: BellPeriod[];
   islandVisible?: boolean;
   isDarkSurface?: boolean;
+  isLiquidGlass?: boolean;
   onChangeWeek: (week: number) => void;
   onToggleNonCurrent: () => void;
   onToggleWeekend: () => void;
@@ -111,8 +112,40 @@ function mixRgb(
   )}, ${Math.round(b1 * w1 + b2 * weightSecond)})`;
 }
 
-export function getWakeUpCardPalette(hexColor: string, isDark: boolean) {
+function mixRgbAlpha(
+  r1: number,
+  g1: number,
+  b1: number,
+  r2: number,
+  g2: number,
+  b2: number,
+  weightSecond: number,
+  alpha: number,
+): string {
+  const w1 = 1 - weightSecond;
+  return `rgba(${Math.round(r1 * w1 + r2 * weightSecond)}, ${Math.round(
+    g1 * w1 + g2 * weightSecond,
+  )}, ${Math.round(b1 * w1 + b2 * weightSecond)}, ${alpha})`;
+}
+
+export function getWakeUpCardPalette(hexColor: string, isDark: boolean, isLiquidGlass = false) {
   const [r, g, b] = parseHexRgb(hexColor);
+  if (isLiquidGlass) {
+    if (isDark) {
+      return {
+        background: `linear-gradient(165deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.04) 46%, rgba(255, 255, 255, 0.1) 100%), ${mixRgbAlpha(r, g, b, 10, 18, 36, 0.44, 0.56)}`,
+        borderColor: 'rgba(255, 255, 255, 0.34)',
+        color: '#F8FAFC',
+        badgeBg: 'rgba(255, 255, 255, 0.24)',
+      };
+    }
+    return {
+      background: `linear-gradient(165deg, rgba(255, 255, 255, 0.56) 0%, rgba(255, 255, 255, 0.12) 48%, rgba(255, 255, 255, 0.24) 100%), ${mixRgbAlpha(r, g, b, 255, 255, 255, 0.46, 0.52)}`,
+      borderColor: 'rgba(255, 255, 255, 0.82)',
+      color: mixRgb(r, g, b, 15, 23, 42, 0.84),
+      badgeBg: mixRgbAlpha(r, g, b, 255, 255, 255, 0.16, 0.72),
+    };
+  }
   if (isDark) {
     return {
       background: mixRgb(r, g, b, 11, 19, 36, 0.52),
@@ -173,6 +206,7 @@ export const WeekGridView: React.FC<WeekGridViewProps> = ({
   bellSchedule,
   islandVisible = false,
   isDarkSurface = false,
+  isLiquidGlass = true,
   onChangeWeek,
   onToggleNonCurrent,
   onToggleWeekend,
@@ -815,7 +849,7 @@ export const WeekGridView: React.FC<WeekGridViewProps> = ({
                       other.startSection <= course.endSection &&
                       other.endSection >= course.startSection,
                   );
-                  const palette = getWakeUpCardPalette(course.color, isDarkSurface);
+                  const palette = getWakeUpCardPalette(course.color, isDarkSurface, isLiquidGlass);
                   const locText = (course.location || '').trim();
                   const showLocation = !EMPTY_LOCATIONS.has(locText);
                   const teacherText = (course.teacher || '').trim();
@@ -1040,7 +1074,11 @@ export const WeekGridView: React.FC<WeekGridViewProps> = ({
 
       {dragState &&
         (() => {
-          const dragPalette = getWakeUpCardPalette(dragState.course.color, isDarkSurface);
+          const dragPalette = getWakeUpCardPalette(
+            dragState.course.color,
+            isDarkSurface,
+            isLiquidGlass,
+          );
           return createPortal(
             <div
               ref={floatingLensRef}

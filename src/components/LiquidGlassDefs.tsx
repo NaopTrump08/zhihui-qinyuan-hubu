@@ -105,6 +105,7 @@ function buildDropletLensMap(width = 160, height = 96): string {
 const DOCK_MAP_CACHE = new Map<string, string>();
 let CACHED_DROPLET_MAP: string | null = null;
 let CACHED_TOOLBAR_MAP: string | null = null;
+let CACHED_CARD_MAP: string | null = null;
 let CACHED_DRAG_MAP: string | null = null;
 
 function getCachedDockMap(width: number, height: number): string {
@@ -141,18 +142,20 @@ export const LiquidGlassDefs: React.FC<LiquidGlassDefsProps> = ({
   const staticMaps = useMemo(() => {
     if (CACHED_DROPLET_MAP === null) CACHED_DROPLET_MAP = buildDropletLensMap(160, 96);
     if (CACHED_TOOLBAR_MAP === null) CACHED_TOOLBAR_MAP = buildMeniscusLensMap(512, 92, 22, 20, 2);
+    if (CACHED_CARD_MAP === null) CACHED_CARD_MAP = buildMeniscusLensMap(384, 240, 22, 18, 2.5, 0.85);
     if (CACHED_DRAG_MAP === null) CACHED_DRAG_MAP = buildMeniscusLensMap(140, 220, 14, 15, 2);
     return {
       dropletMap: CACHED_DROPLET_MAP,
       toolbarMap: CACHED_TOOLBAR_MAP,
+      cardMap: CACHED_CARD_MAP,
       dragCardMap: CACHED_DRAG_MAP,
     };
   }, []);
 
   const dockMap = useMemo(() => getCachedDockMap(safeW, safeH), [safeW, safeH]);
-  const { dropletMap, toolbarMap, dragCardMap } = staticMaps;
+  const { dropletMap, toolbarMap, cardMap, dragCardMap } = staticMaps;
 
-  if (!dockMap || !dropletMap || !toolbarMap || !dragCardMap) return null;
+  if (!dockMap || !dropletMap || !toolbarMap || !cardMap || !dragCardMap) return null;
 
   return (
     <svg
@@ -313,6 +316,42 @@ export const LiquidGlassDefs: React.FC<LiquidGlassDefsProps> = ({
             result="toolbarDisp"
           />
           <feColorMatrix in="toolbarDisp" type="saturate" values="1.15" />
+        </filter>
+
+        <filter
+          id="lg-card-refract"
+          x="0%"
+          y="0%"
+          width="100%"
+          height="100%"
+          filterUnits="objectBoundingBox"
+          primitiveUnits="objectBoundingBox"
+          colorInterpolationFilters="sRGB"
+        >
+          <feGaussianBlur
+            in="SourceGraphic"
+            stdDeviation="0.0025 0.005"
+            edgeMode="duplicate"
+            result="smoothCard"
+          />
+          <feImage
+            href={cardMap}
+            x="0"
+            y="0"
+            width="1"
+            height="1"
+            preserveAspectRatio="none"
+            result="cardLensMap"
+          />
+          <feDisplacementMap
+            in="smoothCard"
+            in2="cardLensMap"
+            scale="0.055"
+            xChannelSelector="R"
+            yChannelSelector="G"
+            result="cardDisp"
+          />
+          <feColorMatrix in="cardDisp" type="saturate" values="1.16" />
         </filter>
 
         <filter

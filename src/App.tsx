@@ -614,6 +614,7 @@ export function App() {
               bellSchedule={state.settings.bellSchedule}
               islandVisible={false}
               isDarkSurface={isDarkSurface}
+              isLiquidGlass={surfaceMaterial === 'liquid-glass'}
               onChangeWeek={setSelectedWeek}
               onToggleNonCurrent={() =>
                 updateSettings({ showNonCurrentWeek: !state.settings.showNonCurrentWeek })

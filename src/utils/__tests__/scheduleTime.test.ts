@@ -270,9 +270,9 @@ describe('v1.5.5 version updater comparison & quote splash pacing', () => {
     expect(compareVersions('v1.5.5', 'v1.5.5')).toBe(0);
     expect(compareVersions('v1.5.4', 'v1.5.5')).toBe(-1);
     expect(compareVersions('v1.10.0', 'v1.5.5')).toBe(1);
-    expect(isRemoteReleaseNewer({ version: 'v1.5.6', versionCode: 25 })).toBe(true);
+    expect(isRemoteReleaseNewer({ version: 'v1.5.7', versionCode: 26 })).toBe(true);
+    expect(isRemoteReleaseNewer({ version: 'v1.5.6', versionCode: 25 })).toBe(false);
     expect(isRemoteReleaseNewer({ version: 'v1.5.5', versionCode: 24 })).toBe(false);
-    expect(isRemoteReleaseNewer({ version: 'v1.5.4', versionCode: 23 })).toBe(false);
   });
 
   it('defaults dailyQuoteDurationSec to 3.2 and preserves valid pacing options', () => {

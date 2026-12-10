@@ -42,13 +42,13 @@ jobs:
         run: |
           cat > dist/latest.json << 'EOF'
           {
-            "version": "v1.5.5",
-            "versionCode": 24,
-            "apkName": "zhihui-qinyuan-v1.5.5.apk",
-            "apkUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/download/v1.5.5/zhihui-qinyuan-v1.5.5.apk",
+            "version": "v1.5.6",
+            "versionCode": 25,
+            "apkName": "zhihui-qinyuan-v1.5.6.apk",
+            "apkUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/download/v1.5.6/zhihui-qinyuan-v1.5.6.apk",
             "latestDirectUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/latest/download/zhihui-qinyuan-latest.apk",
-            "releaseUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/tag/v1.5.5",
-            "notes": "1:1 三屏跟手滑切周 · 全界面统一液态玻璃质感 · 每日一言延长至 3.2s · 后台静默更新推送"
+            "releaseUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/tag/v1.5.6",
+            "notes": "恢复并全局升级真·3D 液态玻璃折射（顶栏/课程块/今日列表）· 彻底修复自定义壁纸滑切闪烁"
           }
           EOF
 
@@ -83,25 +83,25 @@ jobs:
 
       - name: Package Android APK and HarmonyOS project zip
         run: |
-          cp android/app/build/outputs/apk/release/app-release.apk zhihui-qinyuan-v1.5.5.apk
+          cp android/app/build/outputs/apk/release/app-release.apk zhihui-qinyuan-v1.5.6.apk
           cp android/app/build/outputs/apk/release/app-release.apk zhihui-qinyuan-latest.apk
-          zip -qr zhihui-qinyuan-harmonyos-v1.5.5.zip harmonyos
+          zip -qr zhihui-qinyuan-harmonyos-v1.5.6.zip harmonyos
 
       - name: Upload Android APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: zhihui-qinyuan-apk
           path: |
-            zhihui-qinyuan-v1.5.5.apk
+            zhihui-qinyuan-v1.5.6.apk
             zhihui-qinyuan-latest.apk
 
       - name: Upload HarmonyOS project artifact
         uses: actions/upload-artifact@v4
         with:
           name: zhihui-qinyuan-harmonyos
-          path: zhihui-qinyuan-harmonyos-v1.5.5.zip
+          path: zhihui-qinyuan-harmonyos-v1.5.6.zip
 
-  # 保留历史 Release，只创建或更新独立的 v1.5.5
+  # 保留历史 Release，只创建或更新独立的 v1.5.6
   publish-release:
     needs: [build-android]
     runs-on: ubuntu-latest
@@ -116,24 +116,21 @@ jobs:
         with:
           name: zhihui-qinyuan-harmonyos
 
-      - name: Publish GitHub Release v1.5.5
+      - name: Publish GitHub Release v1.5.6
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.5.5
-          name: 智慧琴园 v1.5.5（1:1 三屏跟手滑切周 · 全界面液态玻璃统一重构 · 静默后台更新推送 · 每日一言节奏与设置页优化）
+          tag_name: v1.5.6
+          name: 智慧琴园 v1.5.6（课表顶栏/课程块/今日列表真·3D液态玻璃折射 · 修复自定义背景图翻页闪烁）
           make_latest: "true"
           fail_on_unmatched_files: true
           body: |
-            智慧琴园 v1.5.5 更新：
-            - 重做周课表 1:1 真实三屏滑动切换体验：支持单指左右 1:1 跟手推动预览上/下一周，跨越切换阈值时触发物理微震动与顶部液态玻璃确认胶囊，松手零闪现平滑落位
-            - 全应用 UI 统一为「底部胶囊坞同款」液态玻璃质感：升级 135° 菲涅尔光学高光环、通透水晶祖母绿头部卡、嵌套磨砂日程/门户卡片与弹窗，兼顾晶莹观感、高可读性与流畅帧率
-            - 新增冷启动后台静默更新推送：无网/超时/已最新完全静默零提示；发现新版弹出液态玻璃更新条（8 秒未点击自动收起并视为忽略，绝不擅自耗流量下载），点击即下载安装
-            - 延长「每日一言」开屏展示至 3.2 秒（支持 2 秒 / 3.2 秒 / 4.5 秒调节），分句从容渐入并配有底部呼吸进度线，轻触任意处仍可秒跳进课表
-            - 移除设置页顶部「设置中心」冗余抬头；当底栏隐藏「导入」入口时，自动在设置页最开头置顶展示「导入课表」一级菜单
-            - 完整保留永久签名，直接覆盖安装即可升级保留原有课表与设置
+            智慧琴园 v1.5.6 更新：
+            - 恢复并扩展真正的 3D 光学液态玻璃折射：课表顶部导航栏恢复 #lg-toolbar-refract 清透弯月面折射，新增 #lg-card-refract 卡片折射滤镜覆盖今日页列表、卡片与主题英雄卡，课程块升级为半透着色水晶玻璃，与底部胶囊坞质感完全统一
+            - 彻底修复自定义背景图在周课表左右滑动翻页时突然变糊/闪现的问题（移除外框重度 blur 合成层抖动，背景壁纸全程保持锐利清晰）
+            - 完整保留 v1.5.5 全部特性（1:1 三屏跟手滑切周、后台静默更新推送不自动下载、3.2s 每日一言开屏、精简设置页与置顶导入课表）与永久签名
 
             由 @卖余的鱼老板 设计开发
           files: |
-            zhihui-qinyuan-v1.5.5.apk
+            zhihui-qinyuan-v1.5.6.apk
             zhihui-qinyuan-latest.apk
-            zhihui-qinyuan-harmonyos-v1.5.5.zip
+            zhihui-qinyuan-harmonyos-v1.5.6.zip
