@@ -1,8 +1,9 @@
 {
-  "version": "v1.5.4",
-  "versionCode": 23,
-  "apkName": "zhihui-qinyuan-v1.5.4.apk",
-  "apkUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/download/v1.5.4/zhihui-qinyuan-v1.5.4.apk",
+  "version": "v1.5.5",
+  "versionCode": 24,
+  "apkName": "zhihui-qinyuan-v1.5.5.apk",
+  "apkUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/download/v1.5.5/zhihui-qinyuan-v1.5.5.apk",
   "latestDirectUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/latest/download/zhihui-qinyuan-latest.apk",
-  "releaseUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/tag/v1.5.4"
+  "releaseUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/tag/v1.5.5",
+  "notes": "1:1 三屏跟手滑切周 · 全界面统一液态玻璃质感 · 每日一言延长至 3.2s · 后台静默更新推送"
 }
