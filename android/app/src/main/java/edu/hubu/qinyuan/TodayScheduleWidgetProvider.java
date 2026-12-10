@@ -92,6 +92,8 @@ public class TodayScheduleWidgetProvider extends AppWidgetProvider {
         boolean syncStyleToDesktop = true;
         WidgetStyle preferredStyle = null;
         boolean showWeekend = false;
+        int leadMinutes = 15;
+        boolean todayCompleted = false;
         int currentWeek = 1;
         int isoToday = 1;
         String datePillText = buildDefaultDatePill();
@@ -592,7 +594,7 @@ public class TodayScheduleWidgetProvider extends AppWidgetProvider {
         float contentBottom = height - padV;
 
         if (TextUtils.isEmpty(data.spotlightName)) {
-            drawEmptyState(canvas, width, contentTop, contentBottom, dp, subTextColor, data.isLightText);
+            drawEmptyState(canvas, width, contentTop, contentBottom, dp, subTextColor, data.isLightText, data.todayCompleted);
             return;
         }
 
@@ -671,7 +673,7 @@ public class TodayScheduleWidgetProvider extends AppWidgetProvider {
 
         int subTextColor = data.isLightText ? Color.argb(215, 226, 232, 240) : Color.argb(195, 51, 65, 85);
         if (data.items.isEmpty()) {
-            drawEmptyState(canvas, width, contentTop, contentBottom, dp, subTextColor, data.isLightText);
+            drawEmptyState(canvas, width, contentTop, contentBottom, dp, subTextColor, data.isLightText, data.todayCompleted);
             return;
         }
 
@@ -743,15 +745,12 @@ public class TodayScheduleWidgetProvider extends AppWidgetProvider {
         }
 
         if (data.items.isEmpty()) {
-            drawEmptyState(canvas, width, yCursor, contentBottom, dp, subTextColor, data.isLightText);
+            drawEmptyState(canvas, width, yCursor, contentBottom, dp, subTextColor, data.isLightText, data.todayCompleted);
             return;
         }
 
-        // 若今天课程 <= 3 且明天有课且不是明日模式，在底部留出明日课程预告区
-        boolean showTomorrowPreview = !data.isTomorrowMode
-            && data.items.size() <= 3
-            && !data.tomorrowItems.isEmpty()
-            && (contentBottom - yCursor) > 150f * dp;
+        // 不在桌面小组件强行拼接明日课程预告，避免下课后提前十几小时制造焦虑
+        boolean showTomorrowPreview = false;
 
         float tomorrowBlockH = showTomorrowPreview ? (24f * dp + Math.min(2, data.tomorrowItems.size()) * 36f * dp) : 0f;
         float todayAvailH = Math.max(50f * dp, contentBottom - yCursor - (showTomorrowPreview ? (tomorrowBlockH + 8f * dp) : 0f));
@@ -1149,7 +1148,8 @@ public class TodayScheduleWidgetProvider extends AppWidgetProvider {
         float contentBottom,
         float dp,
         int subTextColor,
-        boolean isLightText
+        boolean isLightText,
+        boolean todayCompleted
     ) {
         RectF box = new RectF(16f * dp, contentTop + 4f * dp, width - 16f * dp, Math.max(contentTop + 44f * dp, contentBottom - 4f * dp));
         Paint bg = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -1161,7 +1161,8 @@ public class TodayScheduleWidgetProvider extends AppWidgetProvider {
         tp.setTextSize(12.2f * dp);
         tp.setTextAlign(Paint.Align.CENTER);
         Paint.FontMetrics fm = tp.getFontMetrics();
-        canvas.drawText("今日与明日暂无排课 · 享受课余时光", box.centerX(), box.centerY() - (fm.ascent + fm.descent) / 2f, tp);
+        String msg = todayCompleted ? "今日课程已全部修完 · 好好休息" : "今日暂无排课 · 享受轻松时光";
+        canvas.drawText(msg, box.centerX(), box.centerY() - (fm.ascent + fm.descent) / 2f, tp);
     }
 
     private static ParsedWidgetData parsePayload(String payloadStr) {
@@ -1190,6 +1191,7 @@ public class TodayScheduleWidgetProvider extends AppWidgetProvider {
                 data.preferredStyle = WidgetStyle.WEEK_GRID;
             }
             data.showWeekend = json.optBoolean("showWeekend", false);
+            data.leadMinutes = Math.max(1, json.optInt("leadMinutes", 15));
 
             JSONArray gradArr = json.optJSONArray("gradColors");
             if (gradArr != null && gradArr.length() >= 3) {
@@ -1207,6 +1209,7 @@ public class TodayScheduleWidgetProvider extends AppWidgetProvider {
                 data.datePillText = computed.datePillText;
                 data.statusPillText = computed.statusPillText;
                 data.isTomorrowMode = computed.isTomorrowMode;
+                data.todayCompleted = computed.todayCompleted;
                 data.items = computed.items;
                 data.tomorrowItems = computed.tomorrowItems;
                 data.weekItems = computed.weekItems;
@@ -1253,6 +1256,7 @@ public class TodayScheduleWidgetProvider extends AppWidgetProvider {
         String datePillText;
         String statusPillText;
         boolean isTomorrowMode;
+        boolean todayCompleted;
         List<WidgetItemModel> items = new ArrayList<>();
         List<WidgetItemModel> tomorrowItems = new ArrayList<>();
         List<WidgetItemModel> weekItems = new ArrayList<>();
@@ -1271,6 +1275,7 @@ public class TodayScheduleWidgetProvider extends AppWidgetProvider {
         int nowMins = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE);
 
         int maxWeeks = json.optInt("maxWeeks", 20);
+        int leadMinutes = Math.max(1, json.optInt("leadMinutes", 15));
         int week = calculateWeekNumber(
             json.optString("semesterStartMonday", ""),
             maxWeeks,
@@ -1344,12 +1349,12 @@ public class TodayScheduleWidgetProvider extends AppWidgetProvider {
         for (WidgetItemModel m : todayList) {
             if (!m.isFinished) remainingCount++;
         }
-        out.isTomorrowMode = remainingCount == 0 && !tomorrowList.isEmpty();
-        out.items = out.isTomorrowMode ? tomorrowList : todayList;
+        // 严格只展示今天的课程与完成状态，绝不在下午下课后自动切到明日课表或显示“明天 12小时后”
+        out.isTomorrowMode = false;
+        out.todayCompleted = !todayList.isEmpty() && remainingCount == 0;
+        out.items = todayList;
 
-        if (out.isTomorrowMode) {
-            out.statusPillText = "明日 " + tomorrowList.size() + " 节";
-        } else if (todayList.isEmpty()) {
+        if (todayList.isEmpty()) {
             out.statusPillText = "今日无课";
         } else if (remainingCount == 0) {
             out.statusPillText = "今日已修完";
@@ -1366,9 +1371,10 @@ public class TodayScheduleWidgetProvider extends AppWidgetProvider {
                 + " · " + spot.sectionText;
             if (spot.ongoing) {
                 out.spotlightStatus = "上课中 · 距下课 " + formatDur(spot.minutesLeft);
+            } else if (spot.minutesUntilStart <= leadMinutes) {
+                out.spotlightStatus = "即将上课 · " + formatDur(spot.minutesUntilStart) + "后 · " + spot.startTime;
             } else {
-                String prefix = spot.dayOffset == 1 ? "明天 " : "";
-                out.spotlightStatus = prefix + formatDur(spot.minutesUntilStart) + "后 · " + spot.startTime;
+                out.spotlightStatus = "今日下一节 · " + spot.startTime;
             }
         }
         return out;
@@ -1467,7 +1473,8 @@ public class TodayScheduleWidgetProvider extends AppWidgetProvider {
         NextSpot ongoing = null;
         int ongoingStart = Integer.MAX_VALUE;
         NextSpot upcoming = null;
-        for (int offset = 0; offset < 7; offset++) {
+        // 仅在当天（offset == 0）查找正在上或尚未开始的课，当天课程修完后立即安静收尾
+        for (int offset = 0; offset < 1; offset++) {
             int day = ((isoToday - 1 + offset) % 7) + 1;
             int courseWeek = week + (isoToday - 1 + offset) / 7;
             if (courseWeek < 1 || courseWeek > Math.max(1, maxWeeks)) continue;

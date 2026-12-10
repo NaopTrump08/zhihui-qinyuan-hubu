@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BELL_SCHEDULE_PRESETS, DEFAULT_SETTINGS, HUBU_OFFICIAL_SHORTCUTS } from '../../constants/hubuPresets';
+import { DAILY_QUOTES, getDailyQuoteForDate } from '../../constants/dailyQuotes';
 import { normalizeScheduleState } from '../../hooks/useScheduleStore';
 import { generateBatchBellSchedule, getBreakAfterPeriod } from '../bellMath';
 import {
@@ -227,5 +228,37 @@ describe('v1.4.5 HUBU official shortcuts HTTPS & session continuity', () => {
     for (const item of HUBU_OFFICIAL_SHORTCUTS) {
       expect(item.url.startsWith('https://')).toBe(true);
     }
+    expect(HUBU_OFFICIAL_SHORTCUTS.some((s) => s.id === 'hubu-webvpn')).toBe(true);
+  });
+});
+
+describe('v1.5.4 calm reminders, default weekend hide, and literary daily quote', () => {
+  it('disables legacy overnight alwaysShowTodayBar on upgrade and defaults showWeekend to false', () => {
+    expect(DEFAULT_SETTINGS.showWeekend).toBe(false);
+    expect(DEFAULT_SETTINGS.showDailyQuoteSplash).toBe(true);
+    expect(DEFAULT_SETTINGS.islandReminder.alwaysShowTodayBar).toBe(false);
+
+    const upgraded = normalizeScheduleState({
+      courses: [],
+      settings: {
+        ...DEFAULT_SETTINGS,
+        islandReminder: {
+          ...DEFAULT_SETTINGS.islandReminder,
+          alwaysShowTodayBar: true,
+        },
+      },
+      initialized: true,
+    });
+    expect(upgraded.settings.islandReminder.alwaysShowTodayBar).toBe(false);
+    expect(upgraded.settings.showDailyQuoteSplash).toBe(true);
+  });
+
+  it('rotates literary daily quotes deterministically at Beijing midnight', () => {
+    expect(DAILY_QUOTES.some((q) => q.zh.includes('莫道桑榆晚，为霞尚满天'))).toBe(true);
+    const day1Late = getDailyQuoteForDate(new Date('2026-12-10T15:59:00Z')); // 北京时间 12-10 23:59
+    const day2Early = getDailyQuoteForDate(new Date('2026-12-10T16:01:00Z')); // 北京时间 12-11 00:01
+    expect(day1Late.beijingDateLabel).toBe('2026.12.10');
+    expect(day2Early.beijingDateLabel).toBe('2026.12.11');
+    expect(day1Late.quote.zh).not.toBe(day2Early.quote.zh);
   });
 });

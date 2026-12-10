@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import type { BellPeriod, CourseItem, ExamItem } from '../types/schedule';
 import { getExamCountdownStatus } from '../utils/examParser';
-import { formatDurationText, formatRemainUntil, getTodayScheduleStatus } from '../utils/todayEngine';
+import { formatDurationText, getTodayScheduleStatus } from '../utils/todayEngine';
 import { getIsoDayOfWeek } from '../utils/weekParser';
 
 interface TodayViewProps {
@@ -20,6 +20,7 @@ interface TodayViewProps {
   exams: ExamItem[];
   currentWeek: number;
   bellSchedule: BellPeriod[];
+  leadMinutes?: number;
   onSelectCourse: (course: CourseItem) => void;
   onSelectExam: (exam: ExamItem) => void;
   onAddExam: () => void;
@@ -35,6 +36,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
   exams,
   currentWeek,
   bellSchedule,
+  leadMinutes = 15,
   onSelectCourse,
   onSelectExam,
   onAddExam,
@@ -60,6 +62,10 @@ export const TodayView: React.FC<TodayViewProps> = ({
   );
 
   const dateText = `${now.getMonth() + 1}月${now.getDate()}日 ${WEEKDAY_NAMES[dayOfWeek - 1]}`;
+  const todayNextCourse = summary.nextCourse?.dayOffset === 0 ? summary.nextCourse : null;
+  const inLeadWindow =
+    Boolean(todayNextCourse) &&
+    (todayNextCourse?.minutesUntilStart ?? 9999) <= Math.max(1, leadMinutes);
 
   return (
     <div>
@@ -95,24 +101,38 @@ export const TodayView: React.FC<TodayViewProps> = ({
                 />
               </div>
             </div>
-          ) : summary.nextCourse ? (
+          ) : todayNextCourse ? (
             <div>
               <div style={{ fontSize: 12, opacity: 0.9 }}>
-                下一节 · {formatRemainUntil(summary.nextCourse.minutesUntilStart || 0, summary.nextCourse.dayOffset)}
+                {inLeadWindow
+                  ? `即将上课 · ${formatDurationText(todayNextCourse.minutesUntilStart || 0)}后`
+                  : `今日下一节 · ${todayNextCourse.startTime} 开始`}
               </div>
               <div style={{ fontSize: 17, fontWeight: 700, marginTop: 4 }}>
-                {summary.nextCourse.course.name}
+                {todayNextCourse.course.name}
               </div>
               <div style={{ fontSize: 12, opacity: 0.92, marginTop: 2 }}>
-                {summary.nextCourse.course.location} · 第{' '}
-                {summary.nextCourse.course.startSection}-{summary.nextCourse.course.endSection} 节（
-                {summary.nextCourse.startTime}）
+                {todayNextCourse.course.location} · 第{' '}
+                {todayNextCourse.course.startSection}-{todayNextCourse.course.endSection} 节（
+                {todayNextCourse.startTime}-{todayNextCourse.endTime}）
               </div>
             </div>
           ) : summary.todayCourses.length > 0 ? (
-            <div style={{ fontSize: 15, fontWeight: 700 }}>今日课程已全部结束（{summary.todayCourses.length} 门）</div>
+            <div>
+              <div style={{ fontSize: 15, fontWeight: 700 }}>
+                今日课程已全部结束（共 {summary.todayCourses.length} 门）
+              </div>
+              <div style={{ fontSize: 12, opacity: 0.88, marginTop: 3 }}>
+                好好休息，课后与夜间不会弹出跨天上课提醒
+              </div>
+            </div>
           ) : (
-            <div style={{ fontSize: 15, fontWeight: 700 }}>今日无排课</div>
+            <div>
+              <div style={{ fontSize: 15, fontWeight: 700 }}>今日无排课</div>
+              <div style={{ fontSize: 12, opacity: 0.88, marginTop: 3 }}>
+                享受轻松自在的一天
+              </div>
+            </div>
           )}
         </div>
       </div>

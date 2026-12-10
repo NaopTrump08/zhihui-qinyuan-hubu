@@ -1,7 +1,7 @@
 import { registerPlugin } from '@capacitor/core';
 import { WIDGET_SKIN_PRESETS } from '../constants/hubuPresets';
 import type { BellPeriod, CourseItem, WidgetSettings } from '../types/schedule';
-import { formatDurationText, formatRemainUntil, getTodayScheduleStatus } from '../utils/todayEngine';
+import { formatDurationText, getTodayScheduleStatus } from '../utils/todayEngine';
 import { getIsoDayOfWeek } from '../utils/weekParser';
 import { getHarmonyBridge, getRuntimePlatform } from './platform';
 
@@ -75,6 +75,7 @@ export interface WidgetSyncPayload {
   maxWeeks: number;
   currentWeek: number;
   showWeekend: boolean;
+  leadMinutes: number;
   isTomorrowMode: boolean;
   bellSchedule: BellPeriod[];
   courses: WidgetCourseLite[];
@@ -111,6 +112,7 @@ export async function syncNativeDesktopWidget(
   semesterStartMonday = '2026-09-07',
   maxWeeks = 20,
   showWeekend = false,
+  leadMinutes = 15,
 ): Promise<void> {
   const platform = getRuntimePlatform();
   if (platform === 'web') return;
@@ -154,16 +156,19 @@ export async function syncNativeDesktopWidget(
     scrimAlpha = isLightText ? 0.76 : 0.84;
   }
 
-  const todayHasRemaining = summary.remainingCount > 0;
-  const isTomorrowMode = !todayHasRemaining && summary.tomorrowCourses.length > 0;
-  const list = isTomorrowMode ? summary.tomorrowCourses : summary.todayCourses;
-  const spotlightItem = summary.ongoingCourse || summary.nextCourse || null;
+  const safeLead = Math.max(1, leadMinutes || 15);
+  // 严格聚焦今日课程，不在傍晚下课后强行切换到明日课表或显示十几小时倒计时
+  const isTomorrowMode = false;
+  const list = summary.todayCourses;
+  const todayUpcoming = summary.nextCourse?.dayOffset === 0 ? summary.nextCourse : null;
+  const spotlightItem = summary.ongoingCourse || todayUpcoming || null;
+  const inLeadWindow =
+    Boolean(todayUpcoming) && (todayUpcoming?.minutesUntilStart ?? 9999) <= safeLead;
 
   const dateStr = `${now.getMonth() + 1}/${now.getDate()} ${WEEKDAY_NAMES[day - 1]}`;
   const datePillText = `第${currentWeek}周 · ${dateStr}`;
-  const statusPillText = isTomorrowMode
-    ? `明日 ${summary.tomorrowCourses.length} 节`
-    : summary.todayCourses.length === 0
+  const statusPillText =
+    summary.todayCourses.length === 0
       ? '今日无课'
       : summary.remainingCount === 0
         ? '今日已修完'
@@ -172,15 +177,17 @@ export async function syncNativeDesktopWidget(
   const gradColors = SKIN_GRADIENT_COLORS[skin.id] || SKIN_GRADIENT_COLORS['obsidian-glass'];
 
   const payload: WidgetSyncPayload = {
-    headerTitle: isTomorrowMode ? `明日预告 · 第${currentWeek}周` : `今日课表 · 第${currentWeek}周`,
+    headerTitle: `今日课表 · 第${currentWeek}周`,
     subTitle:
       summary.ongoingCourse
         ? `上课中 · 剩${summary.ongoingCourse.minutesLeft}分钟`
-        : summary.nextCourse
-          ? `${formatRemainUntil(summary.nextCourse.minutesUntilStart || 0, summary.nextCourse.dayOffset)} @ ${summary.nextCourse.course.location}`
-          : isTomorrowMode
-            ? `明日共有 ${summary.tomorrowCourses.length} 门课`
-            : '今日无排课',
+        : todayUpcoming
+          ? inLeadWindow
+            ? `即将上课 · ${formatDurationText(todayUpcoming.minutesUntilStart || 0)}后 @ ${todayUpcoming.course.location}`
+            : `今日下一节 · ${todayUpcoming.startTime} @ ${todayUpcoming.course.location}`
+          : summary.todayCourses.length > 0
+            ? '今日课程已全部结束，好好休息'
+            : '今日无排课，享受轻松一天',
     datePillText,
     statusPillText,
     size: widget.size,
@@ -204,6 +211,7 @@ export async function syncNativeDesktopWidget(
     maxWeeks,
     currentWeek,
     showWeekend,
+    leadMinutes: safeLead,
     isTomorrowMode,
     bellSchedule,
     courses: courses.map((c) => ({
@@ -222,7 +230,9 @@ export async function syncNativeDesktopWidget(
           statusText:
             spotlightItem.status === 'ongoing'
               ? `上课中 · 距下课 ${formatDurationText(spotlightItem.minutesLeft || 0)}`
-              : `${formatRemainUntil(spotlightItem.minutesUntilStart || 0, spotlightItem.dayOffset)} · ${spotlightItem.startTime}`,
+              : (spotlightItem.minutesUntilStart ?? 9999) <= safeLead
+                ? `即将上课 · ${formatDurationText(spotlightItem.minutesUntilStart || 0)}后 · ${spotlightItem.startTime}`
+                : `今日下一节 · ${spotlightItem.startTime}`,
           name: spotlightItem.course.name,
           locationText: `${spotlightItem.course.location} · 第${spotlightItem.course.startSection}-${spotlightItem.course.endSection}节`,
         }

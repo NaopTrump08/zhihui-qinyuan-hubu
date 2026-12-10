@@ -65,16 +65,18 @@ export function normalizeScheduleState(
       ...DEFAULT_SETTINGS,
       ...(parsed.settings || {}),
       surfaceMaterial: normalizeSurfaceMaterial(parsed.settings?.surfaceMaterial),
+      showDailyQuoteSplash:
+        typeof parsed.settings?.showDailyQuoteSplash === 'boolean'
+          ? parsed.settings.showDailyQuoteSplash
+          : true,
       bellPresetId: resolvedBells.bellPresetId,
       bellSchedule: resolvedBells.bellSchedule,
       dockTabs: normalizeDockTabs(parsed.settings?.dockTabs),
       islandReminder: {
         ...DEFAULT_SETTINGS.islandReminder,
         ...(parsed.settings?.islandReminder || {}),
-        alwaysShowTodayBar:
-          typeof parsed.settings?.islandReminder?.alwaysShowTodayBar === 'boolean'
-            ? parsed.settings.islandReminder.alwaysShowTodayBar
-            : DEFAULT_SETTINGS.islandReminder.alwaysShowTodayBar,
+        // v1.5.4+: 彻底停用全天/隔夜常驻倒计时，仅严格按手动设置的课前分钟数提醒
+        alwaysShowTodayBar: false,
         islandMode: normalizeIslandMode(parsed.settings?.islandReminder?.islandMode),
       },
       widget: {
@@ -117,7 +119,7 @@ export function normalizeScheduleState(
 export function buildFullBackupPayload(state: ScheduleStoreState): string {
   const payload = {
     app: 'zhihui-qinyuan',
-    version: '1.5.3',
+    version: '1.5.4',
     exportedAt: new Date().toISOString(),
     courses: state.courses,
     exams: state.exams || [],

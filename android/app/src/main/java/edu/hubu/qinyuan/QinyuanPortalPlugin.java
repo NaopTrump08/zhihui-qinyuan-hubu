@@ -1,11 +1,13 @@
 package edu.hubu.qinyuan;
 
 import android.annotation.SuppressLint;
+import android.annotation.TargetApi;
 import android.app.Dialog;
 import android.content.Context;
 import android.content.Intent;
 import android.content.MutableContextWrapper;
 import android.content.SharedPreferences;
+import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
@@ -21,6 +23,7 @@ import android.view.WindowManager;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
+import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -55,12 +58,14 @@ public class QinyuanPortalPlugin extends Plugin {
 
     private static final String DEFAULT_TIMETABLE_URL = "https://jwxt.hubu.edu.cn/jsxsd/xskb/xskb_list.do";
     private static final String DEFAULT_EXAM_URL = "https://jwxt.hubu.edu.cn/jsxsd/xsks/xsksap_query";
+    private static final String DEFAULT_WEBVPN_URL = "https://webvpn.hubu.edu.cn/";
 
     private static final String[] CORE_HUBU_COOKIE_URLS = {
         "https://sso.hubu.edu.cn/",
         "https://sso.hubu.edu.cn/lyuapServer/",
         "https://auth.hubu.edu.cn/",
         "https://one.hubu.edu.cn/",
+        "https://webvpn.hubu.edu.cn/",
         "https://jwxt.hubu.edu.cn/",
         "https://jwxt.hubu.edu.cn/jsxsd/",
         "https://zhhq.hubu.edu.cn/",
@@ -81,8 +86,50 @@ public class QinyuanPortalPlugin extends Plugin {
     private ProgressBar activeProgressBar;
     private String activeTargetKeyword = "";
     private boolean settled = true;
+    private boolean webvpnFallbackTriggered = false;
+    private boolean intranetResponseCommitted = false;
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final Runnable intranetWatchdog = () -> {
+        if (!intranetResponseCommitted && !webvpnFallbackTriggered && sharedWebView != null) {
+            String cur = sharedWebView.getUrl();
+            if (cur == null || isCampusIntranetOnlyUrl(cur)) {
+                triggerWebVpnFallback(sharedWebView);
+            }
+        }
+    };
+
+    private static boolean isCampusIntranetOnlyUrl(String url) {
+        return url != null && url.contains("zhhq.hubu.edu.cn");
+    }
+
+    private void armIntranetWatchdogIfNeeded(String targetUrl) {
+        mainHandler.removeCallbacks(intranetWatchdog);
+        if (isCampusIntranetOnlyUrl(targetUrl) && !webvpnFallbackTriggered) {
+            intranetResponseCommitted = false;
+            mainHandler.postDelayed(intranetWatchdog, 3200L);
+        }
+    }
+
+    private void triggerWebVpnFallback(WebView view) {
+        if (webvpnFallbackTriggered || view == null) return;
+        webvpnFallbackTriggered = true;
+        intranetResponseCommitted = true;
+        mainHandler.removeCallbacks(intranetWatchdog);
+        try {
+            view.stopLoading();
+        } catch (Throwable ignored) {}
+        activeTargetKeyword = "后勤";
+        Context toastCtx = getContext();
+        if (toastCtx != null) {
+            Toast.makeText(
+                toastCtx,
+                "检测到当前非校园网环境，已自动切换至湖大官方 WebVPN 校外通道",
+                Toast.LENGTH_LONG
+            ).show();
+        }
+        view.loadUrl(DEFAULT_WEBVPN_URL);
+    }
 
     /**
      * 运行在教务/门户页内的提取脚本：
@@ -256,6 +303,9 @@ public class QinyuanPortalPlugin extends Plugin {
             activeCall = call;
             activeExamMode = isExamEntry;
             activeTargetKeyword = targetKeyword != null ? targetKeyword : "";
+            webvpnFallbackTriggered = false;
+            intranetResponseCommitted = false;
+            mainHandler.removeCallbacks(intranetWatchdog);
 
             restoreCookiesOnceOnColdStart();
 
@@ -380,7 +430,16 @@ public class QinyuanPortalPlugin extends Plugin {
             });
             addQuickChip(quickStrip, "智慧后勤", "#E6F4EF", "#0B7050", density, v -> {
                 if (sharedWebView != null) {
-                    sharedWebView.loadUrl("https://zhhq.hubu.edu.cn/wap/#/index");
+                    webvpnFallbackTriggered = false;
+                    String target = "https://zhhq.hubu.edu.cn/wap/#/index";
+                    armIntranetWatchdogIfNeeded(target);
+                    sharedWebView.loadUrl(target);
+                }
+            });
+            addQuickChip(quickStrip, "校外WebVPN", "#EFF6FF", "#1D4ED8", density, v -> {
+                mainHandler.removeCallbacks(intranetWatchdog);
+                if (sharedWebView != null) {
+                    sharedWebView.loadUrl(DEFAULT_WEBVPN_URL);
                 }
             });
             addQuickChip(quickStrip, "办事大厅", "#E6F4EF", "#0B7050", density, v -> {
@@ -454,6 +513,7 @@ public class QinyuanPortalPlugin extends Plugin {
             });
 
             portalDialog.setOnDismissListener(d -> {
+                mainHandler.removeCallbacks(intranetWatchdog);
                 if (sharedWebView != null) {
                     persistPortalCookies(sharedWebView.getUrl());
                     if (sharedWebView.getParent() instanceof ViewGroup) {
@@ -478,6 +538,7 @@ public class QinyuanPortalPlugin extends Plugin {
 
             String existingUrl = webView.getUrl();
             if (!shouldReuseLoadedUrl(existingUrl, url)) {
+                armIntranetWatchdogIfNeeded(url);
                 webView.loadUrl(url);
             } else {
                 progressBar.setVisibility(View.GONE);
@@ -614,6 +675,10 @@ public class QinyuanPortalPlugin extends Plugin {
         wv.setWebChromeClient(new WebChromeClient() {
             @Override
             public void onProgressChanged(WebView view, int newProgress) {
+                if (newProgress >= 25 && view != null && isCampusIntranetOnlyUrl(view.getUrl())) {
+                    intranetResponseCommitted = true;
+                    mainHandler.removeCallbacks(intranetWatchdog);
+                }
                 if (activeProgressBar != null) {
                     activeProgressBar.setProgress(newProgress);
                     activeProgressBar.setVisibility(newProgress >= 100 ? View.GONE : View.VISIBLE);
@@ -622,6 +687,34 @@ public class QinyuanPortalPlugin extends Plugin {
         });
 
         wv.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageStarted(WebView view, String startedUrl, Bitmap favicon) {
+                super.onPageStarted(view, startedUrl, favicon);
+                if (isCampusIntranetOnlyUrl(startedUrl)) {
+                    armIntranetWatchdogIfNeeded(startedUrl);
+                }
+            }
+
+            @TargetApi(Build.VERSION_CODES.M)
+            @Override
+            public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                super.onReceivedError(view, request, error);
+                if (request != null && request.isForMainFrame() && request.getUrl() != null) {
+                    String failedUrl = request.getUrl().toString();
+                    if (isCampusIntranetOnlyUrl(failedUrl)) {
+                        triggerWebVpnFallback(view);
+                    }
+                }
+            }
+
+            @SuppressWarnings("deprecation")
+            @Override
+            public void onReceivedError(WebView view, int errorCode, String description, String failingUrl) {
+                super.onReceivedError(view, errorCode, description, failingUrl);
+                if (isCampusIntranetOnlyUrl(failingUrl)) {
+                    triggerWebVpnFallback(view);
+                }
+            }
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri uri = request != null ? request.getUrl() : null;

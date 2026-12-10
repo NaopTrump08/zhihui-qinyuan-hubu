@@ -2,7 +2,7 @@ import React, { useMemo } from 'react';
 import { Calendar, Clock, MapPin, Sparkles } from 'lucide-react';
 import { WIDGET_SKIN_PRESETS } from '../constants/hubuPresets';
 import type { BellPeriod, CourseItem, WidgetSettings } from '../types/schedule';
-import { formatDurationText, formatRemainUntil, getTodayScheduleStatus } from '../utils/todayEngine';
+import { formatDurationText, getTodayScheduleStatus } from '../utils/todayEngine';
 import { getIsoDayOfWeek } from '../utils/weekParser';
 import { getWakeUpCardPalette } from './WeekGridView';
 
@@ -11,6 +11,8 @@ interface DesktopWidgetCardProps {
   currentWeek: number;
   bellSchedule: BellPeriod[];
   widget: WidgetSettings;
+  showWeekend?: boolean;
+  leadMinutes?: number;
   standalone?: boolean;
   onSelectCourse?: (course: CourseItem) => void;
   onExitStandalone?: () => void;
@@ -53,6 +55,8 @@ export const DesktopWidgetCard: React.FC<DesktopWidgetCardProps> = ({
   currentWeek,
   bellSchedule,
   widget,
+  showWeekend = false,
+  leadMinutes = 15,
   standalone = false,
   onSelectCourse,
   onExitStandalone,
@@ -103,9 +107,11 @@ export const DesktopWidgetCard: React.FC<DesktopWidgetCardProps> = ({
     return undefined;
   })();
 
-  const isTomorrowMode = summary.remainingCount === 0 && summary.tomorrowCourses.length > 0;
-  const activeList = isTomorrowMode ? summary.tomorrowCourses : summary.todayCourses;
-  const spotlight = summary.ongoingCourse || summary.nextCourse || null;
+  const safeLead = Math.max(1, leadMinutes);
+  const activeList = summary.todayCourses;
+  const todayUpcoming = summary.nextCourse?.dayOffset === 0 ? summary.nextCourse : null;
+  const spotlight = summary.ongoingCourse || todayUpcoming || null;
+  const todayCompleted = summary.todayCourses.length > 0 && summary.remainingCount === 0;
 
   const weekCourses = useMemo(() => {
     const active = courses.filter((c) => c.weeks.includes(currentWeek));
@@ -128,16 +134,15 @@ export const DesktopWidgetCard: React.FC<DesktopWidgetCardProps> = ({
     return deduped;
   }, [courses, currentWeek]);
 
-  const showWeekCols = weekCourses.some((c) => c.dayOfWeek >= 6) ? 7 : 5;
+  const showWeekCols = showWeekend || weekCourses.some((c) => c.dayOfWeek >= 6) ? 7 : 5;
   const weekMaxSections = Math.min(
     11,
     Math.max(10, ...weekCourses.map((c) => c.endSection), bellSchedule.length || 10),
   );
 
   const dateStr = `${now.getMonth() + 1}/${now.getDate()} ${WEEKDAY_NAMES[day - 1]}`;
-  const statusPillText = isTomorrowMode
-    ? `明日 ${summary.tomorrowCourses.length} 节`
-    : summary.todayCourses.length === 0
+  const statusPillText =
+    summary.todayCourses.length === 0
       ? '今日无课'
       : summary.remainingCount === 0
         ? '今日已修完'
@@ -148,7 +153,7 @@ export const DesktopWidgetCard: React.FC<DesktopWidgetCardProps> = ({
       <div
         key={`w-${item.course.id}`}
         className={`widget-course-row ${
-          item.status === 'finished' && !isTomorrowMode ? 'is-finished' : ''
+          item.status === 'finished' ? 'is-finished' : ''
         }`}
         onClick={() => onSelectCourse?.(item.course)}
       >
@@ -176,18 +181,18 @@ export const DesktopWidgetCard: React.FC<DesktopWidgetCardProps> = ({
             color:
               item.status === 'ongoing'
                 ? effectiveAccent
-                : isTomorrowMode
+                : (item.minutesUntilStart ?? 9999) <= safeLead
                   ? effectiveAccent
                   : undefined,
           }}
         >
-          {isTomorrowMode
-            ? '明日'
-            : item.status === 'ongoing'
-              ? '上课中'
-              : item.status === 'finished'
-                ? '已结束'
-                : `${formatDurationText(item.minutesUntilStart || 0)}`}
+          {item.status === 'ongoing'
+            ? '上课中'
+            : item.status === 'finished'
+              ? '已结束'
+              : (item.minutesUntilStart ?? 9999) <= safeLead
+                ? `${formatDurationText(item.minutesUntilStart || 0)}后`
+                : '待上'}
         </span>
       </div>
     ));
@@ -258,7 +263,9 @@ export const DesktopWidgetCard: React.FC<DesktopWidgetCardProps> = ({
                   <Clock size={12} />
                   {spotlight.status === 'ongoing'
                     ? `上课中 · 距下课 ${formatDurationText(spotlight.minutesLeft || 0)}`
-                    : `${formatRemainUntil(spotlight.minutesUntilStart || 0, spotlight.dayOffset)} · ${spotlight.startTime}`}
+                    : (spotlight.minutesUntilStart ?? 9999) <= safeLead
+                      ? `即将上课 · ${formatDurationText(spotlight.minutesUntilStart || 0)}后 · ${spotlight.startTime}`
+                      : `今日下一节 · ${spotlight.startTime}`}
                 </div>
                 <div className="widget-compact-course">{spotlight.course.name}</div>
                 <div className="widget-compact-loc">
@@ -269,7 +276,7 @@ export const DesktopWidgetCard: React.FC<DesktopWidgetCardProps> = ({
             ) : (
               <div className="widget-empty-box">
                 <Sparkles size={16} />
-                <span>今日与明日暂无排课</span>
+                <span>{todayCompleted ? '今日课程已全部修完 · 好好休息' : '今日暂无排课 · 享受轻松时光'}</span>
               </div>
             )}
           </div>
@@ -356,7 +363,9 @@ export const DesktopWidgetCard: React.FC<DesktopWidgetCardProps> = ({
                   <Clock size={12} />
                   {spotlight.status === 'ongoing'
                     ? `上课中 · 距下课 ${formatDurationText(spotlight.minutesLeft || 0)}`
-                    : `${formatRemainUntil(spotlight.minutesUntilStart || 0, spotlight.dayOffset)} · ${spotlight.startTime}`}
+                    : (spotlight.minutesUntilStart ?? 9999) <= safeLead
+                      ? `即将上课 · ${formatDurationText(spotlight.minutesUntilStart || 0)}后 · ${spotlight.startTime}`
+                      : `今日下一节 · ${spotlight.startTime}`}
                 </div>
                 <div className="widget-hero-title">{spotlight.course.name}</div>
                 <div className="widget-row-loc">
@@ -369,21 +378,10 @@ export const DesktopWidgetCard: React.FC<DesktopWidgetCardProps> = ({
             {activeList.length === 0 ? (
               <div className="widget-empty-box">
                 <Sparkles size={16} />
-                <span>今日与明日暂无排课</span>
+                <span>今日暂无排课 · 享受轻松时光</span>
               </div>
             ) : (
               renderRows(activeList, 7)
-            )}
-            {!isTomorrowMode && activeList.length <= 3 && summary.tomorrowCourses.length > 0 && (
-              <>
-                <div className="widget-tomorrow-label">
-                  明日课程预告 ({summary.tomorrowCourses.length} 门)
-                </div>
-                {renderRows(
-                  summary.tomorrowCourses.map((t) => ({ ...t, status: 'upcoming' as const })),
-                  2,
-                )}
-              </>
             )}
           </div>
         ) : (
@@ -391,7 +389,7 @@ export const DesktopWidgetCard: React.FC<DesktopWidgetCardProps> = ({
             {activeList.length === 0 ? (
               <div className="widget-empty-box">
                 <Sparkles size={16} />
-                <span>今日与明日暂无排课</span>
+                <span>今日暂无排课 · 享受轻松时光</span>
               </div>
             ) : (
               renderRows(activeList, 4)

@@ -376,8 +376,7 @@ public class SystemIslandService extends Service {
         long nowMs = System.currentTimeMillis();
         int leadMinutes = Math.max(1, prefs.getInt("leadMinutes", 15));
         boolean showOngoing = prefs.getBoolean("showOngoingCountdown", true);
-        boolean alwaysShowTodayBar = prefs.getBoolean("alwaysShowTodayBar", true);
-        String islandMode = normalizeIslandMode(prefs.getString("islandMode", "floating-island"));
+        String islandMode = normalizeIslandMode(prefs.getString("islandMode", "system-native"));
         String dismissedKey = prefs.getString("dismissedKey", "");
 
         // 1. 优先响应用户在设置页触发的 3 分钟真系统预览
@@ -581,25 +580,16 @@ public class SystemIslandService extends Service {
             }
         }
 
-        // 其次展示即将上课或 WakeUp 全天常驻（仅限今日或明日课程，绝不跨天长期挂“5天后”）
+        // 严格仅在用户手动设定的课前提醒时间窗口（leadMinutes）内触发通知，绝不提前十几个小时或跨夜常驻打扰
         if (upcoming != null) {
-            int untilMins = (int) Math.max(1L, (upcoming.startEpochMs - nowMs + 30_000L) / 60_000L);
-            boolean inLeadWindow = untilMins <= leadMinutes;
+            long diffMs = upcoming.startEpochMs - nowMs;
+            int untilMins = (int) Math.max(1L, (diffMs + 30_000L) / 60_000L);
+            boolean inLeadWindow = diffMs > 0L && diffMs <= leadMinutes * 60_000L;
             long leadTriggerMs = upcoming.startEpochMs - leadMinutes * 60_000L;
-            boolean withinWakeUpPersistentWindow = alwaysShowTodayBar && upcoming.dayOffset <= 1;
+
+            outcome.nextWakeAlarmMs = inLeadWindow ? (upcoming.startEpochMs + 1000L) : leadTriggerMs;
 
             if (inLeadWindow) {
-                outcome.nextWakeAlarmMs = upcoming.startEpochMs + 1000L;
-            } else if (alwaysShowTodayBar && upcoming.dayOffset >= 2) {
-                long eveBeforeMs = clockOffsetMillis(cal, upcoming.dayOffset - 1, "19:30");
-                outcome.nextWakeAlarmMs = (eveBeforeMs > nowMs + 5000L)
-                    ? Math.min(leadTriggerMs, eveBeforeMs)
-                    : leadTriggerMs;
-            } else {
-                outcome.nextWakeAlarmMs = leadTriggerMs;
-            }
-
-            if (inLeadWindow || withinWakeUpPersistentWindow) {
                 String key = "upcoming_" + upcoming.name + "_" + upcoming.startEpochMs;
                 if (!key.equals(dismissedKey)) {
                     String prefix = upcoming.dayOffset == 1 ? "明天 " : "";
@@ -609,22 +599,21 @@ public class SystemIslandService extends Service {
                     m.slotKey = key;
                     m.title = upcoming.name;
                     m.teacher = upcoming.teacher;
-                    m.badge = inLeadWindow
-                        ? "即将上课"
-                        : (upcoming.dayOffset == 0 ? "今日下节" : "明日首节");
+                    m.badge = "即将上课";
                     m.compactTimeText = prefix + remainStr + "后上课";
                     m.shortChip = formatShortChipText(untilMins, false, upcoming.dayOffset);
                     m.timeRangeText = upcoming.startTime + "-" + upcoming.endTime;
                     m.subtitle = buildSubtitle(upcoming.location, upcoming.startTime, upcoming.endTime, upcoming.teacher, "");
                     m.isOngoing = false;
                     m.isPreview = false;
-                    m.progressPercent = inLeadWindow
-                        ? Math.max(6, Math.min(100, Math.round(((leadMinutes - untilMins) * 100f) / Math.max(1, leadMinutes))))
-                        : 12;
+                    m.progressPercent = Math.max(
+                        6,
+                        Math.min(100, Math.round(((leadMinutes - untilMins) * 100f) / Math.max(1, leadMinutes)))
+                    );
                     m.targetEpochMs = upcoming.startEpochMs;
                     m.windowEndEpochMs = upcoming.startEpochMs;
                     m.windowStartEpochMs = Math.min(nowMs - 60_000L, upcoming.startEpochMs - leadMinutes * 60_000L);
-                    m.nextStateChangeMs = inLeadWindow ? (upcoming.startEpochMs + 1000L) : leadTriggerMs;
+                    m.nextStateChangeMs = upcoming.startEpochMs + 1000L;
                     m.islandMode = islandMode;
                     outcome.model = m;
                     return outcome;

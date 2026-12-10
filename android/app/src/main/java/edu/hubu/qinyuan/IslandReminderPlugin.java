@@ -369,7 +369,6 @@ public class IslandReminderPlugin extends Plugin {
         boolean enabled = call.getBoolean("enabled", true);
         int leadMinutes = call.getInt("leadMinutes", 15);
         boolean showOngoingCountdown = call.getBoolean("showOngoingCountdown", true);
-        boolean alwaysShowTodayBar = call.getBoolean("alwaysShowTodayBar", true);
         String semesterStartMonday = call.getString("semesterStartMonday", "2026-09-07");
         int maxWeeks = call.getInt("maxWeeks", 20);
         int currentWeek = call.getInt("currentWeek", 1);
@@ -384,7 +383,7 @@ public class IslandReminderPlugin extends Plugin {
         ed.putBoolean("enabled", enabled);
         ed.putInt("leadMinutes", Math.max(1, leadMinutes));
         ed.putBoolean("showOngoingCountdown", showOngoingCountdown);
-        ed.putBoolean("alwaysShowTodayBar", alwaysShowTodayBar);
+        ed.putBoolean("alwaysShowTodayBar", false);
         ed.putString("islandMode", "system-native");
         ed.putString("semesterStartMonday", semesterStartMonday != null ? semesterStartMonday : "");
         ed.putInt("maxWeeks", Math.max(1, maxWeeks));

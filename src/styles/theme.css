@@ -2959,3 +2959,186 @@ code {
   display: grid;
   gap: 8px;
 }
+
+/* ==========================================
+   v1.5.4 文艺风「每日一言」开屏 & 左右滑切周动画 & 周末角标
+   ========================================== */
+@font-face {
+  font-family: 'QinyuanLiterarySerif';
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  src: url('../assets/qinyuan-serif-subset.woff2') format('woff2');
+}
+
+.daily-quote-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: calc(28px + var(--inset-top)) 28px calc(32px + var(--inset-bottom));
+  background:
+    radial-gradient(circle at 50% 38%, rgba(255, 255, 255, 0.72), transparent 68%),
+    #faf8f2;
+  color: #24362e;
+  user-select: none;
+  cursor: pointer;
+  opacity: 1;
+  transition: opacity 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.daily-quote-splash.is-dark {
+  background:
+    radial-gradient(circle at 50% 38%, rgba(20, 42, 36, 0.36), transparent 68%),
+    #0b1117;
+  color: #e7e5dd;
+}
+
+.daily-quote-splash.is-fading {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.daily-quote-inner {
+  max-width: 520px;
+  width: 100%;
+  text-align: center;
+  animation: dailyQuoteRise 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes dailyQuoteRise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.daily-quote-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 24px;
+  font-family: 'QinyuanLiterarySerif', 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', 'STSong', Georgia, serif;
+  font-size: 12px;
+  letter-spacing: 0.22em;
+  color: rgba(36, 54, 46, 0.54);
+}
+
+.daily-quote-splash.is-dark .daily-quote-eyebrow {
+  color: rgba(231, 229, 221, 0.52);
+}
+
+.daily-quote-dot {
+  opacity: 0.6;
+}
+
+.daily-quote-text {
+  margin: 0;
+  padding: 0 4px;
+  font-family: 'QinyuanLiterarySerif', 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', 'STSong', Georgia, serif;
+  font-weight: 400;
+  font-size: clamp(21px, 5.4vw, 28px);
+  line-height: 1.72;
+  letter-spacing: 0.06em;
+  color: inherit;
+  text-wrap: balance;
+}
+
+.daily-quote-author {
+  margin-top: 22px;
+  font-family: 'QinyuanLiterarySerif', 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', 'STSong', Georgia, serif;
+  font-size: 13.5px;
+  letter-spacing: 0.08em;
+  color: rgba(36, 54, 46, 0.68);
+}
+
+.daily-quote-splash.is-dark .daily-quote-author {
+  color: rgba(231, 229, 221, 0.68);
+}
+
+.daily-quote-en {
+  margin: 14px auto 0;
+  max-width: 440px;
+  font-family: Georgia, 'New York', 'Times New Roman', serif;
+  font-style: italic;
+  font-size: 12.5px;
+  line-height: 1.55;
+  letter-spacing: 0.02em;
+  color: rgba(36, 54, 46, 0.52);
+}
+
+.daily-quote-splash.is-dark .daily-quote-en {
+  color: rgba(231, 229, 221, 0.48);
+}
+
+.daily-quote-skip-hint {
+  position: absolute;
+  bottom: calc(26px + var(--inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  font-family: 'QinyuanLiterarySerif', 'Noto Serif SC', 'Songti SC', serif;
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  color: rgba(36, 54, 46, 0.38);
+  white-space: nowrap;
+}
+
+.daily-quote-splash.is-dark .daily-quote-skip-hint {
+  color: rgba(231, 229, 221, 0.34);
+}
+
+@keyframes weekSlideFromRight {
+  from {
+    opacity: 0.72;
+    transform: translate3d(26px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes weekSlideFromLeft {
+  from {
+    opacity: 0.72;
+    transform: translate3d(-26px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.timetable-wrapper.is-sliding-next {
+  animation: weekSlideFromRight 210ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.timetable-wrapper.is-sliding-prev {
+  animation: weekSlideFromLeft 210ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.weekend-has-course-dot {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 5px;
+  margin-left: 2px;
+  height: 15px;
+  border-radius: 999px;
+  background: rgba(217, 119, 6, 0.18);
+  color: #b45309;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.theme-dark .weekend-has-course-dot {
+  background: rgba(251, 191, 36, 0.22);
+  color: #fde68a;
+}

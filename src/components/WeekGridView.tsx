@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  CalendarRange,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -27,6 +28,8 @@ interface WeekGridViewProps {
   isDarkSurface?: boolean;
   onChangeWeek: (week: number) => void;
   onToggleNonCurrent: () => void;
+  onToggleWeekend: () => void;
+  onBoundaryNotify?: (msg: string) => void;
   onSelectCourse: (course: CourseItem, slotCourses: CourseItem[]) => void;
   onCreateAtSlot: (dayOfWeek: DayOfWeek, startSection: number) => void;
   onEditBellSchedule?: () => void;
@@ -164,6 +167,8 @@ export const WeekGridView: React.FC<WeekGridViewProps> = ({
   isDarkSurface = false,
   onChangeWeek,
   onToggleNonCurrent,
+  onToggleWeekend,
+  onBoundaryNotify,
   onSelectCourse,
   onCreateAtSlot,
   onEditBellSchedule,
@@ -181,11 +186,132 @@ export const WeekGridView: React.FC<WeekGridViewProps> = ({
 
   const visibleDays = Array.from({ length: daysCount }, (_, i) => (i + 1) as DayOfWeek);
 
+  const hasWeekendCourseThisWeek = useMemo(
+    () => courses.some((c) => c.dayOfWeek >= 6 && c.weeks.includes(selectedWeek)),
+    [courses, selectedWeek],
+  );
+
+  const timetableWrapperRef = useRef<HTMLDivElement>(null);
   const timetableBodyRef = useRef<HTMLDivElement>(null);
   const floatingLensRef = useRef<HTMLDivElement>(null);
   const pressTimerRef = useRef<number | null>(null);
   const pendingRef = useRef<PendingPress | null>(null);
   const justDraggedRef = useRef(false);
+  const prevWeekRef = useRef<number>(selectedWeek);
+  const [weekSlideDir, setWeekSlideDir] = useState<'next' | 'prev' | 'none'>('none');
+
+  const swipeRef = useRef<{
+    startX: number;
+    startY: number;
+    startTime: number;
+    axis: 'undecided' | 'x' | 'y';
+    lastDx: number;
+  } | null>(null);
+
+  useEffect(() => {
+    if (selectedWeek === prevWeekRef.current) return;
+    setWeekSlideDir(selectedWeek > prevWeekRef.current ? 'next' : 'prev');
+    prevWeekRef.current = selectedWeek;
+    const t = window.setTimeout(() => setWeekSlideDir('none'), 240);
+    return () => window.clearTimeout(t);
+  }, [selectedWeek]);
+
+  const resetSwipeTransform = useCallback((animated: boolean) => {
+    const el = timetableWrapperRef.current;
+    if (!el) return;
+    el.style.transition = animated ? 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)' : '';
+    el.style.transform = '';
+    if (animated) {
+      window.setTimeout(() => {
+        if (timetableWrapperRef.current) {
+          timetableWrapperRef.current.style.transition = '';
+        }
+      }, 190);
+    }
+  }, []);
+
+  const handleWeekTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length !== 1 || dragStateRef.current) {
+      swipeRef.current = null;
+      return;
+    }
+    const touch = e.touches[0];
+    // 避让 Android 全面屏左右边缘侧滑返回系统手势（左右 26px 边缘区）
+    if (touch.clientX < 26 || touch.clientX > window.innerWidth - 26) {
+      swipeRef.current = null;
+      return;
+    }
+    if (timetableWrapperRef.current) {
+      timetableWrapperRef.current.style.transition = '';
+    }
+    swipeRef.current = {
+      startX: touch.clientX,
+      startY: touch.clientY,
+      startTime: Date.now(),
+      axis: 'undecided',
+      lastDx: 0,
+    };
+  };
+
+  const handleWeekTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    const sw = swipeRef.current;
+    if (!sw) return;
+    if (dragStateRef.current || e.touches.length !== 1) {
+      swipeRef.current = null;
+      resetSwipeTransform(false);
+      return;
+    }
+    const touch = e.touches[0];
+    const dx = touch.clientX - sw.startX;
+    const dy = touch.clientY - sw.startY;
+
+    if (sw.axis === 'undecided') {
+      if (Math.abs(dx) < 12 && Math.abs(dy) < 12) return;
+      sw.axis = Math.abs(dx) > Math.abs(dy) * 1.3 ? 'x' : 'y';
+    }
+    if (sw.axis !== 'x') return;
+
+    sw.lastDx = dx;
+    const atBoundary = (dx > 0 && selectedWeek <= 1) || (dx < 0 && selectedWeek >= maxWeeks);
+    const damped = Math.max(-88, Math.min(88, dx * (atBoundary ? 0.2 : 0.52)));
+    if (timetableWrapperRef.current) {
+      timetableWrapperRef.current.style.transform = `translate3d(${damped.toFixed(1)}px, 0, 0)`;
+    }
+  };
+
+  const handleWeekTouchEnd = () => {
+    const sw = swipeRef.current;
+    swipeRef.current = null;
+    if (!sw || sw.axis !== 'x') {
+      resetSwipeTransform(false);
+      return;
+    }
+    const dx = sw.lastDx;
+    const elapsed = Math.max(1, Date.now() - sw.startTime);
+    const velocity = Math.abs(dx) / elapsed;
+    const shouldSwitch = Math.abs(dx) >= 52 || (Math.abs(dx) >= 30 && velocity >= 0.45);
+
+    if (!shouldSwitch) {
+      resetSwipeTransform(true);
+      return;
+    }
+
+    if (dx < 0) {
+      if (selectedWeek < maxWeeks) {
+        resetSwipeTransform(false);
+        onChangeWeek(selectedWeek + 1);
+      } else {
+        resetSwipeTransform(true);
+        onBoundaryNotify?.(`已是第 ${maxWeeks} 周（本学期最后一周）`);
+      }
+    } else if (selectedWeek > 1) {
+      resetSwipeTransform(false);
+      onChangeWeek(selectedWeek - 1);
+    } else {
+      resetSwipeTransform(true);
+      onBoundaryNotify?.('已是第 1 周');
+    }
+  };
 
   const [timeAxisWidth, setTimeAxisWidth] = useState<number>(() => getResponsiveAxisWidth());
   const timeAxisWidthRef = useRef<number>(timeAxisWidth);
@@ -518,7 +644,27 @@ export const WeekGridView: React.FC<WeekGridViewProps> = ({
             )}
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className={`btn btn-sm ${
+                !showWeekend && hasWeekendCourseThisWeek ? 'btn-soft' : 'btn-outline'
+              }`}
+              onClick={onToggleWeekend}
+              title={
+                showWeekend
+                  ? '隐藏周六、周日，让周一至周五课表更宽敞'
+                  : '展开显示周六、周日两列'
+              }
+            >
+              <CalendarRange size={13} />
+              {showWeekend ? '隐周末' : '显周末'}
+              {!showWeekend && hasWeekendCourseThisWeek && (
+                <span className="weekend-has-course-dot" title="当前周的周六或周日有排课">
+                  有课
+                </span>
+              )}
+            </button>
             <button
               type="button"
               className="btn btn-outline btn-sm"
@@ -560,8 +706,22 @@ export const WeekGridView: React.FC<WeekGridViewProps> = ({
       </div>
 
       <div
-        className="timetable-wrapper"
+        ref={timetableWrapperRef}
+        className={`timetable-wrapper ${
+          weekSlideDir === 'next'
+            ? 'is-sliding-next'
+            : weekSlideDir === 'prev'
+              ? 'is-sliding-prev'
+              : ''
+        }`}
         style={{ '--slot-height': `${slotHeight}px` } as React.CSSProperties}
+        onTouchStart={handleWeekTouchStart}
+        onTouchMove={handleWeekTouchMove}
+        onTouchEnd={handleWeekTouchEnd}
+        onTouchCancel={() => {
+          swipeRef.current = null;
+          resetSwipeTransform(true);
+        }}
       >
         <div className="timetable-header" style={{ gridTemplateColumns }}>
           <div className="timetable-corner">

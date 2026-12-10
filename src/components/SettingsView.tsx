@@ -90,9 +90,9 @@ const WIDGET_SIZE_OPTIONS: Array<{
   { id: 'week', label: '4×4 本周网格', ratioLabel: '1:1 网格' },
 ];
 
-const LEAD_PRESETS = [5, 10, 15, 20, 30];
+const LEAD_PRESETS = [5, 10, 15, 20, 30, 45, 60];
 
-const APP_VERSION = 'v1.5.3';
+const APP_VERSION = 'v1.5.4';
 const LATEST_META_URL = 'https://naoptrump08.github.io/zhihui-qinyuan-hubu/latest.json';
 const DIRECT_LATEST_APK_URL =
   'https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/latest/download/zhihui-qinyuan-latest.apk';
@@ -158,7 +158,7 @@ const SUBPAGE_META: Record<
   },
   appearance: {
     title: '外观与材质',
-    subtitle: '液态玻璃 / 亚克力质感 · 主题配色 · 课表壁纸',
+    subtitle: '液态玻璃 / 亚克力质感 · 每日一言开屏 · 周末隐藏与课表壁纸',
   },
   reminder: {
     title: '课前提醒与系统日程',
@@ -577,7 +577,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </span>
               </div>
               <div className="settings-hub-desc">
-                切换液态玻璃 / 亚克力磨砂质感 · 主题配色与课表壁纸
+                液态玻璃 / 亚克力质感 · 每日一言文艺开屏 · 主题配色与课表壁纸
               </div>
             </div>
             <ChevronRight size={17} className="settings-hub-chevron" />
@@ -751,6 +751,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 currentWeek={currentWeek}
                 bellSchedule={settings.bellSchedule}
                 widget={widget}
+                showWeekend={settings.showWeekend}
+                leadMinutes={reminder.leadMinutes}
               />
             </div>
 
@@ -1040,6 +1042,49 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
 
           <div className="form-group">
+            <label className="form-label">开屏与周课表版面</label>
+            <div style={{ display: 'grid', gap: 6 }}>
+              <label className="neu-switch-row">
+                <div>
+                  <div style={{ fontWeight: 700, fontSize: 13.5 }}>开屏展示文艺「每日一言」</div>
+                  <div className="muted-text" style={{ fontSize: 11.5, marginTop: 2 }}>
+                    仅冷启动浮现约 1.25 秒，内置离线宋体诗文库 0 等待，轻触任意处即刻进入课表
+                  </div>
+                </div>
+                <NeumorphicSwitch
+                  checked={settings.showDailyQuoteSplash ?? true}
+                  onChange={(checked) => {
+                    onUpdateSettings({ showDailyQuoteSplash: checked });
+                    onNotify(checked ? '已开启开屏「每日一言」' : '已关闭开屏「每日一言」');
+                  }}
+                />
+              </label>
+
+              <label className="neu-switch-row">
+                <div>
+                  <div style={{ fontWeight: 700, fontSize: 13.5 }}>
+                    隐藏周六、周日（仅显示周一至周五宽屏课表）
+                  </div>
+                  <div className="muted-text" style={{ fontSize: 11.5, marginTop: 2 }}>
+                    周末休息没课时将列宽扩大约 40%；若当周周末有课会在课表顶栏自动亮标提醒
+                  </div>
+                </div>
+                <NeumorphicSwitch
+                  checked={!settings.showWeekend}
+                  onChange={(hideWeekend) => {
+                    onUpdateSettings({ showWeekend: !hideWeekend });
+                    onNotify(
+                      hideWeekend
+                        ? '已隐藏周六、周日，周一至周五课表空间更宽敞'
+                        : '已恢复显示周一至周日完整 7 列课表',
+                    );
+                  }}
+                />
+              </label>
+            </div>
+          </div>
+
+          <div className="form-group">
             <label className="form-label">全局主题配色</label>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               {THEME_PRESETS.map((theme) => (
@@ -1243,7 +1288,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <input
               type="range"
               min={1}
-              max={60}
+              max={120}
               step={1}
               value={reminder.leadMinutes}
               onChange={(e) => updateReminder({ leadMinutes: Number(e.target.value) })}
@@ -1257,13 +1302,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <NeumorphicSwitch
                 checked={reminder.showOngoingCountdown}
                 onChange={(checked) => updateReminder({ showOngoingCountdown: checked })}
-              />
-            </label>
-            <label className="neu-switch-row">
-              <span>退出软件后在系统通知栏常驻下节课</span>
-              <NeumorphicSwitch
-                checked={reminder.alwaysShowTodayBar ?? true}
-                onChange={(checked) => updateReminder({ alwaysShowTodayBar: checked })}
               />
             </label>
             <label className="neu-switch-row">
@@ -1297,7 +1335,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               marginBottom: 12,
             }}
           >
-            本应用已彻底移除自绘悬浮窗，不申请悬浮窗权限。后台通知仅使用系统原生实况协议（Android 16 实况通知 / 小米 HyperOS 超级岛 / vivo 原子岛 / 华为实况窗 / OPPO 流体云）。若当前手机系统对个人应用限制了厂商实况白名单，点击下方「同步到系统日历」即可通过手机自带系统日历原生触发 {systemIslandName}！
+            严格仅在你上方手动设定的「提前 {reminder.leadMinutes} 分钟」窗口内才发出课前提醒，当天课程结束后与夜间绝不弹出「明天十几小时后上课」打扰休息。后台通知仅使用系统原生实况协议；若手机限制了厂商实况白名单，点击下方「同步到系统日历」即可通过自带日历原生触发 {systemIslandName}！
           </div>
 
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>

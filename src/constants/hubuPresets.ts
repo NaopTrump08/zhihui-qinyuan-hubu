@@ -153,10 +153,10 @@ export const HUBU_OFFICIAL_SHORTCUTS: PortalShortcut[] = [
   {
     id: 'smart-logistics',
     title: '智慧后勤',
-    subtitle: '报修、水电缴费与宿舍校园生活',
+    subtitle: '报修、水电缴费 · 非校园网自动切换 WebVPN',
     url: 'https://zhhq.hubu.edu.cn/wap/#/index',
     category: 'academic',
-    badge: '直连',
+    badge: '智能校外兜底',
   },
   {
     id: 'sports-venue',
@@ -187,6 +187,14 @@ export const HUBU_OFFICIAL_SHORTCUTS: PortalShortcut[] = [
     subtitle: 'one.hubu.edu.cn · 湖大一站式门户',
     url: 'https://one.hubu.edu.cn',
     category: 'campus',
+  },
+  {
+    id: 'hubu-webvpn',
+    title: '校外 WebVPN 通道',
+    subtitle: 'webvpn.hubu.edu.cn · 免校园网访问后勤与内网资源',
+    url: 'https://webvpn.hubu.edu.cn',
+    category: 'campus',
+    badge: '免校园网',
   },
   {
     id: 'hubu-jwc',
@@ -300,7 +308,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   semesterStartMonday: '2026-09-07',
   maxWeeks: 20,
   showNonCurrentWeek: true,
-  showWeekend: true,
+  showWeekend: false,
+  showDailyQuoteSplash: true,
   themeId: 'hubu-green',
   surfaceMaterial: 'liquid-glass',
   bellPresetId: 'hubu-standard',
@@ -315,7 +324,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     leadMinutes: 15,
     showOngoingCountdown: true,
     enableSystemNotification: true,
-    alwaysShowTodayBar: true,
+    alwaysShowTodayBar: false,
     islandMode: 'system-hybrid',
   },
   widget: {

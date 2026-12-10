@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { BellScheduleEditor } from './components/BellScheduleEditor';
 import { CourseModal } from './components/CourseModal';
+import { DailyQuoteSplash } from './components/DailyQuoteSplash';
 import { DesktopWidgetCard } from './components/DesktopWidgetCard';
 import { ExamModal } from './components/ExamModal';
 import { ImportView } from './components/ImportView';
@@ -131,6 +132,7 @@ export function App() {
         state.settings.semesterStartMonday,
         state.settings.maxWeeks,
         state.settings.showWeekend,
+        state.settings.islandReminder.leadMinutes,
       );
     }, 260);
     return () => window.clearTimeout(timer);
@@ -142,6 +144,7 @@ export function App() {
     state.settings.semesterStartMonday,
     state.settings.maxWeeks,
     state.settings.showWeekend,
+    state.settings.islandReminder.leadMinutes,
   ]);
 
   // 后台同步纯原生系统课前提醒（绝不使用悬浮窗自绘，仅通过 OS 原生通知协议触发超级岛/原子岛/实况窗/流体云）
@@ -153,7 +156,7 @@ export function App() {
         enabled,
         leadMinutes: rem.leadMinutes,
         showOngoingCountdown: rem.showOngoingCountdown,
-        alwaysShowTodayBar: rem.alwaysShowTodayBar ?? true,
+        alwaysShowTodayBar: false,
         islandMode: rem.islandMode || 'system-hybrid',
         semesterStartMonday: state.settings.semesterStartMonday,
         maxWeeks: state.settings.maxWeeks,
@@ -480,6 +483,8 @@ export function App() {
             currentWeek={currentWeek}
             bellSchedule={state.settings.bellSchedule}
             widget={state.settings.widget}
+            showWeekend={state.settings.showWeekend}
+            leadMinutes={state.settings.islandReminder.leadMinutes}
             standalone
             onSelectCourse={(c) => {
               setStandaloneWidgetMode(false);
@@ -521,6 +526,11 @@ export function App() {
       {surfaceMaterial === 'liquid-glass' && (
         <LiquidGlassDefs dockWidth={dockSize.width} dockHeight={dockSize.height} />
       )}
+
+      <DailyQuoteSplash
+        enabled={state.settings.showDailyQuoteSplash ?? true}
+        isDarkSurface={isDarkSurface}
+      />
 
       {/* 光学背景舞台 + 课表预设画廊 / 自定义壁纸 */}
       <div
@@ -575,6 +585,7 @@ export function App() {
               exams={state.exams}
               currentWeek={currentWeek}
               bellSchedule={state.settings.bellSchedule}
+              leadMinutes={state.settings.islandReminder.leadMinutes}
               onSelectCourse={(c) => handleSelectCourse(c)}
               onSelectExam={(ex) => setModalExam(ex)}
               onAddExam={() => setModalExam({})}
@@ -603,6 +614,16 @@ export function App() {
               onToggleNonCurrent={() =>
                 updateSettings({ showNonCurrentWeek: !state.settings.showNonCurrentWeek })
               }
+              onToggleWeekend={() => {
+                const nextShow = !state.settings.showWeekend;
+                updateSettings({ showWeekend: nextShow });
+                notify(
+                  nextShow
+                    ? '已展开显示周六、周日完整 7 列课表'
+                    : '已隐藏周六、周日，周一至周五课表显示更宽敞',
+                );
+              }}
+              onBoundaryNotify={notify}
               onSelectCourse={handleSelectCourse}
               onCreateAtSlot={handleCreateAtSlot}
               onEditBellSchedule={() => setBellModalOpen(true)}
