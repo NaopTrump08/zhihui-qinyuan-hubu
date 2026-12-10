@@ -191,19 +191,12 @@ export const QinyuanHubView: React.FC<QinyuanHubViewProps> = ({
             >
               <div className="portal-item-head">
                 <span className="portal-item-title">{item.title}</span>
-                {item.badge && <span className="portal-badge">{item.badge}</span>}
               </div>
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 4,
-                  fontSize: 11.5,
-                  color: 'var(--primary-text, var(--primary))',
-                  fontWeight: 600,
-                }}
-              >
-                {nativeMode ? 'App 内打开' : '访问入口'} <ExternalLink size={12} />
+              <div className="portal-item-foot">
+                <span className="portal-item-action">
+                  {nativeMode ? 'App 内打开' : '访问入口'} <ExternalLink size={12} />
+                </span>
+                {item.badge && <span className="portal-badge">{item.badge}</span>}
               </div>
             </button>
           ))}
@@ -288,19 +281,12 @@ export const QinyuanHubView: React.FC<QinyuanHubViewProps> = ({
             >
               <div className="portal-item-head">
                 <span className="portal-item-title">{item.title}</span>
-                {item.badge && <span className="portal-badge">{item.badge}</span>}
               </div>
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 4,
-                  fontSize: 11.5,
-                  color: 'var(--primary-text, var(--primary))',
-                  fontWeight: 600,
-                }}
-              >
-                打开 <ExternalLink size={12} />
+              <div className="portal-item-foot">
+                <span className="portal-item-action">
+                  打开 <ExternalLink size={12} />
+                </span>
+                {item.badge && <span className="portal-badge">{item.badge}</span>}
               </div>
             </button>
           ))}

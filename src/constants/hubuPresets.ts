@@ -135,7 +135,7 @@ export const HUBU_OFFICIAL_SHORTCUTS: PortalShortcut[] = [
   },
   {
     id: 'jwxt-exam',
-    title: '考试安排查询（期末考核）',
+    title: '期末考试安排',
     subtitle: '强智教务 · 公共课与专业课考试安排一键导入',
     url: 'https://jwxt.hubu.edu.cn/jsxsd/xsks/xsksap_query',
     category: 'academic',
@@ -156,7 +156,7 @@ export const HUBU_OFFICIAL_SHORTCUTS: PortalShortcut[] = [
     subtitle: '报修、水电缴费 · 非校园网自动切换 WebVPN',
     url: 'https://zhhq.hubu.edu.cn/wap/#/index',
     category: 'academic',
-    badge: '智能校外兜底',
+    badge: '校外兜底',
   },
   {
     id: 'sports-venue',

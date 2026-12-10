@@ -11,6 +11,7 @@ import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
+import android.net.http.SslError;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -22,9 +23,11 @@ import android.view.Window;
 import android.view.WindowManager;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
+import android.webkit.SslErrorHandler;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -87,16 +90,43 @@ public class QinyuanPortalPlugin extends Plugin {
     private String activeTargetKeyword = "";
     private boolean settled = true;
     private boolean webvpnFallbackTriggered = false;
-    private boolean intranetResponseCommitted = false;
+    private boolean awaitingIntranetLoad = false;
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final Runnable intranetWatchdog = () -> {
-        if (!intranetResponseCommitted && !webvpnFallbackTriggered && sharedWebView != null) {
-            String cur = sharedWebView.getUrl();
-            if (cur == null || isCampusIntranetOnlyUrl(cur)) {
-                triggerWebVpnFallback(sharedWebView);
-            }
+        if (awaitingIntranetLoad && !webvpnFallbackTriggered && sharedWebView != null) {
+            triggerWebVpnFallback(sharedWebView);
         }
+    };
+    private final Runnable intranetBlankProbe = () -> {
+        if (!awaitingIntranetLoad || webvpnFallbackTriggered || sharedWebView == null) {
+            return;
+        }
+        String cur = sharedWebView.getUrl();
+        if (cur != null && !isCampusIntranetOnlyUrl(cur)) {
+            awaitingIntranetLoad = false;
+            mainHandler.removeCallbacks(intranetWatchdog);
+            return;
+        }
+        sharedWebView.evaluateJavascript(
+            "(function(){" +
+            "  try{" +
+            "    var txt=(document.body&&document.body.innerText?document.body.innerText:'').replace(/\\s+/g,'');" +
+            "    if(txt.length>=12&&txt!=='正在登陆中'&&txt!=='正在登录中'&&txt.indexOf('404,页面未找到')<0) return 'OK';" +
+            "    var root=document.getElementById('root');" +
+            "    if(root&&root.querySelectorAll('a,button,img,input').length>=2) return 'OK';" +
+            "    return 'BLANK';" +
+            "  }catch(e){return 'BLANK';}" +
+            "})();",
+            val -> {
+                if (val != null && val.contains("OK")) {
+                    awaitingIntranetLoad = false;
+                    mainHandler.removeCallbacks(intranetWatchdog);
+                } else if (awaitingIntranetLoad && !webvpnFallbackTriggered && sharedWebView != null) {
+                    triggerWebVpnFallback(sharedWebView);
+                }
+            }
+        );
     };
 
     private static boolean isCampusIntranetOnlyUrl(String url) {
@@ -105,17 +135,21 @@ public class QinyuanPortalPlugin extends Plugin {
 
     private void armIntranetWatchdogIfNeeded(String targetUrl) {
         mainHandler.removeCallbacks(intranetWatchdog);
+        mainHandler.removeCallbacks(intranetBlankProbe);
         if (isCampusIntranetOnlyUrl(targetUrl) && !webvpnFallbackTriggered) {
-            intranetResponseCommitted = false;
-            mainHandler.postDelayed(intranetWatchdog, 3200L);
+            awaitingIntranetLoad = true;
+            mainHandler.postDelayed(intranetWatchdog, 3800L);
+        } else {
+            awaitingIntranetLoad = false;
         }
     }
 
     private void triggerWebVpnFallback(WebView view) {
         if (webvpnFallbackTriggered || view == null) return;
         webvpnFallbackTriggered = true;
-        intranetResponseCommitted = true;
+        awaitingIntranetLoad = false;
         mainHandler.removeCallbacks(intranetWatchdog);
+        mainHandler.removeCallbacks(intranetBlankProbe);
         try {
             view.stopLoading();
         } catch (Throwable ignored) {}
@@ -124,7 +158,7 @@ public class QinyuanPortalPlugin extends Plugin {
         if (toastCtx != null) {
             Toast.makeText(
                 toastCtx,
-                "检测到当前非校园网环境，已自动切换至湖大官方 WebVPN 校外通道",
+                "智慧后勤直连超时或空白，已自动切换至湖大官方 WebVPN 校外通道",
                 Toast.LENGTH_LONG
             ).show();
         }
@@ -304,8 +338,9 @@ public class QinyuanPortalPlugin extends Plugin {
             activeExamMode = isExamEntry;
             activeTargetKeyword = targetKeyword != null ? targetKeyword : "";
             webvpnFallbackTriggered = false;
-            intranetResponseCommitted = false;
+            awaitingIntranetLoad = false;
             mainHandler.removeCallbacks(intranetWatchdog);
+            mainHandler.removeCallbacks(intranetBlankProbe);
 
             restoreCookiesOnceOnColdStart();
 
@@ -514,6 +549,8 @@ public class QinyuanPortalPlugin extends Plugin {
 
             portalDialog.setOnDismissListener(d -> {
                 mainHandler.removeCallbacks(intranetWatchdog);
+                mainHandler.removeCallbacks(intranetBlankProbe);
+                awaitingIntranetLoad = false;
                 if (sharedWebView != null) {
                     persistPortalCookies(sharedWebView.getUrl());
                     if (sharedWebView.getParent() instanceof ViewGroup) {
@@ -675,10 +712,6 @@ public class QinyuanPortalPlugin extends Plugin {
         wv.setWebChromeClient(new WebChromeClient() {
             @Override
             public void onProgressChanged(WebView view, int newProgress) {
-                if (newProgress >= 25 && view != null && isCampusIntranetOnlyUrl(view.getUrl())) {
-                    intranetResponseCommitted = true;
-                    mainHandler.removeCallbacks(intranetWatchdog);
-                }
                 if (activeProgressBar != null) {
                     activeProgressBar.setProgress(newProgress);
                     activeProgressBar.setVisibility(newProgress >= 100 ? View.GONE : View.VISIBLE);
@@ -692,7 +725,33 @@ public class QinyuanPortalPlugin extends Plugin {
                 super.onPageStarted(view, startedUrl, favicon);
                 if (isCampusIntranetOnlyUrl(startedUrl)) {
                     armIntranetWatchdogIfNeeded(startedUrl);
+                } else if (startedUrl != null && (startedUrl.contains("sso.hubu.edu.cn") || startedUrl.contains("auth.hubu.edu.cn") || startedUrl.contains("webvpn.hubu.edu.cn"))) {
+                    awaitingIntranetLoad = false;
+                    mainHandler.removeCallbacks(intranetWatchdog);
+                    mainHandler.removeCallbacks(intranetBlankProbe);
                 }
+            }
+
+            @TargetApi(Build.VERSION_CODES.M)
+            @Override
+            public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse errorResponse) {
+                super.onReceivedHttpError(view, request, errorResponse);
+                if (request != null && request.isForMainFrame() && request.getUrl() != null && errorResponse != null) {
+                    if (isCampusIntranetOnlyUrl(request.getUrl().toString()) && errorResponse.getStatusCode() >= 400) {
+                        triggerWebVpnFallback(view);
+                    }
+                }
+            }
+
+            @Override
+            public void onReceivedSslError(WebView view, SslErrorHandler handler, SslError error) {
+                String errUrl = error != null ? error.getUrl() : null;
+                if (isCampusIntranetOnlyUrl(errUrl) || awaitingIntranetLoad) {
+                    handler.cancel();
+                    triggerWebVpnFallback(view);
+                    return;
+                }
+                super.onReceivedSslError(view, handler, error);
             }
 
             @TargetApi(Build.VERSION_CODES.M)
@@ -735,6 +794,14 @@ public class QinyuanPortalPlugin extends Plugin {
             public void onPageFinished(WebView view, String loadedUrl) {
                 super.onPageFinished(view, loadedUrl);
                 persistPortalCookies(loadedUrl);
+                if (awaitingIntranetLoad && isCampusIntranetOnlyUrl(loadedUrl)) {
+                    mainHandler.removeCallbacks(intranetBlankProbe);
+                    mainHandler.postDelayed(intranetBlankProbe, 2200L);
+                } else if (loadedUrl != null && !isCampusIntranetOnlyUrl(loadedUrl)) {
+                    awaitingIntranetLoad = false;
+                    mainHandler.removeCallbacks(intranetWatchdog);
+                    mainHandler.removeCallbacks(intranetBlankProbe);
+                }
 
                 String pageTitle = view.getTitle();
                 if (activeTitleView != null && pageTitle != null && !pageTitle.trim().isEmpty()) {
@@ -925,6 +992,9 @@ public class QinyuanPortalPlugin extends Plugin {
 
     private static boolean shouldReuseLoadedUrl(String existingUrl, String requestedUrl) {
         if (TextUtils.isEmpty(existingUrl) || "about:blank".equals(existingUrl) || TextUtils.isEmpty(requestedUrl)) {
+            return false;
+        }
+        if (isCampusIntranetOnlyUrl(requestedUrl)) {
             return false;
         }
         String a = existingUrl.endsWith("/") ? existingUrl.substring(0, existingUrl.length() - 1) : existingUrl;

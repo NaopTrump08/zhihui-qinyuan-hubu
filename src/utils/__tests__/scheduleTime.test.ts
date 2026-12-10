@@ -266,13 +266,13 @@ describe('v1.5.4 calm reminders, default weekend hide, and literary daily quote'
 
 describe('v1.5.5 version updater comparison & quote splash pacing', () => {
   it('compares semantic versions and versionCode accurately without false positives', () => {
-    expect(compareVersions('v1.5.7', 'v1.5.6')).toBe(1);
+    expect(compareVersions('v1.5.8', 'v1.5.7')).toBe(1);
     expect(compareVersions('v1.5.5', 'v1.5.5')).toBe(0);
     expect(compareVersions('v1.5.4', 'v1.5.5')).toBe(-1);
     expect(compareVersions('v1.10.0', 'v1.5.5')).toBe(1);
-    expect(isRemoteReleaseNewer({ version: 'v1.5.8', versionCode: 27 })).toBe(true);
+    expect(isRemoteReleaseNewer({ version: 'v1.5.9', versionCode: 28 })).toBe(true);
+    expect(isRemoteReleaseNewer({ version: 'v1.5.8', versionCode: 27 })).toBe(false);
     expect(isRemoteReleaseNewer({ version: 'v1.5.7', versionCode: 26 })).toBe(false);
-    expect(isRemoteReleaseNewer({ version: 'v1.5.6', versionCode: 25 })).toBe(false);
   });
 
   it('defaults dailyQuoteDurationSec to 3.2 and preserves valid pacing options', () => {

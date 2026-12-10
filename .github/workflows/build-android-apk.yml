@@ -42,13 +42,13 @@ jobs:
         run: |
           cat > dist/latest.json << 'EOF'
           {
-            "version": "v1.5.7",
-            "versionCode": 26,
-            "apkName": "zhihui-qinyuan-v1.5.7.apk",
-            "apkUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/download/v1.5.7/zhihui-qinyuan-v1.5.7.apk",
+            "version": "v1.5.8",
+            "versionCode": 27,
+            "apkName": "zhihui-qinyuan-v1.5.8.apk",
+            "apkUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/download/v1.5.8/zhihui-qinyuan-v1.5.8.apk",
             "latestDirectUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/latest/download/zhihui-qinyuan-latest.apk",
-            "releaseUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/tag/v1.5.7",
-            "notes": "修复今日/智慧琴园/设置页切换后自定义壁纸突然偏橙黄的色差跳变问题，保持原色清透液态玻璃"
+            "releaseUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/tag/v1.5.8",
+            "notes": "修复智慧后勤等门户标题被省略号截断，以及点进智慧后勤空白页不触发 WebVPN 自动兜底的问题"
           }
           EOF
 
@@ -83,25 +83,25 @@ jobs:
 
       - name: Package Android APK and HarmonyOS project zip
         run: |
-          cp android/app/build/outputs/apk/release/app-release.apk zhihui-qinyuan-v1.5.7.apk
+          cp android/app/build/outputs/apk/release/app-release.apk zhihui-qinyuan-v1.5.8.apk
           cp android/app/build/outputs/apk/release/app-release.apk zhihui-qinyuan-latest.apk
-          zip -qr zhihui-qinyuan-harmonyos-v1.5.7.zip harmonyos
+          zip -qr zhihui-qinyuan-harmonyos-v1.5.8.zip harmonyos
 
       - name: Upload Android APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: zhihui-qinyuan-apk
           path: |
-            zhihui-qinyuan-v1.5.7.apk
+            zhihui-qinyuan-v1.5.8.apk
             zhihui-qinyuan-latest.apk
 
       - name: Upload HarmonyOS project artifact
         uses: actions/upload-artifact@v4
         with:
           name: zhihui-qinyuan-harmonyos
-          path: zhihui-qinyuan-harmonyos-v1.5.7.zip
+          path: zhihui-qinyuan-harmonyos-v1.5.8.zip
 
-  # 保留历史 Release，只创建或更新独立的 v1.5.7
+  # 保留历史 Release，只创建或更新独立的 v1.5.8
   publish-release:
     needs: [build-android]
     runs-on: ubuntu-latest
@@ -116,21 +116,21 @@ jobs:
         with:
           name: zhihui-qinyuan-harmonyos
 
-      - name: Publish GitHub Release v1.5.7
+      - name: Publish GitHub Release v1.5.8
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.5.7
-          name: 智慧琴园 v1.5.7（彻底修复切页后自定义壁纸偏橙黄色差跳变 · 原色清透液态玻璃）
+          tag_name: v1.5.8
+          name: 智慧琴园 v1.5.8（门户标题完整显示不省略 · 智慧后勤空白页自动切换 WebVPN）
           make_latest: "true"
           fail_on_unmatched_files: true
           body: |
-            智慧琴园 v1.5.7 更新：
-            - 彻底修复今日/智慧琴园/设置页切换后，卡片区域在动画结束瞬间从原色突然偏橙黄的色差跳变问题（移除大卡片上过高的 `saturate(185%)` 与切页后延迟激活的合成层色差，与课表页保持一致的原色清透液态玻璃）
-            - 同步调优顶部导航栏与弹窗的饱和度增益（`112%–115%`），保留真·3D 光学折射与高光描边，同时不破坏人像与暖色壁纸的自然肤色
-            - 完整保留 v1.5.6 全部液态玻璃与永久签名特性
+            智慧琴园 v1.5.8 更新：
+            - 优化智慧琴园门户卡片布局：将角标移至底部操作行右侧，标题独占整行，彻底消除「智慧后勤」「期末考试安排」「统一身份认证」等入口标题被省略号截断的问题
+            - 修复「智慧后勤」点进去空白且未触发 WebVPN 兜底的问题：新增 DOM 白屏自检探针（2.2s）、主框架 HTTP/SSL 错误兜底与强制刷新防复用，检测到空白或超时自动切换至湖大官方 WebVPN 校外通道
+            - 完整保留 v1.5.7 原色清透液态玻璃与永久签名特性
 
             由 @卖余的鱼老板 设计开发
           files: |
-            zhihui-qinyuan-v1.5.7.apk
+            zhihui-qinyuan-v1.5.8.apk
             zhihui-qinyuan-latest.apk
-            zhihui-qinyuan-harmonyos-v1.5.7.zip
+            zhihui-qinyuan-harmonyos-v1.5.8.zip
