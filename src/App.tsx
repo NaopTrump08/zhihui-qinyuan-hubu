@@ -8,6 +8,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import { AutoUpdateBanner } from './components/AutoUpdateBanner';
 import { BellScheduleEditor } from './components/BellScheduleEditor';
 import { CourseModal } from './components/CourseModal';
 import { DailyQuoteSplash } from './components/DailyQuoteSplash';
@@ -529,8 +530,11 @@ export function App() {
 
       <DailyQuoteSplash
         enabled={state.settings.showDailyQuoteSplash ?? true}
+        durationSec={state.settings.dailyQuoteDurationSec ?? 3.2}
         isDarkSurface={isDarkSurface}
       />
+
+      <AutoUpdateBanner onNotify={notify} />
 
       {/* 光学背景舞台 + 课表预设画廊 / 自定义壁纸 */}
       <div

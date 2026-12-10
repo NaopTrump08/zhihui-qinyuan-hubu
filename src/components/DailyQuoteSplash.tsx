@@ -3,6 +3,7 @@ import { getDailyQuoteForDate } from '../constants/dailyQuotes';
 
 interface DailyQuoteSplashProps {
   enabled: boolean;
+  durationSec?: number;
   isDarkSurface?: boolean;
 }
 
@@ -11,8 +12,10 @@ let hasShownColdStartSplash = false;
 
 export const DailyQuoteSplash: React.FC<DailyQuoteSplashProps> = ({
   enabled,
+  durationSec = 3.2,
   isDarkSurface = false,
 }) => {
+  const safeDurationMs = Math.max(1600, Math.min(6000, Math.round(durationSec * 1000)));
   const [phase, setPhase] = useState<'visible' | 'fading' | 'hidden'>(() => {
     if (!enabled || hasShownColdStartSplash) return 'hidden';
     hasShownColdStartSplash = true;
@@ -39,19 +42,19 @@ export const DailyQuoteSplash: React.FC<DailyQuoteSplashProps> = ({
   useEffect(() => {
     if (phase !== 'visible') return undefined;
 
-    // 1.25s 后自动开始柔和淡出，进入 fading 后立即释放点击穿透（pointer-events: none），零耽误查课
+    // 驻留 durationSec 秒后柔和淡出，进入 fading 后立即释放点击穿透（pointer-events: none）
     timerRef.current = window.setTimeout(() => {
       setPhase('fading');
       unmountRef.current = window.setTimeout(() => {
         setPhase('hidden');
-      }, 340);
-    }, 1250);
+      }, 480);
+    }, safeDurationMs);
 
     return () => {
       if (timerRef.current !== null) window.clearTimeout(timerRef.current);
       if (unmountRef.current !== null) window.clearTimeout(unmountRef.current);
     };
-  }, [phase]);
+  }, [phase, safeDurationMs]);
 
   if (phase === 'hidden') return null;
 
@@ -79,7 +82,14 @@ export const DailyQuoteSplash: React.FC<DailyQuoteSplashProps> = ({
         {quote.en && <p className="daily-quote-en">{quote.en}</p>}
       </div>
 
-      <div className="daily-quote-skip-hint">轻触任意处即刻进入</div>
+      <div className="daily-quote-footer">
+        <div
+          className="daily-quote-progress"
+          style={{ animationDuration: `${safeDurationMs}ms` }}
+          aria-hidden="true"
+        />
+        <div className="daily-quote-skip-hint">轻触任意处进入课表</div>
+      </div>
     </div>
   );
 };

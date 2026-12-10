@@ -1220,6 +1220,7 @@ code {
 }
 
 .modal-sheet {
+  position: relative;
   width: 100%;
   max-width: 520px;
   max-height: 90vh;
@@ -2979,20 +2980,20 @@ code {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: calc(28px + var(--inset-top)) 28px calc(32px + var(--inset-bottom));
+  padding: calc(28px + var(--inset-top)) 28px calc(44px + var(--inset-bottom));
   background:
-    radial-gradient(circle at 50% 38%, rgba(255, 255, 255, 0.72), transparent 68%),
+    radial-gradient(circle at 50% 38%, rgba(255, 255, 255, 0.78), transparent 68%),
     #faf8f2;
   color: #24362e;
   user-select: none;
   cursor: pointer;
   opacity: 1;
-  transition: opacity 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 480ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .daily-quote-splash.is-dark {
   background:
-    radial-gradient(circle at 50% 38%, rgba(20, 42, 36, 0.36), transparent 68%),
+    radial-gradient(circle at 50% 38%, rgba(20, 42, 36, 0.38), transparent 68%),
     #0b1117;
   color: #e7e5dd;
 }
@@ -3006,13 +3007,12 @@ code {
   max-width: 520px;
   width: 100%;
   text-align: center;
-  animation: dailyQuoteRise 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @keyframes dailyQuoteRise {
   from {
     opacity: 0;
-    transform: translate3d(0, 8px, 0);
+    transform: translate3d(0, 10px, 0);
   }
   to {
     opacity: 1;
@@ -3027,12 +3027,13 @@ code {
   margin-bottom: 24px;
   font-family: 'QinyuanLiterarySerif', 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', 'STSong', Georgia, serif;
   font-size: 12px;
-  letter-spacing: 0.22em;
-  color: rgba(36, 54, 46, 0.54);
+  letter-spacing: 0.24em;
+  color: rgba(36, 54, 46, 0.56);
+  animation: dailyQuoteRise 440ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .daily-quote-splash.is-dark .daily-quote-eyebrow {
-  color: rgba(231, 229, 221, 0.52);
+  color: rgba(231, 229, 221, 0.54);
 }
 
 .daily-quote-dot {
@@ -3044,19 +3045,21 @@ code {
   padding: 0 4px;
   font-family: 'QinyuanLiterarySerif', 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', 'STSong', Georgia, serif;
   font-weight: 400;
-  font-size: clamp(21px, 5.4vw, 28px);
-  line-height: 1.72;
+  font-size: clamp(22px, 5.5vw, 29px);
+  line-height: 1.75;
   letter-spacing: 0.06em;
   color: inherit;
   text-wrap: balance;
+  animation: dailyQuoteRise 520ms cubic-bezier(0.22, 1, 0.36, 1) 100ms both;
 }
 
 .daily-quote-author {
   margin-top: 22px;
   font-family: 'QinyuanLiterarySerif', 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', 'STSong', Georgia, serif;
   font-size: 13.5px;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.09em;
   color: rgba(36, 54, 46, 0.68);
+  animation: dailyQuoteRise 480ms cubic-bezier(0.22, 1, 0.36, 1) 240ms both;
 }
 
 .daily-quote-splash.is-dark .daily-quote-author {
@@ -3069,59 +3072,151 @@ code {
   font-family: Georgia, 'New York', 'Times New Roman', serif;
   font-style: italic;
   font-size: 12.5px;
-  line-height: 1.55;
+  line-height: 1.6;
   letter-spacing: 0.02em;
   color: rgba(36, 54, 46, 0.52);
+  animation: dailyQuoteRise 480ms cubic-bezier(0.22, 1, 0.36, 1) 360ms both;
 }
 
 .daily-quote-splash.is-dark .daily-quote-en {
-  color: rgba(231, 229, 221, 0.48);
+  color: rgba(231, 229, 221, 0.5);
+}
+
+.daily-quote-footer {
+  position: absolute;
+  bottom: calc(24px + var(--inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 140px;
+  pointer-events: none;
+}
+
+.daily-quote-progress {
+  width: 100%;
+  height: 1.5px;
+  border-radius: 999px;
+  background: rgba(36, 54, 46, 0.24);
+  transform-origin: left center;
+  animation: quoteProgressShrink linear forwards;
+}
+
+.daily-quote-splash.is-dark .daily-quote-progress {
+  background: rgba(231, 229, 221, 0.24);
+}
+
+@keyframes quoteProgressShrink {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
 }
 
 .daily-quote-skip-hint {
-  position: absolute;
-  bottom: calc(26px + var(--inset-bottom));
-  left: 50%;
-  transform: translateX(-50%);
   font-family: 'QinyuanLiterarySerif', 'Noto Serif SC', 'Songti SC', serif;
   font-size: 11px;
   letter-spacing: 0.16em;
-  color: rgba(36, 54, 46, 0.38);
+  color: rgba(36, 54, 46, 0.42);
   white-space: nowrap;
 }
 
 .daily-quote-splash.is-dark .daily-quote-skip-hint {
-  color: rgba(231, 229, 221, 0.34);
+  color: rgba(231, 229, 221, 0.36);
 }
 
-@keyframes weekSlideFromRight {
-  from {
-    opacity: 0.72;
-    transform: translate3d(26px, 0, 0);
-  }
-  to {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
+/* ==========================================
+   v1.5.5 1:1 真实三屏滑动周课表画布 & 确认胶囊
+   ========================================== */
+.timetable-viewport {
+  position: relative;
+  overflow: hidden;
+  touch-action: pan-y;
 }
 
-@keyframes weekSlideFromLeft {
-  from {
-    opacity: 0.72;
-    transform: translate3d(-26px, 0, 0);
-  }
-  to {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
+.timetable-carousel-track {
+  display: flex;
+  align-items: stretch;
+  width: 300%;
+  will-change: transform;
 }
 
-.timetable-wrapper.is-sliding-next {
-  animation: weekSlideFromRight 210ms cubic-bezier(0.22, 1, 0.36, 1);
+.timetable-pane {
+  width: 33.333333%;
+  flex-shrink: 0;
+  min-width: 0;
 }
 
-.timetable-wrapper.is-sliding-prev {
-  animation: weekSlideFromLeft 210ms cubic-bezier(0.22, 1, 0.36, 1);
+.timetable-pane + .timetable-pane {
+  border-left: 1px solid var(--border-subtle);
+}
+
+.timetable-boundary-pane {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 28px;
+}
+
+.timetable-boundary-card {
+  padding: 18px 24px;
+  border-radius: 18px;
+  text-align: center;
+  background: var(--bg-recessed);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-main);
+}
+
+.week-swipe-pill {
+  position: absolute;
+  top: 46px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 28;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 700;
+  pointer-events: none;
+  color: var(--text-main);
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(14px) saturate(180%);
+  -webkit-backdrop-filter: blur(14px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    0 8px 24px rgba(15, 23, 42, 0.16);
+  transition:
+    background 0.16s ease,
+    color 0.16s ease,
+    transform 0.16s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.theme-dark .week-swipe-pill {
+  background: rgba(15, 23, 42, 0.78);
+  border-color: rgba(255, 255, 255, 0.28);
+  color: #f8fafc;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+.week-swipe-pill.is-committed {
+  background: color-mix(in srgb, var(--primary) 88%, rgba(255, 255, 255, 0.18));
+  border-color: rgba(255, 255, 255, 0.85);
+  color: #ffffff;
+  transform: translateX(-50%) scale(1.04);
+}
+
+.week-swipe-pill.is-blocked {
+  opacity: 0.85;
 }
 
 .weekend-has-course-dot {
@@ -3141,4 +3236,385 @@ code {
 .theme-dark .weekend-has-course-dot {
   background: rgba(251, 191, 36, 0.22);
   color: #fde68a;
+}
+
+/* ==========================================
+   v1.5.5 后台静默更新推送条（不点击即视为忽略）
+   ========================================== */
+.auto-update-anchor {
+  position: fixed;
+  top: calc(10px + var(--inset-top));
+  left: 0;
+  right: 0;
+  z-index: 135;
+  display: flex;
+  justify-content: center;
+  padding: 0 14px;
+  pointer-events: none;
+}
+
+.auto-update-banner {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  max-width: 480px;
+  pointer-events: auto;
+  border-radius: 20px;
+  padding: 12px 14px 13px;
+  color: var(--text-main);
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(16px) saturate(185%);
+  -webkit-backdrop-filter: blur(16px) saturate(185%);
+  border: 1px solid rgba(255, 255, 255, 0.86);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.94),
+    inset 0 -1.5px 2px rgba(15, 23, 42, 0.08),
+    0 14px 36px rgba(15, 23, 42, 0.2);
+  animation: pageGlideRight 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  transition: opacity 240ms ease, transform 240ms ease;
+}
+
+.theme-dark .auto-update-banner {
+  background: rgba(14, 24, 44, 0.78);
+  border-color: rgba(255, 255, 255, 0.26);
+  color: #f8fafc;
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.28),
+    0 16px 40px rgba(0, 0, 0, 0.56);
+}
+
+.auto-update-banner.is-fading {
+  opacity: 0;
+  transform: translate3d(0, -10px, 0);
+  pointer-events: none;
+}
+
+.auto-update-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.auto-update-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--primary-text, var(--primary));
+}
+
+.auto-update-close {
+  border: none;
+  background: var(--bg-recessed);
+  color: var(--text-sub);
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.auto-update-desc {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-sub);
+}
+
+.auto-update-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 9px;
+}
+
+.auto-update-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: linear-gradient(90deg, var(--primary), var(--accent));
+  transform-origin: left center;
+  animation: quoteProgressShrink linear forwards;
+}
+
+/* ==========================================
+   v1.5.5 全界面统一「底部胶囊坞同款」液态玻璃质感（高可读 + 丝滑流畅）
+   ========================================== */
+.app-shell.material-liquid-glass {
+  --bg-card: rgba(255, 255, 255, 0.54);
+  --bg-card-elevated: rgba(255, 255, 255, 0.64);
+  --bg-recessed: rgba(255, 255, 255, 0.38);
+  --border: rgba(255, 255, 255, 0.78);
+  --border-subtle: rgba(15, 23, 42, 0.08);
+  --glass-specular: rgba(255, 255, 255, 0.94);
+  --glass-rim-left: rgba(255, 255, 255, 0.56);
+  --glass-rim-bottom: rgba(15, 23, 42, 0.08);
+}
+
+.app-shell.material-liquid-glass.has-rich-bg {
+  --bg-card: rgba(255, 255, 255, 0.62);
+  --bg-card-elevated: rgba(255, 255, 255, 0.72);
+  --bg-recessed: rgba(255, 255, 255, 0.48);
+}
+
+.app-shell.material-liquid-glass.theme-dark {
+  --bg-card: rgba(12, 22, 42, 0.54);
+  --bg-card-elevated: rgba(18, 32, 58, 0.64);
+  --bg-recessed: rgba(10, 18, 34, 0.48);
+  --border: rgba(255, 255, 255, 0.24);
+  --border-subtle: rgba(255, 255, 255, 0.13);
+  --glass-specular: rgba(255, 255, 255, 0.36);
+  --glass-rim-left: rgba(255, 255, 255, 0.16);
+  --glass-rim-bottom: rgba(0, 0, 0, 0.42);
+}
+
+.app-shell.material-liquid-glass .ambient-stage {
+  background:
+    radial-gradient(320px circle at 10% 8%, color-mix(in srgb, var(--primary) 34%, transparent) 0%, transparent 72%),
+    radial-gradient(280px circle at 92% 40%, color-mix(in srgb, var(--accent) 30%, transparent) 0%, transparent 72%),
+    radial-gradient(300px circle at 22% 86%, color-mix(in srgb, var(--primary-dark) 30%, transparent) 0%, transparent 74%);
+}
+
+/* 135° 菲涅尔光学高光边框环（复刻底部胶囊坞通透立面边缘，绝不遮挡点击与文字） */
+.app-shell.material-liquid-glass .hero-header::before,
+.app-shell.material-liquid-glass .card::before,
+.app-shell.material-liquid-glass .week-toolbar-shell::before,
+.app-shell.material-liquid-glass .settings-subpage-header::before,
+.app-shell.material-liquid-glass .timetable-wrapper::before,
+.app-shell.material-liquid-glass .modal-sheet::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  padding: 1.25px;
+  border-radius: inherit;
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.94) 0%,
+    rgba(255, 255, 255, 0.24) 36%,
+    rgba(255, 255, 255, 0.08) 64%,
+    rgba(255, 255, 255, 0.72) 100%
+  );
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.app-shell.material-liquid-glass.theme-dark .hero-header::before,
+.app-shell.material-liquid-glass.theme-dark .card::before,
+.app-shell.material-liquid-glass.theme-dark .week-toolbar-shell::before,
+.app-shell.material-liquid-glass.theme-dark .settings-subpage-header::before,
+.app-shell.material-liquid-glass.theme-dark .timetable-wrapper::before,
+.app-shell.material-liquid-glass.theme-dark .modal-sheet::before {
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.5) 0%,
+    rgba(255, 255, 255, 0.1) 38%,
+    rgba(255, 255, 255, 0.04) 62%,
+    color-mix(in srgb, var(--accent) 44%, rgba(255, 255, 255, 0.3)) 100%
+  );
+}
+
+/* 顶部主题英雄卡升级为半透水晶棱镜质感（保高对比白字） */
+.app-shell.material-liquid-glass .hero-header {
+  background:
+    radial-gradient(ellipse at 28% 0%, rgba(255, 255, 255, 0.24) 0%, transparent 56%),
+    linear-gradient(
+      138deg,
+      color-mix(in srgb, var(--primary) 74%, rgba(255, 255, 255, 0.14)) 0%,
+      color-mix(in srgb, var(--primary-dark) 82%, rgba(15, 23, 42, 0.16)) 100%
+    );
+  backdrop-filter: blur(16px) saturate(180%);
+  -webkit-backdrop-filter: blur(16px) saturate(180%);
+  box-shadow:
+    inset 0 2px 3px rgba(255, 255, 255, 0.72),
+    inset 0 -2px 5px rgba(0, 0, 0, 0.16),
+    0 14px 36px color-mix(in srgb, var(--primary) 24%, transparent);
+}
+
+.app-shell.material-liquid-glass .status-spotlight {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.08) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.38);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.52),
+    inset 0 -1px 2px rgba(0, 0, 0, 0.12);
+  backdrop-filter: blur(10px) saturate(150%);
+  -webkit-backdrop-filter: blur(10px) saturate(150%);
+}
+
+.app-shell.material-liquid-glass .pill-badge {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0.12) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.56);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.65),
+    0 4px 12px rgba(0, 0, 0, 0.1);
+  transition: transform 0.24s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.app-shell.material-liquid-glass .card,
+.app-shell.material-liquid-glass .timetable-wrapper,
+.app-shell.material-liquid-glass .week-toolbar-shell,
+.app-shell.material-liquid-glass .settings-subpage-header {
+  backdrop-filter: blur(14px) saturate(178%);
+  -webkit-backdrop-filter: blur(14px) saturate(178%);
+  box-shadow:
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.9),
+    inset 0 -1.5px 3px rgba(15, 23, 42, 0.08),
+    0 10px 28px rgba(15, 23, 42, 0.09);
+}
+
+.app-shell.material-liquid-glass.theme-dark .card,
+.app-shell.material-liquid-glass.theme-dark .timetable-wrapper,
+.app-shell.material-liquid-glass.theme-dark .week-toolbar-shell,
+.app-shell.material-liquid-glass.theme-dark .settings-subpage-header {
+  box-shadow:
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.28),
+    inset 0 -2px 4px rgba(0, 0, 0, 0.44),
+    0 12px 32px rgba(0, 0, 0, 0.42);
+}
+
+/* 弹窗面板统一清透磨砂液态玻璃（兼顾内容最高可读度） */
+.app-shell.material-liquid-glass .modal-sheet {
+  background: rgba(252, 254, 253, 0.84);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  box-shadow:
+    inset 0 2px 2px rgba(255, 255, 255, 0.92),
+    0 -14px 44px rgba(15, 23, 42, 0.24);
+}
+
+.app-shell.material-liquid-glass.theme-dark .modal-sheet {
+  background: rgba(14, 23, 42, 0.86);
+  box-shadow:
+    inset 0 2px 2px rgba(255, 255, 255, 0.28),
+    0 -14px 44px rgba(0, 0, 0, 0.62);
+}
+
+/* 嵌套玻璃子项（日程卡、门户快捷砖、设置行、时钟行）与统一弹簧手势回弹 */
+.app-shell.material-liquid-glass .timeline-card,
+.app-shell.material-liquid-glass .portal-item,
+.app-shell.material-liquid-glass .settings-dock-row,
+.app-shell.material-liquid-glass .bell-group-block,
+.app-shell.material-liquid-glass .bell-period-row,
+.app-shell.material-liquid-glass .widget-crop-panel {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.62) 0%, rgba(255, 255, 255, 0.36) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.78);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.92),
+    inset 0 -1px 1.5px rgba(15, 23, 42, 0.06),
+    0 4px 12px rgba(15, 23, 42, 0.05);
+  transition:
+    transform 0.24s cubic-bezier(0.34, 1.56, 0.64, 1),
+    background 0.18s ease,
+    box-shadow 0.2s ease;
+}
+
+.app-shell.material-liquid-glass.theme-dark .timeline-card,
+.app-shell.material-liquid-glass.theme-dark .portal-item,
+.app-shell.material-liquid-glass.theme-dark .settings-dock-row,
+.app-shell.material-liquid-glass.theme-dark .bell-group-block,
+.app-shell.material-liquid-glass.theme-dark .bell-period-row,
+.app-shell.material-liquid-glass.theme-dark .widget-crop-panel {
+  background:
+    linear-gradient(180deg, rgba(30, 44, 72, 0.62) 0%, rgba(15, 24, 44, 0.46) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    inset 0 -1px 2px rgba(0, 0, 0, 0.36),
+    0 4px 14px rgba(0, 0, 0, 0.28);
+}
+
+.app-shell.material-liquid-glass .settings-hub-row {
+  transition:
+    transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1),
+    background 0.18s ease;
+}
+
+.app-shell.material-liquid-glass .settings-hub-row:active,
+.app-shell.material-liquid-glass .timeline-card:active,
+.app-shell.material-liquid-glass .portal-item:active {
+  transform: scale(0.975);
+}
+
+/* 按钮胶囊、周切换胶囊、输入框统一样式 */
+.app-shell.material-liquid-glass .btn-outline,
+.app-shell.material-liquid-glass .week-jump-pill,
+.app-shell.material-liquid-glass .settings-back-btn,
+.app-shell.material-liquid-glass .week-pill-btn {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.72) 0%, rgba(255, 255, 255, 0.44) 100%);
+  border-color: rgba(255, 255, 255, 0.84);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.94),
+    inset 0 -1px 1.5px rgba(15, 23, 42, 0.06),
+    0 3px 10px rgba(15, 23, 42, 0.06);
+  transition: transform 0.24s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.app-shell.material-liquid-glass.theme-dark .btn-outline,
+.app-shell.material-liquid-glass.theme-dark .week-jump-pill,
+.app-shell.material-liquid-glass.theme-dark .settings-back-btn,
+.app-shell.material-liquid-glass.theme-dark .week-pill-btn {
+  background: linear-gradient(180deg, rgba(36, 52, 82, 0.68) 0%, rgba(18, 29, 52, 0.52) 100%);
+  border-color: rgba(255, 255, 255, 0.24);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.26),
+    0 4px 12px rgba(0, 0, 0, 0.34);
+}
+
+.app-shell.material-liquid-glass .week-jump-pill:active,
+.app-shell.material-liquid-glass .settings-back-btn:active,
+.app-shell.material-liquid-glass .pill-badge:active {
+  transform: scale(0.95);
+}
+
+.app-shell.material-liquid-glass .btn-soft {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.38) 0%, rgba(255, 255, 255, 0.14) 100%),
+    var(--primary-soft);
+  border-color: color-mix(in srgb, var(--primary) 26%, rgba(255, 255, 255, 0.68));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.72),
+    0 3px 10px color-mix(in srgb, var(--primary) 12%, transparent);
+}
+
+.app-shell.material-liquid-glass .form-input,
+.app-shell.material-liquid-glass .form-select,
+.app-shell.material-liquid-glass .form-textarea {
+  background: rgba(255, 255, 255, 0.56);
+  border-color: rgba(255, 255, 255, 0.74);
+  box-shadow:
+    inset 0 1.5px 3px rgba(15, 23, 42, 0.06),
+    0 1px 0 rgba(255, 255, 255, 0.75);
+}
+
+.app-shell.material-liquid-glass.theme-dark .form-input,
+.app-shell.material-liquid-glass.theme-dark .form-select,
+.app-shell.material-liquid-glass.theme-dark .form-textarea {
+  background: rgba(8, 15, 30, 0.54);
+  border-color: rgba(255, 255, 255, 0.2);
+  box-shadow: inset 0 1.5px 4px rgba(0, 0, 0, 0.35);
+}
+
+.app-shell.material-liquid-glass .timetable-header,
+.app-shell.material-liquid-glass .time-axis-col {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.app-shell.material-liquid-glass.theme-dark .timetable-header,
+.app-shell.material-liquid-glass.theme-dark .time-axis-col {
+  background: rgba(10, 18, 36, 0.34);
 }

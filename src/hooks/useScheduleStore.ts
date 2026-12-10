@@ -69,6 +69,12 @@ export function normalizeScheduleState(
         typeof parsed.settings?.showDailyQuoteSplash === 'boolean'
           ? parsed.settings.showDailyQuoteSplash
           : true,
+      dailyQuoteDurationSec:
+        parsed.settings?.dailyQuoteDurationSec === 2 ||
+        parsed.settings?.dailyQuoteDurationSec === 3.2 ||
+        parsed.settings?.dailyQuoteDurationSec === 4.5
+          ? parsed.settings.dailyQuoteDurationSec
+          : 3.2,
       bellPresetId: resolvedBells.bellPresetId,
       bellSchedule: resolvedBells.bellSchedule,
       dockTabs: normalizeDockTabs(parsed.settings?.dockTabs),
@@ -119,7 +125,7 @@ export function normalizeScheduleState(
 export function buildFullBackupPayload(state: ScheduleStoreState): string {
   const payload = {
     app: 'zhihui-qinyuan',
-    version: '1.5.4',
+    version: '1.5.5',
     exportedAt: new Date().toISOString(),
     courses: state.courses,
     exams: state.exams || [],

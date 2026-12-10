@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { createPortal } from 'react-dom';
 import {
   CalendarRange,
+  CheckCircle2,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -69,6 +70,13 @@ interface DragState {
   targetEndSection: number;
 }
 
+interface SwipeHintState {
+  targetWeek: number;
+  direction: 'prev' | 'next';
+  committed: boolean;
+  blocked: boolean;
+}
+
 const DAY_LABELS = ['一', '二', '三', '四', '五', '六', '日'];
 const LONG_PRESS_MS = 220;
 const MOUSE_DRAG_START_PX = 5;
@@ -121,8 +129,8 @@ export function getWakeUpCardPalette(hexColor: string, isDark: boolean) {
   };
 }
 
-function scoreSlotCourse(course: CourseItem, selectedWeek: number): number {
-  let score = course.weeks.includes(selectedWeek) ? 1000 : 0;
+function scoreSlotCourse(course: CourseItem, weekNum: number): number {
+  let score = course.weeks.includes(weekNum) ? 1000 : 0;
   const loc = (course.location || '').trim();
   const teacher = (course.teacher || '').trim();
   if (!EMPTY_LOCATIONS.has(loc)) score += 100;
@@ -131,9 +139,9 @@ function scoreSlotCourse(course: CourseItem, selectedWeek: number): number {
   return score;
 }
 
-function selectVisibleSlotCards(dayCourses: CourseItem[], selectedWeek: number): CourseItem[] {
+function selectVisibleSlotCards(dayCourses: CourseItem[], weekNum: number): CourseItem[] {
   const ranked = [...dayCourses].sort(
-    (a, b) => scoreSlotCourse(b, selectedWeek) - scoreSlotCourse(a, selectedWeek),
+    (a, b) => scoreSlotCourse(b, weekNum) - scoreSlotCourse(a, weekNum),
   );
   const picked: CourseItem[] = [];
   for (const candidate of ranked) {
@@ -177,141 +185,39 @@ export const WeekGridView: React.FC<WeekGridViewProps> = ({
   onMoveCourse,
 }) => {
   const daysCount = showWeekend ? 7 : 5;
-  const weekDates = useMemo(
-    () => getWeekDates(semesterStartMonday, selectedWeek),
-    [semesterStartMonday, selectedWeek],
-  );
   const today = new Date();
   const todayIsoDay = getIsoDayOfWeek(today);
 
-  const visibleDays = Array.from({ length: daysCount }, (_, i) => (i + 1) as DayOfWeek);
+  const visibleDays = useMemo(
+    () => Array.from({ length: daysCount }, (_, i) => (i + 1) as DayOfWeek),
+    [daysCount],
+  );
 
   const hasWeekendCourseThisWeek = useMemo(
     () => courses.some((c) => c.dayOfWeek >= 6 && c.weeks.includes(selectedWeek)),
     [courses, selectedWeek],
   );
 
-  const timetableWrapperRef = useRef<HTMLDivElement>(null);
+  const timetableViewportRef = useRef<HTMLDivElement>(null);
+  const timetableTrackRef = useRef<HTMLDivElement>(null);
   const timetableBodyRef = useRef<HTMLDivElement>(null);
   const floatingLensRef = useRef<HTMLDivElement>(null);
   const pressTimerRef = useRef<number | null>(null);
   const pendingRef = useRef<PendingPress | null>(null);
   const justDraggedRef = useRef(false);
-  const prevWeekRef = useRef<number>(selectedWeek);
-  const [weekSlideDir, setWeekSlideDir] = useState<'next' | 'prev' | 'none'>('none');
+  const slideSettleTimerRef = useRef<number | null>(null);
+  const isAnimatingSlideRef = useRef(false);
 
+  const [swipeHint, setSwipeHint] = useState<SwipeHintState | null>(null);
   const swipeRef = useRef<{
     startX: number;
     startY: number;
     startTime: number;
     axis: 'undecided' | 'x' | 'y';
     lastDx: number;
+    wasCommitted: boolean;
+    viewportWidth: number;
   } | null>(null);
-
-  useEffect(() => {
-    if (selectedWeek === prevWeekRef.current) return;
-    setWeekSlideDir(selectedWeek > prevWeekRef.current ? 'next' : 'prev');
-    prevWeekRef.current = selectedWeek;
-    const t = window.setTimeout(() => setWeekSlideDir('none'), 240);
-    return () => window.clearTimeout(t);
-  }, [selectedWeek]);
-
-  const resetSwipeTransform = useCallback((animated: boolean) => {
-    const el = timetableWrapperRef.current;
-    if (!el) return;
-    el.style.transition = animated ? 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)' : '';
-    el.style.transform = '';
-    if (animated) {
-      window.setTimeout(() => {
-        if (timetableWrapperRef.current) {
-          timetableWrapperRef.current.style.transition = '';
-        }
-      }, 190);
-    }
-  }, []);
-
-  const handleWeekTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
-    if (e.touches.length !== 1 || dragStateRef.current) {
-      swipeRef.current = null;
-      return;
-    }
-    const touch = e.touches[0];
-    // 避让 Android 全面屏左右边缘侧滑返回系统手势（左右 26px 边缘区）
-    if (touch.clientX < 26 || touch.clientX > window.innerWidth - 26) {
-      swipeRef.current = null;
-      return;
-    }
-    if (timetableWrapperRef.current) {
-      timetableWrapperRef.current.style.transition = '';
-    }
-    swipeRef.current = {
-      startX: touch.clientX,
-      startY: touch.clientY,
-      startTime: Date.now(),
-      axis: 'undecided',
-      lastDx: 0,
-    };
-  };
-
-  const handleWeekTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
-    const sw = swipeRef.current;
-    if (!sw) return;
-    if (dragStateRef.current || e.touches.length !== 1) {
-      swipeRef.current = null;
-      resetSwipeTransform(false);
-      return;
-    }
-    const touch = e.touches[0];
-    const dx = touch.clientX - sw.startX;
-    const dy = touch.clientY - sw.startY;
-
-    if (sw.axis === 'undecided') {
-      if (Math.abs(dx) < 12 && Math.abs(dy) < 12) return;
-      sw.axis = Math.abs(dx) > Math.abs(dy) * 1.3 ? 'x' : 'y';
-    }
-    if (sw.axis !== 'x') return;
-
-    sw.lastDx = dx;
-    const atBoundary = (dx > 0 && selectedWeek <= 1) || (dx < 0 && selectedWeek >= maxWeeks);
-    const damped = Math.max(-88, Math.min(88, dx * (atBoundary ? 0.2 : 0.52)));
-    if (timetableWrapperRef.current) {
-      timetableWrapperRef.current.style.transform = `translate3d(${damped.toFixed(1)}px, 0, 0)`;
-    }
-  };
-
-  const handleWeekTouchEnd = () => {
-    const sw = swipeRef.current;
-    swipeRef.current = null;
-    if (!sw || sw.axis !== 'x') {
-      resetSwipeTransform(false);
-      return;
-    }
-    const dx = sw.lastDx;
-    const elapsed = Math.max(1, Date.now() - sw.startTime);
-    const velocity = Math.abs(dx) / elapsed;
-    const shouldSwitch = Math.abs(dx) >= 52 || (Math.abs(dx) >= 30 && velocity >= 0.45);
-
-    if (!shouldSwitch) {
-      resetSwipeTransform(true);
-      return;
-    }
-
-    if (dx < 0) {
-      if (selectedWeek < maxWeeks) {
-        resetSwipeTransform(false);
-        onChangeWeek(selectedWeek + 1);
-      } else {
-        resetSwipeTransform(true);
-        onBoundaryNotify?.(`已是第 ${maxWeeks} 周（本学期最后一周）`);
-      }
-    } else if (selectedWeek > 1) {
-      resetSwipeTransform(false);
-      onChangeWeek(selectedWeek - 1);
-    } else {
-      resetSwipeTransform(true);
-      onBoundaryNotify?.('已是第 1 周');
-    }
-  };
 
   const [timeAxisWidth, setTimeAxisWidth] = useState<number>(() => getResponsiveAxisWidth());
   const timeAxisWidthRef = useRef<number>(timeAxisWidth);
@@ -331,7 +237,196 @@ export const WeekGridView: React.FC<WeekGridViewProps> = ({
   const onMoveCourseRef = useRef(onMoveCourse);
   onMoveCourseRef.current = onMoveCourse;
 
-  // 动态自适应节次行高与时间轴宽度：适配超窄手机、标准手机、平板与桌面宽屏
+  // 在 React 切换 selectedWeek 后绘制前瞬间归位三联画布中心，实现 100% 零闪现衔接
+  useLayoutEffect(() => {
+    const track = timetableTrackRef.current;
+    if (!track) return;
+    track.style.transition = 'none';
+    track.style.transform = 'translate3d(-33.333333%, 0, 0)';
+    isAnimatingSlideRef.current = false;
+  }, [selectedWeek]);
+
+  useEffect(() => {
+    return () => {
+      if (slideSettleTimerRef.current !== null) {
+        window.clearTimeout(slideSettleTimerRef.current);
+      }
+    };
+  }, []);
+
+  const commitSlideToAdjacentWeek = useCallback(
+    (targetWeek: number, direction: 'prev' | 'next') => {
+      const track = timetableTrackRef.current;
+      if (!track || targetWeek < 1 || targetWeek > maxWeeks) return;
+      if (slideSettleTimerRef.current !== null) {
+        window.clearTimeout(slideSettleTimerRef.current);
+      }
+      isAnimatingSlideRef.current = true;
+      const destTransform =
+        direction === 'next' ? 'translate3d(-66.666667%, 0, 0)' : 'translate3d(0%, 0, 0)';
+      track.style.transition = 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)';
+      track.style.transform = destTransform;
+
+      slideSettleTimerRef.current = window.setTimeout(() => {
+        slideSettleTimerRef.current = null;
+        setSwipeHint(null);
+        onChangeWeek(targetWeek);
+      }, 265);
+    },
+    [maxWeeks, onChangeWeek],
+  );
+
+  const springBackTrack = useCallback(() => {
+    const track = timetableTrackRef.current;
+    if (!track) return;
+    if (slideSettleTimerRef.current !== null) {
+      window.clearTimeout(slideSettleTimerRef.current);
+    }
+    track.style.transition = 'transform 240ms cubic-bezier(0.22, 1, 0.36, 1)';
+    track.style.transform = 'translate3d(-33.333333%, 0, 0)';
+    slideSettleTimerRef.current = window.setTimeout(() => {
+      slideSettleTimerRef.current = null;
+      if (timetableTrackRef.current) {
+        timetableTrackRef.current.style.transition = 'none';
+      }
+    }, 245);
+  }, []);
+
+  const handleStepWeekButton = useCallback(
+    (delta: -1 | 1) => {
+      if (isAnimatingSlideRef.current) return;
+      const target = selectedWeek + delta;
+      if (target < 1) {
+        onBoundaryNotify?.('已是第 1 周');
+        return;
+      }
+      if (target > maxWeeks) {
+        onBoundaryNotify?.(`已是第 ${maxWeeks} 周（本学期最后一周）`);
+        return;
+      }
+      commitSlideToAdjacentWeek(target, delta > 0 ? 'next' : 'prev');
+    },
+    [commitSlideToAdjacentWeek, maxWeeks, onBoundaryNotify, selectedWeek],
+  );
+
+  const handleWeekTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length !== 1 || dragStateRef.current || isAnimatingSlideRef.current) {
+      swipeRef.current = null;
+      return;
+    }
+    const touch = e.touches[0];
+    // 避让 Android 全面屏左右边缘侧滑返回系统手势（左右 26px 边缘区）
+    if (touch.clientX < 26 || touch.clientX > window.innerWidth - 26) {
+      swipeRef.current = null;
+      return;
+    }
+    if (timetableTrackRef.current) {
+      timetableTrackRef.current.style.transition = 'none';
+    }
+    const viewportWidth = timetableViewportRef.current?.clientWidth || window.innerWidth || 360;
+    swipeRef.current = {
+      startX: touch.clientX,
+      startY: touch.clientY,
+      startTime: Date.now(),
+      axis: 'undecided',
+      lastDx: 0,
+      wasCommitted: false,
+      viewportWidth,
+    };
+  };
+
+  const handleWeekTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    const sw = swipeRef.current;
+    if (!sw) return;
+    if (dragStateRef.current || e.touches.length !== 1) {
+      swipeRef.current = null;
+      setSwipeHint(null);
+      springBackTrack();
+      return;
+    }
+    const touch = e.touches[0];
+    const dx = touch.clientX - sw.startX;
+    const dy = touch.clientY - sw.startY;
+
+    if (sw.axis === 'undecided') {
+      if (Math.abs(dx) < 12 && Math.abs(dy) < 12) return;
+      sw.axis = Math.abs(dx) > Math.abs(dy) * 1.25 ? 'x' : 'y';
+      if (sw.axis === 'y') {
+        swipeRef.current = null;
+        return;
+      }
+    }
+    if (sw.axis !== 'x') return;
+
+    sw.lastDx = dx;
+    const goingNext = dx < 0;
+    const blocked = (goingNext && selectedWeek >= maxWeeks) || (!goingNext && selectedWeek <= 1);
+    const effectiveDx = blocked ? dx * 0.24 : dx;
+
+    if (timetableTrackRef.current) {
+      timetableTrackRef.current.style.transform = `translate3d(calc(-33.333333% + ${effectiveDx.toFixed(1)}px), 0, 0)`;
+    }
+
+    const threshold = Math.max(60, sw.viewportWidth * 0.22);
+    const committedNow = !blocked && Math.abs(dx) >= threshold;
+    if (committedNow !== sw.wasCommitted) {
+      sw.wasCommitted = committedNow;
+      if (typeof navigator !== 'undefined' && navigator.vibrate) {
+        navigator.vibrate(committedNow ? 12 : 6);
+      }
+    }
+
+    const nextHint: SwipeHintState = {
+      direction: goingNext ? 'next' : 'prev',
+      targetWeek: goingNext ? Math.min(maxWeeks, selectedWeek + 1) : Math.max(1, selectedWeek - 1),
+      committed: committedNow,
+      blocked,
+    };
+    setSwipeHint((prev) =>
+      prev &&
+      prev.direction === nextHint.direction &&
+      prev.targetWeek === nextHint.targetWeek &&
+      prev.committed === nextHint.committed &&
+      prev.blocked === nextHint.blocked
+        ? prev
+        : nextHint,
+    );
+  };
+
+  const handleWeekTouchEnd = () => {
+    const sw = swipeRef.current;
+    swipeRef.current = null;
+    if (!sw || sw.axis !== 'x') {
+      setSwipeHint(null);
+      return;
+    }
+
+    const dx = sw.lastDx;
+    const elapsed = Math.max(1, Date.now() - sw.startTime);
+    const velocity = Math.abs(dx) / elapsed;
+    const threshold = Math.max(60, sw.viewportWidth * 0.22);
+    const goingNext = dx < 0;
+    const blocked = (goingNext && selectedWeek >= maxWeeks) || (!goingNext && selectedWeek <= 1);
+    const shouldSwitch =
+      !blocked && (Math.abs(dx) >= threshold || (Math.abs(dx) >= 34 && velocity >= 0.42));
+
+    if (!shouldSwitch) {
+      setSwipeHint(null);
+      springBackTrack();
+      if (blocked && Math.abs(dx) >= 34) {
+        onBoundaryNotify?.(goingNext ? `已是第 ${maxWeeks} 周（本学期最后一周）` : '已是第 1 周');
+      }
+      return;
+    }
+
+    const targetWeek = goingNext ? selectedWeek + 1 : selectedWeek - 1;
+    if (typeof navigator !== 'undefined' && navigator.vibrate && !sw.wasCommitted) {
+      navigator.vibrate(10);
+    }
+    commitSlideToAdjacentWeek(targetWeek, goingNext ? 'next' : 'prev');
+  };
+
+  // 动态自适应节次行高与时间轴宽度
   const updateSlotHeight = useCallback(() => {
     const nextAxisWidth = getResponsiveAxisWidth();
     timeAxisWidthRef.current = nextAxisWidth;
@@ -354,17 +449,21 @@ export const WeekGridView: React.FC<WeekGridViewProps> = ({
     return () => window.removeEventListener('resize', updateSlotHeight);
   }, [updateSlotHeight, selectedWeek, showWeekend, islandVisible]);
 
-  const coursesByDay = useMemo(() => {
-    const map = new Map<DayOfWeek, CourseItem[]>();
-    visibleDays.forEach((d) => map.set(d, []));
-    for (const c of courses) {
-      if (c.dayOfWeek > daysCount) continue;
-      const inCurrent = c.weeks.includes(selectedWeek);
-      if (!inCurrent && !showNonCurrentWeek) continue;
-      map.get(c.dayOfWeek)?.push(c);
-    }
-    return map;
-  }, [courses, daysCount, selectedWeek, showNonCurrentWeek]);
+  const buildCoursesByDay = useCallback(
+    (weekNum: number) => {
+      const map = new Map<DayOfWeek, CourseItem[]>();
+      visibleDays.forEach((d) => map.set(d, []));
+      if (weekNum < 1 || weekNum > maxWeeks) return map;
+      for (const c of courses) {
+        if (c.dayOfWeek > daysCount) continue;
+        const inCurrent = c.weeks.includes(weekNum);
+        if (!inCurrent && !showNonCurrentWeek) continue;
+        map.get(c.dayOfWeek)?.push(c);
+      }
+      return map;
+    },
+    [courses, daysCount, maxWeeks, showNonCurrentWeek, visibleDays],
+  );
 
   const clearPendingPress = useCallback(() => {
     if (pressTimerRef.current !== null) {
@@ -591,6 +690,190 @@ export const WeekGridView: React.FC<WeekGridViewProps> = ({
     );
   }, [courses, dragState, selectedWeek]);
 
+  const renderWeekPane = (weekNum: number, role: 'prev' | 'center' | 'next') => {
+    if (weekNum < 1 || weekNum > maxWeeks) {
+      return (
+        <div key={`edge-${role}`} className="timetable-pane timetable-boundary-pane" aria-hidden="true">
+          <div className="timetable-boundary-card">
+            <div style={{ fontSize: 15, fontWeight: 800 }}>
+              {weekNum < 1 ? '已是第 1 周' : `已是第 ${maxWeeks} 周`}
+            </div>
+            <div className="muted-text" style={{ marginTop: 4 }}>
+              {weekNum < 1 ? '本学期起始周' : '本学期最后一周'}
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    const isCenter = role === 'center';
+    const weekDates = getWeekDates(semesterStartMonday, weekNum);
+    const coursesByDay = buildCoursesByDay(weekNum);
+
+    return (
+      <div
+        key={`pane-${role}`}
+        className={`timetable-pane ${isCenter ? 'is-center' : 'is-adjacent'}`}
+        aria-hidden={!isCenter}
+      >
+        <div className="timetable-header" style={{ gridTemplateColumns }}>
+          <div className="timetable-corner">
+            <span>{weekDates[0].getMonth() + 1}月</span>
+          </div>
+          {visibleDays.map((day) => {
+            const d = weekDates[day - 1];
+            const isToday =
+              weekNum === currentWeek &&
+              d.getDate() === today.getDate() &&
+              d.getMonth() === today.getMonth();
+            const dateLabel =
+              d.getDate() === 1 ? `${d.getMonth() + 1}/1` : `${d.getDate()}`;
+            return (
+              <div key={day} className={`day-header-cell ${isToday ? 'is-today' : ''}`}>
+                <div style={{ fontWeight: 700 }}>{DAY_LABELS[day - 1]}</div>
+                <div style={{ fontSize: 10, opacity: 0.78 }}>{dateLabel}</div>
+              </div>
+            );
+          })}
+        </div>
+
+        <div
+          ref={isCenter ? timetableBodyRef : undefined}
+          className={`timetable-body ${isCenter && dragState ? 'is-dragging' : ''}`}
+          style={{ gridTemplateColumns }}
+        >
+          <div className="time-axis-col">
+            {bellSchedule.map((bell) => (
+              <div
+                key={bell.section}
+                className="time-axis-cell"
+                title="点击设置课时长度与时间"
+                onClick={() => isCenter && onEditBellSchedule?.()}
+              >
+                <span className="time-axis-num">{bell.section}</span>
+                <span className="time-axis-clock">{bell.startTime}</span>
+                <span className="time-axis-clock end">{bell.endTime}</span>
+              </div>
+            ))}
+          </div>
+
+          {visibleDays.map((day) => {
+            const dayCourses = coursesByDay.get(day) || [];
+            const displayCards = selectVisibleSlotCards(dayCourses, weekNum);
+            const showPreviewHere = isCenter && dragState && dragState.targetDay === day;
+
+            return (
+              <div key={day} className="day-column">
+                {bellSchedule.map((bell) => (
+                  <div
+                    key={bell.section}
+                    className="slot-cell"
+                    onClick={() => {
+                      if (isCenter && !justDraggedRef.current) {
+                        onCreateAtSlot(day, bell.section);
+                      }
+                    }}
+                  />
+                ))}
+
+                {showPreviewHere && dragState && (
+                  <div
+                    className={`drag-slot-preview ${previewHasConflict ? 'has-conflict' : ''}`}
+                    style={
+                      {
+                        top: (dragState.targetStartSection - 1) * slotHeight + 2,
+                        height: dragState.slotSpan * slotHeight - 4,
+                        '--slot-span': dragState.slotSpan,
+                      } as React.CSSProperties
+                    }
+                  >
+                    {Array.from({ length: dragState.slotSpan }, (_, idx) => (
+                      <div key={idx} className="drag-slot-cell">
+                        {idx === 0 ? (
+                          <span>
+                            {previewHasConflict ? '叠加 · ' : ''}
+                            周{DAY_LABELS[dragState.targetDay - 1]} 第
+                            {dragState.targetStartSection}节
+                          </span>
+                        ) : (
+                          <span>第{dragState.targetStartSection + idx}节</span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {displayCards.map((course) => {
+                  const isCurrent = course.weeks.includes(weekNum);
+                  const isOriginDragging = isCenter && dragState?.course.id === course.id;
+                  const span = Math.max(1, course.endSection - course.startSection + 1);
+                  const top = (course.startSection - 1) * slotHeight + 2;
+                  const height = span * slotHeight - 4;
+
+                  const overlapping = dayCourses.filter(
+                    (other) =>
+                      other.startSection <= course.endSection &&
+                      other.endSection >= course.startSection,
+                  );
+                  const palette = getWakeUpCardPalette(course.color, isDarkSurface);
+                  const locText = (course.location || '').trim();
+                  const showLocation = !EMPTY_LOCATIONS.has(locText);
+                  const teacherText = (course.teacher || '').trim();
+                  const showTeacher = Boolean(teacherText) && teacherText !== '待定';
+
+                  return (
+                    <div
+                      key={course.id}
+                      draggable={false}
+                      className={`course-block ${isCurrent ? '' : 'non-current'} ${
+                        isOriginDragging ? 'is-dragging-origin' : ''
+                      }`}
+                      style={
+                        {
+                          top,
+                          height,
+                          '--title-lines': span >= 3 ? 6 : span === 1 ? 2 : 5,
+                          ...(isCurrent
+                            ? {
+                                background: palette.background,
+                                borderColor: palette.borderColor,
+                                color: palette.color,
+                              }
+                            : undefined),
+                        } as React.CSSProperties
+                      }
+                      onDragStart={(e) => e.preventDefault()}
+                      onPointerDown={isCenter ? (e) => handleCoursePointerDown(e, course) : undefined}
+                      onContextMenu={(e) => e.preventDefault()}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (!isCenter || justDraggedRef.current) return;
+                        onSelectCourse(course, overlapping);
+                      }}
+                    >
+                      {overlapping.length > 1 && (
+                        <span
+                          className="overlap-badge"
+                          style={isCurrent ? { background: palette.badgeBg } : undefined}
+                        >
+                          +{overlapping.length - 1}
+                        </span>
+                      )}
+                      {!isCurrent && <div className="course-noncurrent-tag">非本周</div>}
+                      <div className="course-block-title">{course.name}</div>
+                      {showLocation && <div className="course-block-loc">@{locText}</div>}
+                      {showTeacher && <div className="course-block-teacher">{teacherText}</div>}
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
+  };
+
   return (
     <div>
       <div className="week-toolbar-shell">
@@ -599,7 +882,7 @@ export const WeekGridView: React.FC<WeekGridViewProps> = ({
             <button
               type="button"
               className="btn btn-outline btn-sm"
-              onClick={() => onChangeWeek(Math.max(1, selectedWeek - 1))}
+              onClick={() => handleStepWeekButton(-1)}
               aria-label="上一周"
             >
               <ChevronLeft size={15} />
@@ -628,7 +911,7 @@ export const WeekGridView: React.FC<WeekGridViewProps> = ({
             <button
               type="button"
               className="btn btn-outline btn-sm"
-              onClick={() => onChangeWeek(Math.min(maxWeeks, selectedWeek + 1))}
+              onClick={() => handleStepWeekButton(1)}
               aria-label="下一周"
             >
               <ChevronRight size={15} />
@@ -706,180 +989,52 @@ export const WeekGridView: React.FC<WeekGridViewProps> = ({
       </div>
 
       <div
-        ref={timetableWrapperRef}
-        className={`timetable-wrapper ${
-          weekSlideDir === 'next'
-            ? 'is-sliding-next'
-            : weekSlideDir === 'prev'
-              ? 'is-sliding-prev'
-              : ''
-        }`}
+        ref={timetableViewportRef}
+        className="timetable-wrapper timetable-viewport"
         style={{ '--slot-height': `${slotHeight}px` } as React.CSSProperties}
         onTouchStart={handleWeekTouchStart}
         onTouchMove={handleWeekTouchMove}
         onTouchEnd={handleWeekTouchEnd}
         onTouchCancel={() => {
           swipeRef.current = null;
-          resetSwipeTransform(true);
+          setSwipeHint(null);
+          springBackTrack();
         }}
       >
-        <div className="timetable-header" style={{ gridTemplateColumns }}>
-          <div className="timetable-corner">
-            <span>{weekDates[0].getMonth() + 1}月</span>
+        {swipeHint && (
+          <div
+            className={`week-swipe-pill ${swipeHint.committed ? 'is-committed' : ''} ${
+              swipeHint.blocked ? 'is-blocked' : ''
+            }`}
+            aria-live="polite"
+          >
+            {swipeHint.blocked ? (
+              <span>
+                {swipeHint.direction === 'next' ? `已是第 ${maxWeeks} 周` : '已是第 1 周'}
+              </span>
+            ) : swipeHint.committed ? (
+              <>
+                <CheckCircle2 size={14} />
+                <span>松手切换至 第 {swipeHint.targetWeek} 周</span>
+              </>
+            ) : (
+              <span>
+                {swipeHint.direction === 'next'
+                  ? `左滑查看 第 ${swipeHint.targetWeek} 周`
+                  : `右滑查看 第 ${swipeHint.targetWeek} 周`}
+              </span>
+            )}
           </div>
-          {visibleDays.map((day) => {
-            const d = weekDates[day - 1];
-            const isToday =
-              selectedWeek === currentWeek &&
-              d.getDate() === today.getDate() &&
-              d.getMonth() === today.getMonth();
-            const dateLabel =
-              d.getDate() === 1 ? `${d.getMonth() + 1}/1` : `${d.getDate()}`;
-            return (
-              <div key={day} className={`day-header-cell ${isToday ? 'is-today' : ''}`}>
-                <div style={{ fontWeight: 700 }}>{DAY_LABELS[day - 1]}</div>
-                <div style={{ fontSize: 10, opacity: 0.78 }}>{dateLabel}</div>
-              </div>
-            );
-          })}
-        </div>
+        )}
 
         <div
-          ref={timetableBodyRef}
-          className={`timetable-body ${dragState ? 'is-dragging' : ''}`}
-          style={{ gridTemplateColumns }}
+          ref={timetableTrackRef}
+          className="timetable-carousel-track"
+          style={{ transform: 'translate3d(-33.333333%, 0, 0)' }}
         >
-          <div className="time-axis-col">
-            {bellSchedule.map((bell) => (
-              <div
-                key={bell.section}
-                className="time-axis-cell"
-                title="点击设置课时长度与时间"
-                onClick={() => onEditBellSchedule?.()}
-              >
-                <span className="time-axis-num">{bell.section}</span>
-                <span className="time-axis-clock">{bell.startTime}</span>
-                <span className="time-axis-clock end">{bell.endTime}</span>
-              </div>
-            ))}
-          </div>
-
-          {visibleDays.map((day) => {
-            const dayCourses = coursesByDay.get(day) || [];
-            const displayCards = selectVisibleSlotCards(dayCourses, selectedWeek);
-            const showPreviewHere = dragState && dragState.targetDay === day;
-
-            return (
-              <div key={day} className="day-column">
-                {bellSchedule.map((bell) => (
-                  <div
-                    key={bell.section}
-                    className="slot-cell"
-                    onClick={() => {
-                      if (!justDraggedRef.current) {
-                        onCreateAtSlot(day, bell.section);
-                      }
-                    }}
-                  />
-                ))}
-
-                {showPreviewHere && dragState && (
-                  <div
-                    className={`drag-slot-preview ${previewHasConflict ? 'has-conflict' : ''}`}
-                    style={
-                      {
-                        top: (dragState.targetStartSection - 1) * slotHeight + 2,
-                        height: dragState.slotSpan * slotHeight - 4,
-                        '--slot-span': dragState.slotSpan,
-                      } as React.CSSProperties
-                    }
-                  >
-                    {Array.from({ length: dragState.slotSpan }, (_, idx) => (
-                      <div key={idx} className="drag-slot-cell">
-                        {idx === 0 ? (
-                          <span>
-                            {previewHasConflict ? '叠加 · ' : ''}
-                            周{DAY_LABELS[dragState.targetDay - 1]} 第
-                            {dragState.targetStartSection}节
-                          </span>
-                        ) : (
-                          <span>第{dragState.targetStartSection + idx}节</span>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                {displayCards.map((course) => {
-                  const isCurrent = course.weeks.includes(selectedWeek);
-                  const isOriginDragging = dragState?.course.id === course.id;
-                  const span = Math.max(1, course.endSection - course.startSection + 1);
-                  const top = (course.startSection - 1) * slotHeight + 2;
-                  const height = span * slotHeight - 4;
-
-                  const overlapping = dayCourses.filter(
-                    (other) =>
-                      other.startSection <= course.endSection &&
-                      other.endSection >= course.startSection,
-                  );
-                  const palette = getWakeUpCardPalette(course.color, isDarkSurface);
-                  const locText = (course.location || '').trim();
-                  const showLocation = !EMPTY_LOCATIONS.has(locText);
-                  const teacherText = (course.teacher || '').trim();
-                  const showTeacher = Boolean(teacherText) && teacherText !== '待定';
-
-                  return (
-                    <div
-                      key={course.id}
-                      draggable={false}
-                      className={`course-block ${isCurrent ? '' : 'non-current'} ${
-                        isOriginDragging ? 'is-dragging-origin' : ''
-                      }`}
-                      style={
-                        {
-                          top,
-                          height,
-                          '--title-lines': span >= 3 ? 6 : span === 1 ? 2 : 5,
-                          ...(isCurrent
-                            ? {
-                                background: palette.background,
-                                borderColor: palette.borderColor,
-                                color: palette.color,
-                              }
-                            : undefined),
-                        } as React.CSSProperties
-                      }
-                      onDragStart={(e) => e.preventDefault()}
-                      onPointerDown={(e) => handleCoursePointerDown(e, course)}
-                      onContextMenu={(e) => e.preventDefault()}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        if (justDraggedRef.current) return;
-                        onSelectCourse(course, overlapping);
-                      }}
-                    >
-                      {overlapping.length > 1 && (
-                        <span
-                          className="overlap-badge"
-                          style={isCurrent ? { background: palette.badgeBg } : undefined}
-                        >
-                          +{overlapping.length - 1}
-                        </span>
-                      )}
-                      {!isCurrent && <div className="course-noncurrent-tag">非本周</div>}
-                      <div className="course-block-title">{course.name}</div>
-                      {showLocation && (
-                        <div className="course-block-loc">@{locText}</div>
-                      )}
-                      {showTeacher && (
-                        <div className="course-block-teacher">{teacherText}</div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            );
-          })}
+          {renderWeekPane(selectedWeek - 1, 'prev')}
+          {renderWeekPane(selectedWeek, 'center')}
+          {renderWeekPane(selectedWeek + 1, 'next')}
         </div>
       </div>
 

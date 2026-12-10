@@ -310,6 +310,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   showNonCurrentWeek: true,
   showWeekend: false,
   showDailyQuoteSplash: true,
+  dailyQuoteDurationSec: 3.2,
   themeId: 'hubu-green',
   surfaceMaterial: 'liquid-glass',
   bellPresetId: 'hubu-standard',

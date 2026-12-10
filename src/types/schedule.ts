@@ -138,8 +138,10 @@ export interface AppSettings {
   maxWeeks: number;
   showNonCurrentWeek: boolean;
   showWeekend: boolean;
-  /** 冷启动时展示 1.25s 文艺每日一言开屏（轻触即跳） */
+  /** 冷启动时展示文艺每日一言开屏（轻触即跳） */
   showDailyQuoteSplash?: boolean;
+  /** 每日一言开屏驻留时长（秒） */
+  dailyQuoteDurationSec?: 2 | 3.2 | 4.5;
   themeId: string;
   surfaceMaterial?: SurfaceMaterial;
   bellPresetId: string;

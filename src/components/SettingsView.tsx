@@ -48,6 +48,13 @@ import { exportToIcs } from '../utils/timetableParser';
 import { BellScheduleEditor } from './BellScheduleEditor';
 import { DesktopWidgetCard } from './DesktopWidgetCard';
 import { NeumorphicSwitch } from './NeumorphicSwitch';
+import {
+  APP_VERSION,
+  clearIgnoredUpdateVersion,
+  DIRECT_LATEST_APK_URL,
+  fetchLatestAppRelease,
+  isRemoteReleaseNewer,
+} from '../utils/appUpdater';
 
 export type SettingsSection =
   | 'root'
@@ -92,12 +99,11 @@ const WIDGET_SIZE_OPTIONS: Array<{
 
 const LEAD_PRESETS = [5, 10, 15, 20, 30, 45, 60];
 
-const APP_VERSION = 'v1.5.4';
-const LATEST_META_URL = 'https://naoptrump08.github.io/zhihui-qinyuan-hubu/latest.json';
-const DIRECT_LATEST_APK_URL =
-  'https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/latest/download/zhihui-qinyuan-latest.apk';
-const GITHUB_RELEASES_API_URL =
-  'https://api.github.com/repos/NaopTrump08/zhihui-qinyuan-hubu/releases/latest';
+const QUOTE_DURATION_OPTIONS: Array<{ value: 2 | 3.2 | 4.5; label: string }> = [
+  { value: 2, label: '2 秒 · 轻快' },
+  { value: 3.2, label: '3.2 秒 · 从容' },
+  { value: 4.5, label: '4.5 秒 · 静读' },
+];
 
 function resolveSystemIslandName(status: IslandPermissionStatus): string {
   const key = `${status.manufacturer || ''} ${status.brand || ''}`.toLowerCase();
@@ -226,82 +232,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const handleOpenGithubUpdate = async () => {
     if (checkingUpdate) return;
     setCheckingUpdate(true);
+    clearIgnoredUpdateVersion();
     try {
-      let latestTag = '';
-      let directApkUrl = DIRECT_LATEST_APK_URL;
-      let apkFileName = 'zhihui-qinyuan-latest.apk';
+      const info = await fetchLatestAppRelease(4000);
+      const displayVer = info?.version || '最新版';
+      const directApkUrl = info?.apkUrl || DIRECT_LATEST_APK_URL;
+      const apkFileName = info?.apkName || 'zhihui-qinyuan-latest.apk';
+      const isNewer = Boolean(info && isRemoteReleaseNewer(info));
 
-      try {
-        const ctrl1 = new AbortController();
-        const t1 = window.setTimeout(() => ctrl1.abort(), 3500);
-        const res = await fetch(`${LATEST_META_URL}?t=${Date.now()}`, {
-          cache: 'no-store',
-          signal: ctrl1.signal,
-        });
-        window.clearTimeout(t1);
-        if (res.ok) {
-          const meta = (await res.json()) as {
-            version?: string;
-            apkName?: string;
-            apkUrl?: string;
-            latestDirectUrl?: string;
-          };
-          if (meta.version) latestTag = meta.version;
-          if (meta.apkName) apkFileName = meta.apkName;
-          if (meta.apkUrl) directApkUrl = meta.apkUrl;
-          else if (meta.latestDirectUrl) directApkUrl = meta.latestDirectUrl;
-        }
-      } catch {
-        // fallback to GitHub Releases API
-      }
-
-      if (!latestTag) {
-        try {
-          const ctrl2 = new AbortController();
-          const t2 = window.setTimeout(() => ctrl2.abort(), 3500);
-          const res = await fetch(GITHUB_RELEASES_API_URL, {
-            headers: { Accept: 'application/vnd.github+json' },
-            signal: ctrl2.signal,
-          });
-          window.clearTimeout(t2);
-          if (res.ok) {
-            const data = (await res.json()) as {
-              tag_name?: string;
-              assets?: Array<{ name?: string; browser_download_url?: string }>;
-            };
-            if (data.tag_name) latestTag = data.tag_name;
-            const apkAsset =
-              data.assets?.find(
-                (a) =>
-                  (a.name || '').toLowerCase().endsWith('.apk') &&
-                  !(a.name || '').toLowerCase().includes('latest'),
-              ) || data.assets?.find((a) => (a.name || '').toLowerCase().endsWith('.apk'));
-            if (apkAsset?.browser_download_url) {
-              directApkUrl = apkAsset.browser_download_url;
-              if (apkAsset.name) apkFileName = apkAsset.name;
-            }
-          }
-        } catch {
-          // fallback to DIRECT_LATEST_APK_URL
-        }
-      }
-
-      const displayVer = latestTag || '最新版';
-      const isNewer = Boolean(
-        latestTag && latestTag.toLowerCase() !== APP_VERSION.toLowerCase(),
-      );
-
-      const result = await downloadAndInstallNativeApk(
-        directApkUrl,
-        apkFileName,
-        displayVer,
-      );
+      const result = await downloadAndInstallNativeApk(directApkUrl, apkFileName, displayVer);
       if (result.started) {
         if (nativeAndroid && result.method === 'download_manager') {
           onNotify(
             isNewer
-              ? `发现新版本 ${displayVer}，已开始后台自动下载（状态栏可看进度），完成后将自动拉起安装！`
-              : `已开始直链下载 ${displayVer} 最新安装包（状态栏可看进度），完成后自动拉起安装！`,
+              ? `发现新版本 ${displayVer}，已开始后台下载（状态栏可看进度），完成后将自动拉起安装！`
+              : `正在直链下载 ${displayVer} 最新安装包（状态栏可看进度），完成后自动拉起安装！`,
           );
         } else {
           onNotify(
@@ -508,29 +453,46 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     BELL_SCHEDULE_PRESETS.find((b) => b.id === settings.bellPresetId)?.name.split('（')[0] ||
     '自定义作息';
 
+  const hideImportTabInDock = !dockTabs.includes('import');
+
   // ==========================================
-  // 一级设置主菜单
+  // 一级设置主菜单（去除「设置中心」抬头，底栏隐藏导入时置顶显示「导入课表」一级菜单）
   // ==========================================
   if (activeSection === 'root') {
     return (
       <div>
-        <div className="hero-header">
-          <div className="hero-top-row">
-            <h1 className="hero-title">设置中心</h1>
-            <button
-              type="button"
-              className="pill-badge"
-              style={{ border: '1px solid rgba(255,255,255,0.45)', cursor: 'pointer' }}
-              onClick={onOpenImport}
-            >
-              <Upload size={13} /> 导入 / 备份
-            </button>
-          </div>
-        </div>
-
         {/* 核心常用功能分组 */}
         <div className="card settings-hub-group">
-          <div className="settings-hub-section-label">常用个性化</div>
+          {hideImportTabInDock && (
+            <button
+              type="button"
+              className="settings-hub-row"
+              onClick={onOpenImport}
+            >
+              <span
+                className="settings-hub-icon"
+                style={{ background: 'linear-gradient(135deg, #059669, #34d399)' }}
+              >
+                <Upload size={18} />
+              </span>
+              <div className="settings-hub-body">
+                <div className="settings-hub-title-row">
+                  <span className="settings-hub-title">导入课表</span>
+                  <span className="settings-hub-badge">
+                    {courses.length} 门课 · {exams.length} 场考试
+                  </span>
+                </div>
+                <div className="settings-hub-desc">
+                  多渠道导入课表与期末考试 · 导出系统日历与全量备份
+                </div>
+              </div>
+              <ChevronRight size={17} className="settings-hub-chevron" />
+            </button>
+          )}
+
+          {!hideImportTabInDock && (
+            <div className="settings-hub-section-label">常用个性化</div>
+          )}
 
           <button
             type="button"
@@ -1048,7 +1010,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <div>
                   <div style={{ fontWeight: 700, fontSize: 13.5 }}>开屏展示文艺「每日一言」</div>
                   <div className="muted-text" style={{ fontSize: 11.5, marginTop: 2 }}>
-                    仅冷启动浮现约 1.25 秒，内置离线宋体诗文库 0 等待，轻触任意处即刻进入课表
+                    仅冷启动浮现，内置离线宋体诗文库 0 等待，轻触任意处即刻进入课表
                   </div>
                 </div>
                 <NeumorphicSwitch
@@ -1059,6 +1021,44 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   }}
                 />
               </label>
+
+              {(settings.showDailyQuoteSplash ?? true) && (
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 8,
+                    flexWrap: 'wrap',
+                    padding: '6px 10px 8px',
+                    borderRadius: 12,
+                    background: 'var(--bg-recessed)',
+                    border: '1px solid var(--border-subtle)',
+                  }}
+                >
+                  <span style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--text-sub)' }}>
+                    开屏停留时长
+                  </span>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    {QUOTE_DURATION_OPTIONS.map((opt) => {
+                      const active = (settings.dailyQuoteDurationSec ?? 3.2) === opt.value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          className={`btn btn-sm ${active ? 'btn-primary' : 'btn-outline'}`}
+                          onClick={() => {
+                            onUpdateSettings({ dailyQuoteDurationSec: opt.value });
+                            onNotify(`已将每日一言停留设为「${opt.label}」，下次启动生效`);
+                          }}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               <label className="neu-switch-row">
                 <div>

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { BELL_SCHEDULE_PRESETS, DEFAULT_SETTINGS, HUBU_OFFICIAL_SHORTCUTS } from '../../constants/hubuPresets';
 import { DAILY_QUOTES, getDailyQuoteForDate } from '../../constants/dailyQuotes';
 import { normalizeScheduleState } from '../../hooks/useScheduleStore';
+import { compareVersions, isRemoteReleaseNewer } from '../appUpdater';
 import { generateBatchBellSchedule, getBreakAfterPeriod } from '../bellMath';
 import {
   LEGACY_HUBU_STANDARD_PERIODS,
@@ -260,5 +261,30 @@ describe('v1.5.4 calm reminders, default weekend hide, and literary daily quote'
     expect(day1Late.beijingDateLabel).toBe('2026.12.10');
     expect(day2Early.beijingDateLabel).toBe('2026.12.11');
     expect(day1Late.quote.zh).not.toBe(day2Early.quote.zh);
+  });
+});
+
+describe('v1.5.5 version updater comparison & quote splash pacing', () => {
+  it('compares semantic versions and versionCode accurately without false positives', () => {
+    expect(compareVersions('v1.5.6', 'v1.5.5')).toBe(1);
+    expect(compareVersions('v1.5.5', 'v1.5.5')).toBe(0);
+    expect(compareVersions('v1.5.4', 'v1.5.5')).toBe(-1);
+    expect(compareVersions('v1.10.0', 'v1.5.5')).toBe(1);
+    expect(isRemoteReleaseNewer({ version: 'v1.5.6', versionCode: 25 })).toBe(true);
+    expect(isRemoteReleaseNewer({ version: 'v1.5.5', versionCode: 24 })).toBe(false);
+    expect(isRemoteReleaseNewer({ version: 'v1.5.4', versionCode: 23 })).toBe(false);
+  });
+
+  it('defaults dailyQuoteDurationSec to 3.2 and preserves valid pacing options', () => {
+    expect(DEFAULT_SETTINGS.dailyQuoteDurationSec).toBe(3.2);
+    const restored = normalizeScheduleState({
+      courses: [],
+      settings: {
+        ...DEFAULT_SETTINGS,
+        dailyQuoteDurationSec: 4.5,
+      },
+      initialized: true,
+    });
+    expect(restored.settings.dailyQuoteDurationSec).toBe(4.5);
   });
 });
