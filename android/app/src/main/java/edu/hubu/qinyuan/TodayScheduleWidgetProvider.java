@@ -1148,6 +1148,18 @@ public class TodayScheduleWidgetProvider extends AppWidgetProvider {
         float contentBottom,
         float dp,
         int subTextColor,
+        boolean isLightText
+    ) {
+        drawEmptyState(canvas, width, contentTop, contentBottom, dp, subTextColor, isLightText, false);
+    }
+
+    private static void drawEmptyState(
+        Canvas canvas,
+        int width,
+        float contentTop,
+        float contentBottom,
+        float dp,
+        int subTextColor,
         boolean isLightText,
         boolean todayCompleted
     ) {
