@@ -287,8 +287,8 @@ code {
 }
 
 .app-shell.has-rich-bg .card {
-  backdrop-filter: blur(10px) saturate(165%);
-  -webkit-backdrop-filter: blur(10px) saturate(165%);
+  backdrop-filter: blur(10px) saturate(112%);
+  -webkit-backdrop-filter: blur(10px) saturate(112%);
   box-shadow:
     inset 0 1.5px 0.5px var(--glass-specular),
     inset 1px 0 0.5px var(--glass-rim-left),
@@ -2625,8 +2625,8 @@ code {
 
 .app-shell.material-acrylic .card,
 .app-shell.material-acrylic .timetable-wrapper {
-  backdrop-filter: blur(20px) saturate(165%);
-  -webkit-backdrop-filter: blur(20px) saturate(165%);
+  backdrop-filter: blur(20px) saturate(112%);
+  -webkit-backdrop-filter: blur(20px) saturate(112%);
   box-shadow:
     inset 0 1px 0 var(--glass-specular),
     0 6px 20px rgba(15, 23, 42, 0.08);
@@ -3411,12 +3411,12 @@ code {
   );
 }
 
-/* 1. 课表顶部悬浮导航栏：与底部胶囊坞一致的真·3D 弯月面折射液态玻璃 */
+/* 1. 课表顶部悬浮导航栏：与底部胶囊坞一致的真·3D 弯月面折射液态玻璃（温和饱和度，不偏色） */
 .app-shell.material-liquid-glass .week-toolbar-shell,
 .app-shell.material-liquid-glass .settings-subpage-header {
   background: rgba(255, 255, 255, 0.16);
-  backdrop-filter: url(#lg-toolbar-refract) saturate(188%) contrast(1.06);
-  -webkit-backdrop-filter: blur(8px) saturate(180%);
+  backdrop-filter: url(#lg-toolbar-refract) saturate(112%) contrast(1.02);
+  -webkit-backdrop-filter: blur(8px) saturate(112%);
   box-shadow:
     inset 0 2px 3px rgba(255, 255, 255, 0.9),
     inset 0 -2px 4px rgba(15, 23, 42, 0.12),
@@ -3453,11 +3453,11 @@ code {
     0 14px 34px rgba(0, 0, 0, 0.44);
 }
 
-/* 3. 今日页/门户/设置主卡片：清透真·液态玻璃折射（低透明白底 + 边缘光学折射 + 高锐利文字阴影） */
+/* 3. 今日页/门户/设置主卡片：清透真·液态玻璃（与课表容器一致移除 backdrop-filter 饱和度放大，彻底杜绝切页后人像壁纸突然偏橙黄） */
 .app-shell.material-liquid-glass .card {
-  background: rgba(255, 255, 255, 0.2);
-  backdrop-filter: url(#lg-card-refract) saturate(185%) contrast(1.04);
-  -webkit-backdrop-filter: blur(8px) saturate(175%);
+  background: rgba(255, 255, 255, 0.22);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   box-shadow:
     inset 0 2px 3px rgba(255, 255, 255, 0.88),
     inset 0 -2px 4px rgba(15, 23, 42, 0.1),
@@ -3474,7 +3474,7 @@ code {
     0 14px 36px rgba(0, 0, 0, 0.46);
 }
 
-/* 顶部主题英雄卡：半透水晶棱镜玻璃（带真实折射与高对比白字） */
+/* 顶部主题英雄卡：半透水晶棱镜玻璃（零切页色差跳变 + 高对比白字） */
 .app-shell.material-liquid-glass .hero-header {
   background:
     radial-gradient(ellipse at 28% 0%, rgba(255, 255, 255, 0.28) 0%, transparent 56%),
@@ -3483,8 +3483,8 @@ code {
       color-mix(in srgb, var(--primary) 62%, rgba(255, 255, 255, 0.14)) 0%,
       color-mix(in srgb, var(--primary-dark) 72%, rgba(15, 23, 42, 0.14)) 100%
     );
-  backdrop-filter: url(#lg-card-refract) saturate(188%) contrast(1.06);
-  -webkit-backdrop-filter: blur(10px) saturate(180%);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   box-shadow:
     inset 0 2px 3px rgba(255, 255, 255, 0.78),
     inset 0 -2px 5px rgba(0, 0, 0, 0.18),
@@ -3509,11 +3509,11 @@ code {
   transition: transform 0.24s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
-/* 弹窗面板统一清透液态玻璃（兼顾内容最高可读度） */
+/* 弹窗面板统一清透液态玻璃（兼顾内容最高可读度，不放大背景色差） */
 .app-shell.material-liquid-glass .modal-sheet {
   background: rgba(252, 254, 253, 0.82);
-  backdrop-filter: blur(18px) saturate(180%);
-  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  backdrop-filter: blur(18px) saturate(115%);
+  -webkit-backdrop-filter: blur(18px) saturate(115%);
   box-shadow:
     inset 0 2px 2px rgba(255, 255, 255, 0.94),
     0 -14px 44px rgba(15, 23, 42, 0.24);

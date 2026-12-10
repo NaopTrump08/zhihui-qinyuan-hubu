@@ -1,4 +1,4 @@
-const CACHE_NAME = 'zhihui-qinyuan-v1.5.6';
+const CACHE_NAME = 'zhihui-qinyuan-v1.5.7';
 const CORE_ASSETS = [
   './',
   './index.html',
