@@ -1,9 +1,9 @@
 {
-  "version": "v1.5.8",
-  "versionCode": 27,
-  "apkName": "zhihui-qinyuan-v1.5.8.apk",
-  "apkUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/download/v1.5.8/zhihui-qinyuan-v1.5.8.apk",
+  "version": "v1.6.0",
+  "versionCode": 28,
+  "apkName": "zhihui-qinyuan-v1.6.0.apk",
+  "apkUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/download/v1.6.0/zhihui-qinyuan-v1.6.0.apk",
   "latestDirectUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/latest/download/zhihui-qinyuan-latest.apk",
-  "releaseUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/tag/v1.5.8",
-  "notes": "修复智慧后勤等门户标题被省略号截断，以及点进智慧后勤空白页不触发 WebVPN 自动兜底的问题"
+  "releaseUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/tag/v1.6.0",
+  "notes": "全链路深度质检大升级：修复重课切换覆盖/整点考试倒计时偏移/壁纸存储超限丢数据/晚课误判/小组件文案与圆角/WebVPN 竞态与 20+ 项交互视觉细节"
 }
