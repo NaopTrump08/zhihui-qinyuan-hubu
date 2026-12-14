@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Calendar, Clock, MapPin, Trash2, X } from 'lucide-react';
 import type { ExamItem } from '../types/schedule';
 
@@ -46,16 +46,41 @@ export const ExamModal: React.FC<ExamModalProps> = ({
   const [teacher, setTeacher] = useState(initialExam.teacher || '');
   const [note, setNote] = useState(initialExam.note || '');
   const [color, setColor] = useState(initialExam.color || COLOR_SWATCHES[0]);
+  const [timeError, setTimeError] = useState('');
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  useEffect(() => {
+    setCourseName(initialExam.courseName || '');
+    setExamDate(initialExam.examDate || getDefaultExamDate());
+    setStartTime(initialExam.startTime || '08:30');
+    setEndTime(initialExam.endTime || '10:30');
+    setLocation(initialExam.location || '');
+    setCampus(initialExam.campus || '');
+    setSeatNumber(initialExam.seatNumber || '');
+    setExamType(initialExam.examType || '期末考核');
+    setTeacher(initialExam.teacher || '');
+    setNote(initialExam.note || '');
+    setColor(initialExam.color || COLOR_SWATCHES[0]);
+    setTimeError('');
+    setConfirmDelete(false);
+  }, [initialExam]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!courseName.trim() || !examDate.trim()) return;
+    const s = startTime.trim() || '08:30';
+    const end = endTime.trim() || '10:30';
+    if (end <= s) {
+      setTimeError('结束时间需晚于开考时间');
+      return;
+    }
+    setTimeError('');
     onSave({
       id: initialExam.id || `exam-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       courseName: courseName.trim(),
       examDate: examDate.trim(),
-      startTime: startTime.trim() || '08:30',
-      endTime: endTime.trim() || '10:30',
+      startTime: s,
+      endTime: end,
       location: location.trim() || '待定考场',
       campus: campus.trim() || undefined,
       seatNumber: seatNumber.trim() || undefined,
@@ -75,7 +100,7 @@ export const ExamModal: React.FC<ExamModalProps> = ({
             <Calendar size={16} color="var(--primary)" />{' '}
             {isEditing ? '编辑考试安排' : '手动添加考试安排'}
           </h3>
-          <button type="button" className="btn btn-outline btn-sm" onClick={onClose}>
+          <button type="button" className="btn btn-outline btn-sm" onClick={onClose} aria-label="关闭考试弹窗">
             <X size={15} />
           </button>
         </div>
@@ -132,10 +157,18 @@ export const ExamModal: React.FC<ExamModalProps> = ({
                 type="time"
                 className="form-input"
                 value={endTime}
-                onChange={(e) => setEndTime(e.target.value)}
+                onChange={(e) => {
+                  setTimeError('');
+                  setEndTime(e.target.value);
+                }}
               />
             </div>
           </div>
+          {timeError && (
+            <div style={{ color: '#dc2626', fontSize: 12, fontWeight: 600, marginTop: -6, marginBottom: 10 }}>
+              {timeError}
+            </div>
+          )}
 
           <div className="form-row-2">
             <div className="form-group">
@@ -226,9 +259,15 @@ export const ExamModal: React.FC<ExamModalProps> = ({
               <button
                 type="button"
                 className="btn btn-danger btn-sm"
-                onClick={() => onDelete(initialExam.id!)}
+                onClick={() => {
+                  if (!confirmDelete) {
+                    setConfirmDelete(true);
+                    return;
+                  }
+                  onDelete(initialExam.id!);
+                }}
               >
-                <Trash2 size={14} /> 删除
+                <Trash2 size={14} /> {confirmDelete ? '再点确认删除' : '删除'}
               </button>
             ) : (
               <span />

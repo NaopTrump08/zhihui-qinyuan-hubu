@@ -113,6 +113,21 @@ export const BellScheduleEditor: React.FC<BellScheduleEditorProps> = ({
   const [afternoonStart, setAfternoonStart] = useState<string>(fifthPeriod?.startTime || '14:00');
   const [eveningStart, setEveningStart] = useState<string>(ninthPeriod?.startTime || '19:00');
 
+  // 切换作息预设时同步刷新批量面板的起始时间与单节时长
+  useEffect(() => {
+    if (bellPresetId === 'custom') return;
+    if (firstPeriod) {
+      setBatchPeriodMins(getPeriodDuration(firstPeriod));
+      setMorningStart(firstPeriod.startTime);
+    }
+    if (fifthPeriod) setAfternoonStart(fifthPeriod.startTime);
+    if (ninthPeriod) setEveningStart(ninthPeriod.startTime);
+    const shortB = getBreakAfterPeriod(bellSchedule, 1);
+    const longB = getBreakAfterPeriod(bellSchedule, 2);
+    if (shortB !== null) setBatchShortBreak(shortB);
+    if (longB !== null) setBatchLongBreak(longB);
+  }, [bellPresetId, bellSchedule, fifthPeriod, firstPeriod, ninthPeriod]);
+
   const handleApplyBatch = () => {
     const next = generateBatchBellSchedule({
       periodMinutes: batchPeriodMins,

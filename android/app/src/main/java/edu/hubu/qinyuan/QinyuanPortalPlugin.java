@@ -204,8 +204,10 @@ public class QinyuanPortalPlugin extends Plugin {
         "      } catch (e) {}" +
         "    };" +
         "    collect(window);" +
-        "    if (!found && location.hostname && location.hostname.indexOf('jwxt') >= 0) {" +
-        "      var candidates = ['/jsxsd/xskb/xskb_list.do', '/jsxsd/xskb/xskb_list.do?xnxq01id='];" +
+        "    if (!found && ((location.hostname && location.hostname.indexOf('jwxt') >= 0) || location.pathname.indexOf('/jsxsd/') >= 0)) {" +
+        "      var jsxsdIdx = location.pathname.indexOf('/jsxsd/');" +
+        "      var basePrefix = jsxsdIdx > 0 ? location.pathname.slice(0, jsxsdIdx) : '';" +
+        "      var candidates = [basePrefix + '/jsxsd/xskb/xskb_list.do', basePrefix + '/jsxsd/xskb/xskb_list.do?xnxq01id='];" +
         "      for (var c = 0; c < candidates.length && !found; c++) {" +
         "        try {" +
         "          var resp = await fetch(candidates[c], { credentials: 'include' });" +
@@ -271,8 +273,10 @@ public class QinyuanPortalPlugin extends Plugin {
         "      } catch (e) {}" +
         "    };" +
         "    collect(window);" +
-        "    if (!found && location.hostname && location.hostname.indexOf('jwxt') >= 0) {" +
-        "      var candidates = ['/jsxsd/xsks/xsksap_list', '/jsxsd/xsks/xsksap_list?xnxqid='];" +
+        "    if (!found && ((location.hostname && location.hostname.indexOf('jwxt') >= 0) || location.pathname.indexOf('/jsxsd/') >= 0)) {" +
+        "      var jsxsdIdx = location.pathname.indexOf('/jsxsd/');" +
+        "      var basePrefix = jsxsdIdx > 0 ? location.pathname.slice(0, jsxsdIdx) : '';" +
+        "      var candidates = [basePrefix + '/jsxsd/xsks/xsksap_list', basePrefix + '/jsxsd/xsks/xsksap_list?xnxqid='];" +
         "      for (var c = 0; c < candidates.length && !found; c++) {" +
         "        try {" +
         "          var resp = await fetch(candidates[c], { credentials: 'include' });" +
@@ -464,6 +468,8 @@ public class QinyuanPortalPlugin extends Plugin {
                 }
             });
             addQuickChip(quickStrip, "智慧后勤", "#E6F4EF", "#0B7050", density, v -> {
+                activeExamMode = false;
+                if (activeExtractBtn != null) activeExtractBtn.setVisibility(View.GONE);
                 if (sharedWebView != null) {
                     webvpnFallbackTriggered = false;
                     String target = "https://zhhq.hubu.edu.cn/wap/#/index";
@@ -472,17 +478,25 @@ public class QinyuanPortalPlugin extends Plugin {
                 }
             });
             addQuickChip(quickStrip, "校外WebVPN", "#EFF6FF", "#1D4ED8", density, v -> {
+                activeExamMode = false;
+                if (activeExtractBtn != null) activeExtractBtn.setVisibility(View.GONE);
                 mainHandler.removeCallbacks(intranetWatchdog);
+                mainHandler.removeCallbacks(intranetBlankProbe);
+                awaitingIntranetLoad = false;
                 if (sharedWebView != null) {
                     sharedWebView.loadUrl(DEFAULT_WEBVPN_URL);
                 }
             });
             addQuickChip(quickStrip, "办事大厅", "#E6F4EF", "#0B7050", density, v -> {
+                activeExamMode = false;
+                if (activeExtractBtn != null) activeExtractBtn.setVisibility(View.GONE);
                 if (sharedWebView != null) {
                     sharedWebView.loadUrl("https://one.hubu.edu.cn/");
                 }
             });
             addQuickChip(quickStrip, "选课中心", "#E6F4EF", "#0B7050", density, v -> {
+                activeExamMode = false;
+                if (activeExtractBtn != null) activeExtractBtn.setVisibility(View.GONE);
                 if (sharedWebView != null) {
                     sharedWebView.loadUrl("https://jwxt.hubu.edu.cn/jsxsd/xsxk/xklc_list");
                 }
@@ -575,6 +589,9 @@ public class QinyuanPortalPlugin extends Plugin {
 
             String existingUrl = webView.getUrl();
             if (!shouldReuseLoadedUrl(existingUrl, url)) {
+                try {
+                    webView.clearHistory();
+                } catch (Throwable ignored) {}
                 armIntranetWatchdogIfNeeded(url);
                 webView.loadUrl(url);
             } else {
@@ -795,6 +812,8 @@ public class QinyuanPortalPlugin extends Plugin {
                 super.onPageFinished(view, loadedUrl);
                 persistPortalCookies(loadedUrl);
                 if (awaitingIntranetLoad && isCampusIntranetOnlyUrl(loadedUrl)) {
+                    // 页面 HTML 已到达，取消 3.8s 网络连接超时看门狗，交由 2.2s DOM 白屏探针精准判断
+                    mainHandler.removeCallbacks(intranetWatchdog);
                     mainHandler.removeCallbacks(intranetBlankProbe);
                     mainHandler.postDelayed(intranetBlankProbe, 2200L);
                 } else if (loadedUrl != null && !isCampusIntranetOnlyUrl(loadedUrl)) {
@@ -816,7 +835,7 @@ public class QinyuanPortalPlugin extends Plugin {
                         activeExamMode = false;
                         activeExtractBtn.setText("一键提取课表");
                         activeExtractBtn.setVisibility(View.VISIBLE);
-                    } else if (loadedUrl.contains("jwxt.hubu.edu.cn")) {
+                    } else if (loadedUrl.contains("jwxt.hubu.edu.cn") || loadedUrl.contains("/jsxsd/")) {
                         activeExtractBtn.setVisibility(View.VISIBLE);
                     }
                 }

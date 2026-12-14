@@ -12,5 +12,8 @@ public class BootReminderReceiver extends BroadcastReceiver {
     public void onReceive(Context context, Intent intent) {
         if (context == null || intent == null) return;
         SystemIslandService.startOrEvaluate(context, "boot_or_time_change");
+        try {
+            TodayScheduleWidgetProvider.updateAllWidgets(context);
+        } catch (Throwable ignored) {}
     }
 }

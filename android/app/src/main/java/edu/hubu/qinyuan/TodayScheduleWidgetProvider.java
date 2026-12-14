@@ -267,6 +267,10 @@ public class TodayScheduleWidgetProvider extends AppWidgetProvider {
             if (TextUtils.isEmpty(data.spotlightName)) {
                 views.setViewVisibility(R.id.w_spot_content, View.GONE);
                 views.setViewVisibility(R.id.w_empty, View.VISIBLE);
+                views.setTextViewText(
+                    R.id.w_empty,
+                    data.todayCompleted ? "今日课程已全部修完 · 好好休息" : "今日暂无排课 · 享受轻松时光"
+                );
                 views.setTextColor(R.id.w_empty, subTextColor);
             } else {
                 views.setViewVisibility(R.id.w_empty, View.GONE);
@@ -307,9 +311,9 @@ public class TodayScheduleWidgetProvider extends AppWidgetProvider {
 
             float gridW = Math.max(120f, safeW - 16f);
             float gridH = Math.max(120f, safeH - 42f);
-            float maxScaleArea = (float) Math.sqrt(360_000.0 / (gridW * gridH));
-            float maxScaleDim = 820f / Math.max(gridW, gridH);
-            float scale = Math.max(1.2f, Math.min(2.4f, Math.min(maxScaleArea, maxScaleDim)));
+            float maxScaleArea = (float) Math.sqrt(240_000.0 / (gridW * gridH));
+            float maxScaleDim = 680f / Math.max(gridW, gridH);
+            float scale = Math.max(1.1f, Math.min(2.0f, Math.min(maxScaleArea, maxScaleDim)));
             int bmpW = Math.max(180, Math.round(gridW * scale));
             int bmpH = Math.max(160, Math.round(gridH * scale));
             Bitmap fgBmp = drawForegroundBitmap(data, WidgetStyle.WEEK_GRID, bmpW, bmpH, gridW, false);
@@ -338,6 +342,10 @@ public class TodayScheduleWidgetProvider extends AppWidgetProvider {
             if (visible.isEmpty()) {
                 views.setViewVisibility(R.id.w_rows_container, View.GONE);
                 views.setViewVisibility(R.id.w_empty, View.VISIBLE);
+                views.setTextViewText(
+                    R.id.w_empty,
+                    data.todayCompleted ? "今日课程已全部修完 · 好好休息" : "今日暂无排课 · 享受轻松时光"
+                );
                 views.setTextColor(R.id.w_empty, subTextColor);
             } else {
                 views.setViewVisibility(R.id.w_empty, View.GONE);
@@ -1496,12 +1504,16 @@ public class TodayScheduleWidgetProvider extends AppWidgetProvider {
                 if (!weeksContain(c.optJSONArray("weeks"), courseWeek)) continue;
                 int ss = c.optInt("startSection", 1);
                 int es = c.optInt("endSection", ss);
+                String[] lastBell = findLastBell(bellMap);
                 String[] sBell = bellMap.get(ss);
+                if (sBell == null) sBell = lastBell;
                 String[] eBell = bellMap.get(es);
+                if (eBell == null) eBell = (lastBell != null ? lastBell : sBell);
                 String startTime = sBell != null ? sBell[0] : "08:00";
-                String endTime = eBell != null ? eBell[1] : "09:40";
+                String endTime = eBell != null ? eBell[1] : (sBell != null ? sBell[1] : "09:40");
                 int startM = parseHHMM(startTime);
                 int endM = parseHHMM(endTime);
+                if (endM <= startM) endM = Math.min(23 * 60 + 55, startM + 45);
                 int endAbs = offset * 1440 + endM;
                 if (endAbs <= nowMins) continue;
                 boolean isOngoing = offset == 0 && nowMins >= startM && nowMins < endM;
@@ -1550,6 +1562,19 @@ public class TodayScheduleWidgetProvider extends AppWidgetProvider {
         return false;
     }
 
+    private static String[] findLastBell(Map<Integer, String[]> bellMap) {
+        if (bellMap == null || bellMap.isEmpty()) return null;
+        int maxSec = -1;
+        String[] best = null;
+        for (Map.Entry<Integer, String[]> entry : bellMap.entrySet()) {
+            if (entry.getKey() > maxSec) {
+                maxSec = entry.getKey();
+                best = entry.getValue();
+            }
+        }
+        return best;
+    }
+
     private static WidgetItemModel buildItemModel(
         JSONObject c,
         Map<Integer, String[]> bellMap,
@@ -1559,13 +1584,16 @@ public class TodayScheduleWidgetProvider extends AppWidgetProvider {
         WidgetItemModel m = new WidgetItemModel();
         int ss = c.optInt("startSection", 1);
         int es = c.optInt("endSection", ss + 1);
+        String[] lastBell = findLastBell(bellMap);
         String[] sBell = bellMap.get(ss);
+        if (sBell == null) sBell = lastBell;
         String[] eBell = bellMap.get(es);
+        if (eBell == null) eBell = (lastBell != null ? lastBell : sBell);
         m.dayOfWeek = c.optInt("dayOfWeek", 1);
         m.startSection = ss;
         m.endSection = es;
         m.startTime = sBell != null ? sBell[0] : "08:00";
-        m.endTime = eBell != null ? eBell[1] : "09:40";
+        m.endTime = eBell != null ? eBell[1] : (sBell != null ? sBell[1] : "09:40");
         m.name = c.optString("name", "");
         m.location = c.optString("location", "");
         m.teacher = c.optString("teacher", "");
@@ -1574,6 +1602,7 @@ public class TodayScheduleWidgetProvider extends AppWidgetProvider {
 
         int startM = parseHHMM(m.startTime);
         int endM = parseHHMM(m.endTime);
+        if (endM <= startM) endM = Math.min(23 * 60 + 55, startM + 45);
         if (isTomorrow) {
             m.isFinished = false;
             m.isOngoing = false;

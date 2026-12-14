@@ -11,7 +11,7 @@ import {
   Plus,
 } from 'lucide-react';
 import type { BellPeriod, CourseItem, ExamItem } from '../types/schedule';
-import { getExamCountdownStatus } from '../utils/examParser';
+import { getExamCountdownStatus, sortExamsForDisplay } from '../utils/examParser';
 import { formatDurationText, getTodayScheduleStatus } from '../utils/todayEngine';
 import { getIsoDayOfWeek } from '../utils/weekParser';
 
@@ -287,7 +287,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
           </div>
         ) : (
           <div className="timeline-list">
-            {exams.map((exam) => {
+            {sortExamsForDisplay(exams, now).map((exam) => {
               const cd = getExamCountdownStatus(exam, now);
               return (
                 <div

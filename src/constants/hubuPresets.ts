@@ -334,7 +334,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     customBgPosX: 50,
     customBgPosY: 50,
     customBgZoom: 1,
-    syncStyleToDesktop: true,
+    syncStyleToDesktop: false,
     overlayOpacity: 0.38,
     textTheme: 'auto',
   },

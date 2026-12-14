@@ -11,6 +11,7 @@ import {
   Image as ImageIcon,
   Plus,
   RotateCcw,
+  Sparkles,
   Upload,
 } from 'lucide-react';
 import type { BellPeriod, CourseItem, DayOfWeek } from '../types/schedule';
@@ -36,6 +37,8 @@ interface WeekGridViewProps {
   onCreateAtSlot: (dayOfWeek: DayOfWeek, startSection: number) => void;
   onEditBellSchedule?: () => void;
   onOpenImport?: () => void;
+  onOpenPortal?: () => void;
+  onLoadDemo?: () => void;
   onOpenWallpaper?: () => void;
   onMoveCourse: (
     course: CourseItem,
@@ -215,12 +218,21 @@ export const WeekGridView: React.FC<WeekGridViewProps> = ({
   onCreateAtSlot,
   onEditBellSchedule,
   onOpenImport,
+  onOpenPortal,
+  onLoadDemo,
   onOpenWallpaper,
   onMoveCourse,
 }) => {
   const daysCount = showWeekend ? 7 : 5;
+  const maxSectionCount = useMemo(
+    () => Math.max(1, bellSchedule.reduce((max, b) => Math.max(max, b.section), bellSchedule.length || 11)),
+    [bellSchedule],
+  );
+  const maxSectionRef = useRef(maxSectionCount);
+  maxSectionRef.current = maxSectionCount;
   const today = new Date();
   const todayIsoDay = getIsoDayOfWeek(today);
+  const defaultCreateDay: DayOfWeek = !showWeekend && todayIsoDay >= 6 ? 1 : todayIsoDay;
 
   const visibleDays = useMemo(
     () => Array.from({ length: daysCount }, (_, i) => (i + 1) as DayOfWeek),
@@ -460,6 +472,19 @@ export const WeekGridView: React.FC<WeekGridViewProps> = ({
     commitSlideToAdjacentWeek(targetWeek, goingNext ? 'next' : 'prev');
   };
 
+  // 水平滑切周次锁轴后使用非 passive 监听阻止页面同步竖滚
+  useEffect(() => {
+    const el = timetableViewportRef.current;
+    if (!el) return undefined;
+    const onNativeTouchMove = (ev: TouchEvent) => {
+      if (swipeRef.current?.axis === 'x' && ev.cancelable) {
+        ev.preventDefault();
+      }
+    };
+    el.addEventListener('touchmove', onNativeTouchMove, { passive: false });
+    return () => el.removeEventListener('touchmove', onNativeTouchMove);
+  }, []);
+
   // 动态自适应节次行高与时间轴宽度
   const updateSlotHeight = useCallback(() => {
     const nextAxisWidth = getResponsiveAxisWidth();
@@ -470,10 +495,10 @@ export const WeekGridView: React.FC<WeekGridViewProps> = ({
     if (!bodyEl) return;
     const rect = bodyEl.getBoundingClientRect();
     const bodyTopInDoc = rect.top + window.scrollY;
-    const bottomReserved = window.innerWidth >= 640 ? 92 : 76;
+    const bottomReserved = window.innerWidth >= 640 ? 92 : 84;
     const avail = window.innerHeight - bottomReserved - bodyTopInDoc;
     const periodsCount = Math.max(1, bellSchedule.length);
-    const nextHeight = Math.max(68, Math.min(96, Math.floor(avail / periodsCount)));
+    const nextHeight = Math.max(48, Math.min(82, Math.floor(avail / periodsCount)));
     setSlotHeight(nextHeight);
   }, [bellSchedule.length]);
 
@@ -539,9 +564,10 @@ export const WeekGridView: React.FC<WeekGridViewProps> = ({
 
       const cardTopY = clientY - grabOffsetY;
       const rawSection = Math.round((cardTopY - rect.top - 2) / currentSlotH) + 1;
-      const maxStart = Math.max(1, 12 - slotSpan + 1);
+      const maxSec = maxSectionRef.current;
+      const maxStart = Math.max(1, maxSec - slotSpan + 1);
       const targetStartSection = Math.max(1, Math.min(maxStart, rawSection));
-      const targetEndSection = Math.min(12, targetStartSection + slotSpan - 1);
+      const targetEndSection = Math.min(maxSec, targetStartSection + slotSpan - 1);
 
       return { targetDay, targetStartSection, targetEndSection, slotSpan };
     },
@@ -551,6 +577,12 @@ export const WeekGridView: React.FC<WeekGridViewProps> = ({
   const activateDrag = useCallback(
     (pending: PendingPress, currentX: number, currentY: number) => {
       clearPendingPress();
+      swipeRef.current = null;
+      setSwipeHint(null);
+      if (timetableTrackRef.current) {
+        timetableTrackRef.current.style.transition = 'none';
+        timetableTrackRef.current.style.transform = 'translate3d(-33.333333%, 0, 0)';
+      }
       if (typeof navigator !== 'undefined' && navigator.vibrate) {
         navigator.vibrate(20);
       }
@@ -894,7 +926,9 @@ export const WeekGridView: React.FC<WeekGridViewProps> = ({
                         </span>
                       )}
                       {!isCurrent && <div className="course-noncurrent-tag">非本周</div>}
-                      <div className="course-block-title">{course.name}</div>
+                      <div className={`course-block-title ${overlapping.length > 1 ? 'has-overlap' : ''}`}>
+                        {course.name}
+                      </div>
                       {showLocation && <div className="course-block-loc">@{locText}</div>}
                       {showTeacher && <div className="course-block-teacher">{teacherText}</div>}
                     </div>
@@ -961,7 +995,7 @@ export const WeekGridView: React.FC<WeekGridViewProps> = ({
             )}
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+          <div className="week-toolbar-actions">
             <button
               type="button"
               className={`btn btn-sm ${
@@ -989,7 +1023,7 @@ export const WeekGridView: React.FC<WeekGridViewProps> = ({
               title="切换是否显示非本周课程"
             >
               {showNonCurrentWeek ? <Eye size={13} /> : <EyeOff size={13} />}
-              {showNonCurrentWeek ? '含非本周' : '仅本周'}
+              {showNonCurrentWeek ? '全周' : '仅本周'}
             </button>
             {onOpenWallpaper && (
               <button
@@ -997,6 +1031,7 @@ export const WeekGridView: React.FC<WeekGridViewProps> = ({
                 className="btn btn-outline btn-sm"
                 onClick={onOpenWallpaper}
                 title="自定义课表背景"
+                aria-label="自定义课表背景"
               >
                 <ImageIcon size={13} />
               </button>
@@ -1007,6 +1042,7 @@ export const WeekGridView: React.FC<WeekGridViewProps> = ({
                 className="btn btn-outline btn-sm"
                 onClick={onOpenImport}
                 title="导入课表"
+                aria-label="导入课表"
               >
                 <Upload size={13} />
               </button>
@@ -1014,13 +1050,43 @@ export const WeekGridView: React.FC<WeekGridViewProps> = ({
             <button
               type="button"
               className="btn btn-primary btn-sm"
-              onClick={() => onCreateAtSlot(todayIsoDay, 1)}
+              onClick={() => onCreateAtSlot(defaultCreateDay, 1)}
             >
               <Plus size={14} /> 加课
             </button>
           </div>
         </div>
       </div>
+
+      {courses.length === 0 && (
+        <div className="card week-empty-onboarding">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, fontSize: 14.5 }}>
+            <Sparkles size={16} color="var(--primary)" /> 还没有课表？三步快速开始
+          </div>
+          <div className="muted-text" style={{ fontSize: 12, marginTop: 4, lineHeight: 1.5 }}>
+            直连智慧琴园一键抓取强智教务课表，或先载入湖大示例课表体验液态玻璃与桌面小组件。
+          </div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
+            {onOpenPortal && (
+              <button type="button" className="btn btn-primary btn-sm" onClick={onOpenPortal}>
+                <Upload size={13} /> 一键导入湖大课表
+              </button>
+            )}
+            {onLoadDemo && (
+              <button type="button" className="btn btn-soft btn-sm" onClick={onLoadDemo}>
+                载入湖大示例课表
+              </button>
+            )}
+            <button
+              type="button"
+              className="btn btn-outline btn-sm"
+              onClick={() => onCreateAtSlot(defaultCreateDay, 1)}
+            >
+              <Plus size={13} /> 手动加课
+            </button>
+          </div>
+        </div>
+      )}
 
       <div
         ref={timetableViewportRef}

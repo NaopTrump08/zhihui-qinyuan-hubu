@@ -109,11 +109,15 @@ public class SystemIslandService extends Service {
             scheduleNextAlarm(ctx, preCheck.nextWakeAlarmMs);
         }
         if (preCheck.model == null) {
-            // 当前无需展示灵动岛：避免无谓调用 startForegroundService，若服务此前在运行则平滑退出
-            Intent stopIntent = new Intent(ctx, SystemIslandService.class);
-            stopIntent.setAction(ACTION_STOP_ALL);
+            // 当前无需展示灵动岛：避免 Android 8+ 后台调用 startService 抛异常，直接安全 stopService 并清通知
             try {
-                ctx.startService(stopIntent);
+                ctx.stopService(new Intent(ctx, SystemIslandService.class));
+            } catch (Throwable ignored) {}
+            try {
+                NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+                if (nm != null) {
+                    nm.cancel(IslandReminderPlugin.ISLAND_NOTIFICATION_ID);
+                }
             } catch (Throwable ignored) {}
             return;
         }

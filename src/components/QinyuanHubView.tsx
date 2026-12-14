@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Compass,
   ExternalLink,
@@ -44,6 +44,19 @@ export const QinyuanHubView: React.FC<QinyuanHubViewProps> = ({
   const [customSubtitle, setCustomSubtitle] = useState('');
   const [customUrl, setCustomUrl] = useState('https://');
   const [wxPasteText, setWxPasteText] = useState('');
+  const [confirmDeleteShortcutId, setConfirmDeleteShortcutId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!webGuideTarget) return undefined;
+    const w = window as unknown as { __qinyuanDismissLocalModal?: () => boolean };
+    w.__qinyuanDismissLocalModal = () => {
+      setWebGuideTarget(null);
+      return true;
+    };
+    return () => {
+      delete w.__qinyuanDismissLocalModal;
+    };
+  }, [webGuideTarget]);
 
   const nativeMode = isNativeAndroidApp();
 
@@ -153,7 +166,12 @@ export const QinyuanHubView: React.FC<QinyuanHubViewProps> = ({
             <button
               type="button"
               className="btn btn-sm"
-              style={{ background: 'rgba(255,255,255,0.22)', color: '#ffffff' }}
+              style={{
+                background: 'rgba(255,255,255,0.28)',
+                border: '1px solid rgba(255,255,255,0.52)',
+                color: '#ffffff',
+                textShadow: '0 1px 3px rgba(0,0,0,0.25)',
+              }}
               onClick={() => handleOpenShortcut(HUBU_OFFICIAL_SHORTCUTS[1])}
             >
               2. 提取个人课表
@@ -295,35 +313,42 @@ export const QinyuanHubView: React.FC<QinyuanHubViewProps> = ({
             <div key={item.id} className="portal-item">
               <button
                 type="button"
-                onClick={() => onRemoveCustomShortcut(item.id)}
+                onClick={() => {
+                  if (confirmDeleteShortcutId !== item.id) {
+                    setConfirmDeleteShortcutId(item.id);
+                    onNotify(`再点一次删除自定义入口「${item.title}」`);
+                    return;
+                  }
+                  setConfirmDeleteShortcutId(null);
+                  onRemoveCustomShortcut(item.id);
+                }}
                 style={{
                   position: 'absolute',
                   top: 8,
                   right: 8,
                   border: 'none',
-                  background: 'transparent',
-                  color: 'var(--text-muted)',
+                  background: confirmDeleteShortcutId === item.id ? 'rgba(220,38,38,0.14)' : 'transparent',
+                  borderRadius: 8,
+                  padding: '2px 4px',
+                  color: confirmDeleteShortcutId === item.id ? '#dc2626' : 'var(--text-muted)',
                   cursor: 'pointer',
                 }}
-                aria-label="删除自定义入口"
+                aria-label={`删除自定义入口 ${item.title}`}
+                title={confirmDeleteShortcutId === item.id ? '再点确认删除' : '删除'}
               >
                 <Trash2 size={14} />
               </button>
               <div
                 onClick={() => handleOpenShortcut(item)}
-                style={{ cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: 6 }}
+                style={{ cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: 4 }}
               >
-                <div style={{ fontSize: 14, fontWeight: 700, paddingRight: 22 }}>{item.title}</div>
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 4,
-                    fontSize: 11.5,
-                    color: 'var(--primary-text, var(--primary))',
-                    fontWeight: 600,
-                  }}
-                >
+                <div className="portal-item-title" style={{ paddingRight: 22 }}>{item.title}</div>
+                {item.subtitle && item.subtitle !== item.url && (
+                  <div className="muted-text" style={{ fontSize: 11, lineHeight: 1.3 }}>
+                    {item.subtitle}
+                  </div>
+                )}
+                <div className="portal-item-action" style={{ marginTop: 2 }}>
                   打开 <ExternalLink size={12} />
                 </div>
               </div>
@@ -340,7 +365,7 @@ export const QinyuanHubView: React.FC<QinyuanHubViewProps> = ({
         </div>
         <textarea
           className="form-textarea"
-          placeholder="在教务课表页按 Ctrl+A → Ctrl+C 后在此 Ctrl+V，或粘贴课表 HTML 源码..."
+          placeholder="在手机/电脑教务课表页全选复制表格后粘贴到此（支持课表 HTML 与考试安排）..."
           value={wxPasteText}
           onChange={(e) => setWxPasteText(e.target.value)}
           onPaste={(e) => {
@@ -376,6 +401,7 @@ export const QinyuanHubView: React.FC<QinyuanHubViewProps> = ({
                 type="button"
                 className="btn btn-outline btn-sm"
                 onClick={() => setWebGuideTarget(null)}
+                aria-label="关闭新窗口引导"
               >
                 <X size={15} />
               </button>

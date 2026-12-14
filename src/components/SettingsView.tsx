@@ -31,6 +31,7 @@ import {
   getIslandPermissionStatus,
   isAndroidNative,
   openNativeCalendarIcs,
+  openSystemExactAlarmSettings,
   openSystemNotificationSettings,
   requestIslandNotificationPermission,
   requestSystemBatteryKeepAlive,
@@ -220,7 +221,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const bgPosX = Math.max(0, Math.min(100, widget.customBgPosX ?? 50));
   const bgPosY = Math.max(0, Math.min(100, widget.customBgPosY ?? 50));
   const bgZoom = Math.max(1, Math.min(2.5, widget.customBgZoom ?? 1));
-  const syncStyleToDesktop = widget.syncStyleToDesktop ?? true;
+  const syncStyleToDesktop = widget.syncStyleToDesktop ?? false;
 
   const nativeAndroid = isAndroidNative();
 
@@ -234,26 +235,29 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     setCheckingUpdate(true);
     clearIgnoredUpdateVersion();
     try {
-      const info = await fetchLatestAppRelease(4000);
-      const displayVer = info?.version || '最新版';
-      const directApkUrl = info?.apkUrl || DIRECT_LATEST_APK_URL;
-      const apkFileName = info?.apkName || 'zhihui-qinyuan-latest.apk';
-      const isNewer = Boolean(info && isRemoteReleaseNewer(info));
+      const info = await fetchLatestAppRelease(4500);
+      if (!info) {
+        onNotify('无法连接更新服务器，请检查网络连接后再试');
+        return;
+      }
+      const isNewer = isRemoteReleaseNewer(info);
+      if (!isNewer) {
+        onNotify(`当前已是最新版本（${APP_VERSION}），无需重复下载`);
+        return;
+      }
+
+      const displayVer = info.version || '最新版';
+      const directApkUrl = info.apkUrl || DIRECT_LATEST_APK_URL;
+      const apkFileName = info.apkName || 'zhihui-qinyuan-latest.apk';
 
       const result = await downloadAndInstallNativeApk(directApkUrl, apkFileName, displayVer);
       if (result.started) {
         if (nativeAndroid && result.method === 'download_manager') {
           onNotify(
-            isNewer
-              ? `发现新版本 ${displayVer}，已开始后台下载（状态栏可看进度），完成后将自动拉起安装！`
-              : `正在直链下载 ${displayVer} 最新安装包（状态栏可看进度），完成后自动拉起安装！`,
+            `发现新版本 ${displayVer}，已开始后台下载（状态栏可看进度），完成后将自动拉起安装！`,
           );
         } else {
-          onNotify(
-            isNewer
-              ? `发现新版本 ${displayVer}，正在直接下载最新安装包…`
-              : `正在直接下载 ${displayVer} 安装包，下载完成后点击即可覆盖安装保留课表…`,
-          );
+          onNotify(`发现新版本 ${displayVer}，正在直接下载最新安装包…`);
         }
       } else {
         onNotify('自动下载启动失败，请检查网络连接后重试');
@@ -280,7 +284,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     };
   }, [nativeAndroid]);
 
-  const systemIslandName = resolveSystemIslandName(permStatus);
+  const systemIslandName = resolveSystemIslandName(permStatus).trim();
 
   const updateReminder = (patch: Partial<typeof reminder>) => {
     onUpdateSettings({
@@ -1059,28 +1063,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </div>
                 </div>
               )}
-
-              <label className="neu-switch-row">
-                <div>
-                  <div style={{ fontWeight: 700, fontSize: 13.5 }}>
-                    隐藏周六、周日（仅显示周一至周五宽屏课表）
-                  </div>
-                  <div className="muted-text" style={{ fontSize: 11.5, marginTop: 2 }}>
-                    周末休息没课时将列宽扩大约 40%；若当周周末有课会在课表顶栏自动亮标提醒
-                  </div>
-                </div>
-                <NeumorphicSwitch
-                  checked={!settings.showWeekend}
-                  onChange={(hideWeekend) => {
-                    onUpdateSettings({ showWeekend: !hideWeekend });
-                    onNotify(
-                      hideWeekend
-                        ? '已隐藏周六、周日，周一至周五课表空间更宽敞'
-                        : '已恢复显示周一至周日完整 7 列课表',
-                    );
-                  }}
-                />
-              </label>
             </div>
           </div>
 
@@ -1102,6 +1084,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       height: 10,
                       borderRadius: '50%',
                       backgroundColor: theme.primary,
+                      border:
+                        settings.themeId === theme.id
+                          ? '1.5px solid rgba(255,255,255,0.9)'
+                          : '1px solid rgba(15,23,42,0.18)',
                     }}
                   />
                   {theme.name}
@@ -1253,6 +1239,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </label>
           </div>
 
+          <div
+            style={{
+              opacity: reminder.enabled ? 1 : 0.45,
+              pointerEvents: reminder.enabled ? 'auto' : 'none',
+              transition: 'opacity 0.2s ease',
+            }}
+            aria-disabled={!reminder.enabled}
+          >
           <div className="form-group">
             <div
               style={{
@@ -1292,7 +1286,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               step={1}
               value={reminder.leadMinutes}
               onChange={(e) => updateReminder({ leadMinutes: Number(e.target.value) })}
-              style={{ width: '100%' }}
+              style={{ width: '100%', accentColor: 'var(--primary)' }}
             />
           </div>
 
@@ -1305,7 +1299,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               />
             </label>
             <label className="neu-switch-row">
-              <span>开启系统原生课前通知提醒</span>
+              <span>允许发送系统原生课前通知</span>
               <NeumorphicSwitch
                 checked={reminder.enableSystemNotification}
                 onChange={async (checked) => {
@@ -1323,6 +1317,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               />
             </label>
           </div>
+          </div>
 
           <div
             className="muted-text"
@@ -1335,7 +1330,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               marginBottom: 12,
             }}
           >
-            严格仅在你上方手动设定的「提前 {reminder.leadMinutes} 分钟」窗口内才发出课前提醒，当天课程结束后与夜间绝不弹出「明天十几小时后上课」打扰休息。后台通知仅使用系统原生实况协议；若手机限制了厂商实况白名单，点击下方「同步到系统日历」即可通过自带日历原生触发 {systemIslandName}！
+            严格仅在你上方手动设定的「提前 {reminder.leadMinutes} 分钟」窗口内才发出课前提醒，当天课程结束后与夜间绝不弹出「明天十几小时后上课」打扰休息。后台通知仅使用系统原生实况协议；若手机限制了厂商实况白名单，点击下方「同步到系统日历」即可通过自带日历原生触发{systemIslandName}！
           </div>
 
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -1344,7 +1339,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               className="btn btn-primary btn-sm"
               onClick={handleSyncToSystemCalendar}
             >
-              <Calendar size={13} /> 一键同步课表与考试到系统日历（触发 {systemIslandName}）
+              <Calendar size={13} /> 一键同步课表与考试到系统日历（触发{systemIslandName}）
             </button>
 
             {nativeAndroid && (
@@ -1367,6 +1362,23 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   }}
                 >
                   {permStatus.notificationsGranted ? '✓ 系统通知已开启' : '授权系统通知'}
+                </button>
+
+                <button
+                  type="button"
+                  className={`btn btn-sm ${
+                    permStatus.canScheduleExact ? 'btn-outline' : 'btn-soft'
+                  }`}
+                  onClick={async () => {
+                    if (permStatus.canScheduleExact) {
+                      onNotify('✓ 精确闹钟权限已开启，课前提醒将准点触发');
+                      return;
+                    }
+                    await openSystemExactAlarmSettings();
+                    onNotify('请在系统页开启「闹钟和提醒」权限，确保课前准点提醒不被延迟');
+                  }}
+                >
+                  {permStatus.canScheduleExact ? '✓ 精确闹钟已开启' : '开启精确闹钟（防延迟）'}
                 </button>
 
                 <button
@@ -1413,7 +1425,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   type="date"
                   className="form-input"
                   value={settings.semesterStartMonday}
-                  onChange={(e) => onUpdateSettings({ semesterStartMonday: e.target.value })}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    if (!raw) return;
+                    const [yy, mm, dd] = raw.split('-').map(Number);
+                    const picked = new Date(yy, (mm || 1) - 1, dd || 1);
+                    const isoDay = picked.getDay() === 0 ? 7 : picked.getDay();
+                    if (isoDay !== 1) {
+                      const mon = new Date(picked.getFullYear(), picked.getMonth(), picked.getDate() - (isoDay - 1));
+                      const aligned = `${mon.getFullYear()}-${String(mon.getMonth() + 1).padStart(2, '0')}-${String(mon.getDate()).padStart(2, '0')}`;
+                      onUpdateSettings({ semesterStartMonday: aligned });
+                      onNotify(`已自动对齐至该周周一：${aligned}`);
+                    } else {
+                      onUpdateSettings({ semesterStartMonday: raw });
+                    }
+                  }}
                 />
               </div>
               <div className="form-group">
@@ -1541,7 +1567,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <div>
                   <div style={{ fontSize: 13, fontWeight: 700 }}>苹果 iPhone / iPad</div>
                   <div className="muted-text" style={{ fontSize: 11.5 }}>
-                    Safari 打开在线版点击底部「分享 → 添加到主屏幕」免签直装，或下载 `.ipa` 自签 / TestFlight
+                    Safari 打开在线版点击底部「分享 → 添加到主屏幕」免签直装，或下载 IPA 安装包自签 / TestFlight
                   </div>
                 </div>
               </div>
@@ -1549,7 +1575,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <div>
                   <div style={{ fontSize: 13, fontWeight: 700 }}>华为鸿蒙 HarmonyOS</div>
                   <div className="muted-text" style={{ fontSize: 11.5 }}>
-                    鸿蒙 4.2 及以下直装 `.apk`；纯血鸿蒙 5.0+ 用华为浏览器添加到桌面离线运行，或使用鸿蒙工程编译 `.hap` 万能卡片
+                    鸿蒙 4.2 及以下直装 APK；纯血鸿蒙 5.0+ 用华为浏览器添加到桌面离线运行，或使用鸿蒙工程编译 HAP 万能卡片
                   </div>
                 </div>
               </div>
@@ -1557,7 +1583,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <div>
                   <div style={{ fontSize: 13, fontWeight: 700 }}>Android 全机型</div>
                   <div className="muted-text" style={{ fontSize: 11.5 }}>
-                    永久签名版 `.apk`，支持后续版本直接覆盖升级保留课表与考试安排；跨端切换可用「导入页 → 复制全量备份码」
+                    永久签名版 APK，支持后续版本直接覆盖升级保留课表与考试安排；跨端切换可用「导入页 → 复制全量备份码」
                   </div>
                 </div>
               </div>

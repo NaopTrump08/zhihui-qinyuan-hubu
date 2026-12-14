@@ -939,6 +939,13 @@ export function exportToIcs(
     ? new Date(Number(parsed[1]), Number(parsed[2]) - 1, Number(parsed[3]))
     : new Date();
 
+  const escapeIcsText = (text: string): string =>
+    (text || '')
+      .replace(/\\/g, '\\\\')
+      .replace(/;/g, '\\;')
+      .replace(/,/g, '\\,')
+      .replace(/\r?\n/g, '\\n');
+
   const lines: string[] = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
@@ -946,14 +953,26 @@ export function exportToIcs(
     'CALSCALE:GREGORIAN',
     'X-WR-CALNAME:湖北大学琴园课表',
     'X-WR-TIMEZONE:Asia/Shanghai',
+    'BEGIN:VTIMEZONE',
+    'TZID:Asia/Shanghai',
+    'BEGIN:STANDARD',
+    'DTSTART:19700101T000000',
+    'TZOFFSETFROM:+0800',
+    'TZOFFSETTO:+0800',
+    'TZNAME:CST',
+    'END:STANDARD',
+    'END:VTIMEZONE',
   ];
 
   const sectionMap = new Map(bellSchedule.map((p) => [p.section, p]));
+  const lastBell = bellSchedule[bellSchedule.length - 1];
   const clampedLead = Math.max(0, Math.min(120, Math.round(reminderMinutes)));
 
   for (const course of courses) {
-    const startBell = sectionMap.get(course.startSection);
-    const endBell = sectionMap.get(course.endSection);
+    const startBell = sectionMap.get(course.startSection) || bellSchedule[0];
+    const endBell =
+      sectionMap.get(course.endSection) ||
+      (lastBell && course.endSection > lastBell.section ? lastBell : startBell || lastBell);
     const startTime = startBell?.startTime || '08:00';
     const endTime = endBell?.endTime || '09:40';
 
@@ -968,15 +987,15 @@ export function exportToIcs(
         `UID:${course.id}-w${week}@qinyuan.hubu.edu.cn`,
         `DTSTART;TZID=Asia/Shanghai:${dtStart}`,
         `DTEND;TZID=Asia/Shanghai:${dtEnd}`,
-        `SUMMARY:${course.name}`,
-        `LOCATION:${course.location}`,
-        `DESCRIPTION:任课教师：${course.teacher}（第${week}周 · 第${course.startSection}-${course.endSection}节）`,
+        `SUMMARY:${escapeIcsText(course.name)}`,
+        `LOCATION:${escapeIcsText(course.location)}`,
+        `DESCRIPTION:${escapeIcsText(`任课教师：${course.teacher}（第${week}周 · 第${course.startSection}-${course.endSection}节）`)}`,
       );
       if (clampedLead > 0) {
         lines.push(
           'BEGIN:VALARM',
           'ACTION:DISPLAY',
-          `DESCRIPTION:还有 ${clampedLead} 分钟上课：${course.name}（${course.location}）`,
+          `DESCRIPTION:${escapeIcsText(`还有 ${clampedLead} 分钟上课：${course.name}（${course.location}）`)}`,
           `TRIGGER:-PT${clampedLead}M`,
           'END:VALARM',
         );

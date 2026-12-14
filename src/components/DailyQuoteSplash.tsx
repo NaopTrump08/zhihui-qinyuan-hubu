@@ -5,6 +5,13 @@ interface DailyQuoteSplashProps {
   enabled: boolean;
   durationSec?: number;
   isDarkSurface?: boolean;
+  onVisibilityChange?: (visible: boolean) => void;
+}
+
+declare global {
+  interface Window {
+    __qinyuanDismissSplash?: () => boolean;
+  }
 }
 
 // 仅在 App 每次冷启动时展示一次；切后台再回前台或切换 Tab 绝不重复弹出
@@ -14,6 +21,7 @@ export const DailyQuoteSplash: React.FC<DailyQuoteSplashProps> = ({
   enabled,
   durationSec = 3.2,
   isDarkSurface = false,
+  onVisibilityChange,
 }) => {
   const safeDurationMs = Math.max(1600, Math.min(6000, Math.round(durationSec * 1000)));
   const [phase, setPhase] = useState<'visible' | 'fading' | 'hidden'>(() => {
@@ -38,6 +46,24 @@ export const DailyQuoteSplash: React.FC<DailyQuoteSplashProps> = ({
     }
     setPhase('hidden');
   }, []);
+
+  useEffect(() => {
+    const isVisible = phase !== 'hidden';
+    onVisibilityChange?.(isVisible);
+    if (isVisible) {
+      window.__qinyuanDismissSplash = () => {
+        dismissNow();
+        return true;
+      };
+    } else if (window.__qinyuanDismissSplash) {
+      delete window.__qinyuanDismissSplash;
+    }
+    return () => {
+      if (window.__qinyuanDismissSplash) {
+        delete window.__qinyuanDismissSplash;
+      }
+    };
+  }, [dismissNow, onVisibilityChange, phase]);
 
   useEffect(() => {
     if (phase !== 'visible') return undefined;

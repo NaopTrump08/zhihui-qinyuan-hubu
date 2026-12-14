@@ -82,15 +82,29 @@ function bellsForCourse(
   course: CourseItem,
   sectionMap: Map<number, BellPeriod>,
 ): { startTime: string; endTime: string; startMinutes: number; endMinutes: number } {
-  const startBell = sectionMap.get(course.startSection);
-  const endBell = sectionMap.get(course.endSection);
+  const ordered = Array.from(sectionMap.values()).sort((a, b) => a.section - b.section);
+  const firstBell = ordered[0];
+  const lastBell = ordered[ordered.length - 1];
+  const startBell =
+    sectionMap.get(course.startSection) ||
+    (course.startSection > (lastBell?.section ?? 11) ? lastBell : firstBell);
+  const endBell =
+    sectionMap.get(course.endSection) ||
+    (course.endSection > (lastBell?.section ?? 11) ? lastBell : startBell || lastBell);
+
   const startTime = startBell?.startTime || '08:00';
-  const endTime = endBell?.endTime || '09:40';
+  let endTime = endBell?.endTime || startBell?.endTime || lastBell?.endTime || '09:40';
+  const startMinutes = timeToMinutes(startTime);
+  let endMinutes = timeToMinutes(endTime);
+  if (endMinutes <= startMinutes) {
+    endMinutes = Math.min(23 * 60 + 55, startMinutes + 45);
+    endTime = `${String(Math.floor(endMinutes / 60)).padStart(2, '0')}:${String(endMinutes % 60).padStart(2, '0')}`;
+  }
   return {
     startTime,
     endTime,
-    startMinutes: timeToMinutes(startTime),
-    endMinutes: timeToMinutes(endTime),
+    startMinutes,
+    endMinutes,
   };
 }
 
@@ -224,12 +238,7 @@ export function getTodayScheduleStatus(
   const mapAndSort = (list: CourseItem[], dayOffset: number, checkTime: boolean): TimedCourseItem[] =>
     list
       .map((course) => {
-        const startBell = sectionMap.get(course.startSection);
-        const endBell = sectionMap.get(course.endSection);
-        const startTime = startBell?.startTime || '08:00';
-        const endTime = endBell?.endTime || '09:40';
-        const startMinutes = timeToMinutes(startTime);
-        const endMinutes = timeToMinutes(endTime);
+        const { startTime, endTime, startMinutes, endMinutes } = bellsForCourse(course, sectionMap);
         const minutesUntilClock = dayOffset * 1440 + startMinutes - nowMinutes;
 
         let status: TimedCourseItem['status'] = 'upcoming';

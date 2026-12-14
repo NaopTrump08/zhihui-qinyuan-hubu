@@ -266,13 +266,33 @@ describe('v1.5.4 calm reminders, default weekend hide, and literary daily quote'
 
 describe('v1.5.5 version updater comparison & quote splash pacing', () => {
   it('compares semantic versions and versionCode accurately without false positives', () => {
-    expect(compareVersions('v1.5.8', 'v1.5.7')).toBe(1);
+    expect(compareVersions('v1.6.0', 'v1.5.8')).toBe(1);
     expect(compareVersions('v1.5.5', 'v1.5.5')).toBe(0);
     expect(compareVersions('v1.5.4', 'v1.5.5')).toBe(-1);
     expect(compareVersions('v1.10.0', 'v1.5.5')).toBe(1);
-    expect(isRemoteReleaseNewer({ version: 'v1.5.9', versionCode: 28 })).toBe(true);
+    expect(isRemoteReleaseNewer({ version: 'v1.6.1', versionCode: 29 })).toBe(true);
+    expect(isRemoteReleaseNewer({ version: 'v1.6.0', versionCode: 28 })).toBe(false);
     expect(isRemoteReleaseNewer({ version: 'v1.5.8', versionCode: 27 })).toBe(false);
-    expect(isRemoteReleaseNewer({ version: 'v1.5.7', versionCode: 26 })).toBe(false);
+  });
+
+  it('clamps out-of-range section 12 on 11-period bell schedule so evening classes stay upcoming in daytime', () => {
+    const eveningCourse: CourseItem = {
+      id: 'eve-11-12',
+      name: '晚间选修课',
+      teacher: '陈老师',
+      location: '教4-301',
+      dayOfWeek: 2,
+      startSection: 11,
+      endSection: 12,
+      weeks: [15],
+      weekText: '15周',
+      color: '#0B7050',
+      source: 'manual',
+    };
+    const summary = getTodayScheduleStatus([eveningCourse], 15, 2, DEFAULT_SETTINGS.bellSchedule, 10 * 60);
+    expect(summary.todayCourses).toHaveLength(1);
+    expect(summary.todayCourses[0].status).toBe('upcoming');
+    expect(summary.todayCourses[0].endMinutes).toBeGreaterThan(summary.todayCourses[0].startMinutes);
   });
 
   it('defaults dailyQuoteDurationSec to 3.2 and preserves valid pacing options', () => {

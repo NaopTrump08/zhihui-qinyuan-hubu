@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Calendar, Clock, MapPin, Sparkles } from 'lucide-react';
 import { WIDGET_SKIN_PRESETS } from '../constants/hubuPresets';
 import type { BellPeriod, CourseItem, WidgetSettings } from '../types/schedule';
@@ -61,7 +61,14 @@ export const DesktopWidgetCard: React.FC<DesktopWidgetCardProps> = ({
   onSelectCourse,
   onExitStandalone,
 }) => {
-  const now = new Date();
+  const [now, setNow] = useState(() => new Date());
+
+  useEffect(() => {
+    if (!standalone) return undefined;
+    const timer = window.setInterval(() => setNow(new Date()), 60_000);
+    return () => window.clearInterval(timer);
+  }, [standalone]);
+
   const day = getIsoDayOfWeek(now);
   const nowMinutes = now.getHours() * 60 + now.getMinutes();
 
@@ -316,7 +323,7 @@ export const DesktopWidgetCard: React.FC<DesktopWidgetCardProps> = ({
               </div>
               <div
                 className="widget-week-grid-body"
-                style={{ gridTemplateRows: `repeat(${weekMaxSections}, 20px)` }}
+                style={{ gridTemplateRows: `repeat(${weekMaxSections}, 24px)` }}
               >
                 {Array.from({ length: weekMaxSections }, (_, sIdx) => (
                   <span

@@ -11,6 +11,8 @@ import {
 
 interface AutoUpdateBannerProps {
   onNotify: (msg: string) => void;
+  /** 开屏每日一言尚未关闭时暂缓弹出与自动忽略计时，避免被遮挡后误忽略 */
+  waitForSplash?: boolean;
 }
 
 const PROMPT_TIMEOUT_MS = 8000;
@@ -18,7 +20,10 @@ const PROMPT_TIMEOUT_MS = 8000;
 // 单次冷启动只执行一次后台检测，切页不重复请求
 let hasCheckedThisLaunch = false;
 
-export const AutoUpdateBanner: React.FC<AutoUpdateBannerProps> = ({ onNotify }) => {
+export const AutoUpdateBanner: React.FC<AutoUpdateBannerProps> = ({
+  onNotify,
+  waitForSplash = false,
+}) => {
   const [candidate, setCandidate] = useState<RemoteReleaseInfo | null>(null);
   const [fadingOut, setFadingOut] = useState(false);
   const autoIgnoreTimerRef = useRef<number | null>(null);
@@ -51,11 +56,11 @@ export const AutoUpdateBanner: React.FC<AutoUpdateBannerProps> = ({ onNotify }) 
   }, [clearTimers]);
 
   useEffect(() => {
-    if (!isAndroidNative() || hasCheckedThisLaunch) return undefined;
+    if (!isAndroidNative() || waitForSplash || hasCheckedThisLaunch) return undefined;
     hasCheckedThisLaunch = true;
 
     let cancelled = false;
-    // 延迟到开屏结束后后台静默探测，断网/超时完全静默不提示
+    // 开屏每日一言结束后再延迟 800ms 静默探测，断网/超时完全静默不提示
     const delayId = window.setTimeout(async () => {
       const latest = await fetchLatestAppRelease(3500);
       if (cancelled || !latest || !isRemoteReleaseNewer(latest)) return;
@@ -67,14 +72,14 @@ export const AutoUpdateBanner: React.FC<AutoUpdateBannerProps> = ({ onNotify }) 
           dismissAndIgnore();
         }
       }, PROMPT_TIMEOUT_MS);
-    }, 2200);
+    }, 800);
 
     return () => {
       cancelled = true;
       window.clearTimeout(delayId);
       clearTimers();
     };
-  }, [clearTimers, dismissAndIgnore]);
+  }, [clearTimers, dismissAndIgnore, waitForSplash]);
 
   const handleClickDownload = async () => {
     if (!candidate) return;

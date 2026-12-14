@@ -14,7 +14,10 @@ import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
+import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.Icon;
 import android.net.Uri;
 import android.os.Build;
@@ -56,6 +59,18 @@ import org.json.JSONObject;
 public class IslandReminderPlugin extends Plugin {
     public static final String CHANNEL_ID = "hubu_island_live_channel";
     public static final int ISLAND_NOTIFICATION_ID = 202611;
+    private BroadcastReceiver activeDownloadReceiver;
+
+    @Override
+    protected void handleOnDestroy() {
+        if (activeDownloadReceiver != null && getContext() != null) {
+            try {
+                getContext().getApplicationContext().unregisterReceiver(activeDownloadReceiver);
+            } catch (Throwable ignored) {}
+            activeDownloadReceiver = null;
+        }
+        super.handleOnDestroy();
+    }
 
     @PluginMethod
     public void requestPermission(PluginCall call) {
@@ -170,6 +185,12 @@ public class IslandReminderPlugin extends Plugin {
                 final long downloadId = dm.enqueue(req);
                 started = true;
 
+                if (activeDownloadReceiver != null) {
+                    try {
+                        appCtx.unregisterReceiver(activeDownloadReceiver);
+                    } catch (Throwable ignored) {}
+                    activeDownloadReceiver = null;
+                }
                 BroadcastReceiver receiver = new BroadcastReceiver() {
                     @Override
                     public void onReceive(Context context, Intent intent) {
@@ -178,6 +199,9 @@ public class IslandReminderPlugin extends Plugin {
                         try {
                             appCtx.unregisterReceiver(this);
                         } catch (Throwable ignored) {}
+                        if (activeDownloadReceiver == this) {
+                            activeDownloadReceiver = null;
+                        }
 
                         boolean ok = false;
                         try {
@@ -197,6 +221,7 @@ public class IslandReminderPlugin extends Plugin {
                         }
                     }
                 };
+                activeDownloadReceiver = receiver;
                 IntentFilter filter = new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE);
                 ContextCompat.registerReceiver(
                     appCtx,
@@ -228,12 +253,42 @@ public class IslandReminderPlugin extends Plugin {
 
     private static void launchApkInstaller(Context ctx, File apkFile) {
         try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                && !ctx.getPackageManager().canRequestPackageInstalls()) {
+                Intent perm = new Intent(
+                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:" + ctx.getPackageName())
+                );
+                perm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                ctx.startActivity(perm);
+                return;
+            }
             Uri apkUri = FileProvider.getUriForFile(ctx, ctx.getPackageName() + ".fileprovider", apkFile);
             Intent install = new Intent(Intent.ACTION_VIEW);
             install.setDataAndType(apkUri, "application/vnd.android.package-archive");
             install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
             ctx.startActivity(install);
         } catch (Throwable ignored) {}
+    }
+
+    @PluginMethod
+    public void openExactAlarmSettings(PluginCall call) {
+        Context ctx = getContext();
+        boolean opened = false;
+        if (ctx != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            try {
+                Intent intent = new Intent(
+                    Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                    Uri.parse("package:" + ctx.getPackageName())
+                );
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                ctx.startActivity(intent);
+                opened = true;
+            } catch (Throwable ignored) {}
+        }
+        JSObject ret = new JSObject();
+        ret.put("opened", opened);
+        call.resolve(ret);
     }
 
     @PluginMethod
@@ -823,6 +878,24 @@ public class IslandReminderPlugin extends Plugin {
         }
     }
 
+    private static Bitmap loadLauncherBitmap(Context ctx) {
+        try {
+            Bitmap bmp = BitmapFactory.decodeResource(ctx.getResources(), R.mipmap.ic_launcher);
+            if (bmp != null) return bmp;
+            Drawable d = ContextCompat.getDrawable(ctx, R.mipmap.ic_launcher);
+            if (d == null) return null;
+            int w = Math.max(96, d.getIntrinsicWidth());
+            int h = Math.max(96, d.getIntrinsicHeight());
+            Bitmap out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            Canvas c = new Canvas(out);
+            d.setBounds(0, 0, w, h);
+            d.draw(c);
+            return out;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
     public static Notification buildIslandNotification(
         Context ctx,
         String title,
@@ -891,10 +964,11 @@ public class IslandReminderPlugin extends Plugin {
         );
 
         // Android 16+ (API 36+, OriginOS 6 / HyperOS 3 / ColorOS 16): 原生 Promoted Live Updates + ProgressStyle
+        Bitmap largeLauncherIcon = loadLauncherBitmap(ctx);
         if (Build.VERSION.SDK_INT >= 36) {
             Notification.Builder b36 = new Notification.Builder(ctx, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_qinyuan)
-                .setLargeIcon(BitmapFactory.decodeResource(ctx.getResources(), R.mipmap.ic_launcher))
+                .setLargeIcon(largeLauncherIcon)
                 .setContentTitle(compactTitle)
                 .setContentText(subtitle)
                 .setSubText(subBadge)
@@ -936,7 +1010,7 @@ public class IslandReminderPlugin extends Plugin {
 
         NotificationCompat.Builder builder = new NotificationCompat.Builder(ctx, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_qinyuan)
-            .setLargeIcon(BitmapFactory.decodeResource(ctx.getResources(), R.mipmap.ic_launcher))
+            .setLargeIcon(largeLauncherIcon)
             .setContentTitle(compactTitle)
             .setContentText(subtitle)
             .setSubText(subBadge)

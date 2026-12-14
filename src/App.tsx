@@ -38,6 +38,7 @@ import { isNativeAndroidApp, openQinyuanNativePortal } from './native/qinyuanBri
 import { syncNativeDesktopWidget } from './native/widgetBridge';
 import type { CourseItem, DayOfWeek, ExamItem, TabKey } from './types/schedule';
 import { parseExamSchedule } from './utils/examParser';
+import { parseHubuHtmlTimetable } from './utils/timetableParser';
 import { calculateCurrentWeek } from './utils/weekParser';
 
 declare global {
@@ -83,6 +84,8 @@ export function App() {
     removeCustomShortcut,
     exportFullBackupCode,
     restoreFullBackup,
+    storageWarning,
+    clearStorageWarning,
   } = useScheduleStore();
 
   const [standaloneWidgetMode, setStandaloneWidgetMode] = useState<boolean>(() => {
@@ -93,9 +96,32 @@ export function App() {
   const [activeTab, setActiveTab] = useState<TabKey>('week');
   const [settingsSection, setSettingsSection] = useState<SettingsSection>('root');
   const [pageDirection, setPageDirection] = useState<'left' | 'right' | 'none'>('none');
+  const [splashVisible, setSplashVisible] = useState<boolean>(() =>
+    Boolean(state.settings.showDailyQuoteSplash ?? true),
+  );
+  const [todayKey, setTodayKey] = useState<string>(() => new Date().toDateString());
   const prevTabRef = useRef<TabKey>('week');
-  const tabHistoryRef = useRef<TabKey[]>([]);
+  const returnTabRef = useRef<TabKey | null>(null);
   const lastBackPressRef = useRef<number>(0);
+
+  // 跨午夜 / 跨周一从后台唤醒时自动刷新当前教学周，避免 singleTask 常驻导致周次卡死上周
+  useEffect(() => {
+    const syncDay = () => {
+      const next = new Date().toDateString();
+      setTodayKey((prev) => (prev === next ? prev : next));
+    };
+    const timer = window.setInterval(syncDay, 60_000);
+    const onVis = () => {
+      if (document.visibilityState === 'visible') syncDay();
+    };
+    window.addEventListener('focus', syncDay);
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', syncDay);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, []);
 
   const currentWeek = useMemo(
     () =>
@@ -104,7 +130,7 @@ export function App() {
         new Date(),
         state.settings.maxWeeks,
       ),
-    [state.settings.semesterStartMonday, state.settings.maxWeeks],
+    [state.settings.semesterStartMonday, state.settings.maxWeeks, todayKey],
   );
   const [selectedWeek, setSelectedWeek] = useState<number>(currentWeek);
   const [modalCourse, setModalCourse] = useState<Partial<CourseItem> | null>(null);
@@ -183,19 +209,17 @@ export function App() {
   ]);
 
   const switchTab = useCallback(
-    (nextTab: TabKey, recordHistory = true) => {
+    (nextTab: TabKey, returnToOrigin = false) => {
       if (nextTab === prevTabRef.current) {
         if (nextTab === 'settings') {
           setSettingsSection('root');
         }
         return;
       }
-      if (recordHistory) {
-        const stack = tabHistoryRef.current;
-        if (stack[stack.length - 1] !== prevTabRef.current) {
-          stack.push(prevTabRef.current);
-          if (stack.length > 12) stack.shift();
-        }
+      if (returnToOrigin) {
+        returnTabRef.current = prevTabRef.current;
+      } else {
+        returnTabRef.current = null;
       }
       const dock = state.settings.dockTabs;
       const prevIdx = dock.includes(prevTabRef.current)
@@ -204,7 +228,7 @@ export function App() {
       const nextIdx = dock.includes(nextTab)
         ? dock.indexOf(nextTab)
         : TAB_ORDER_ALL.indexOf(nextTab);
-      setPageDirection(recordHistory ? (nextIdx >= prevIdx ? 'right' : 'left') : 'left');
+      setPageDirection(nextIdx >= prevIdx ? 'right' : 'left');
       prevTabRef.current = nextTab;
       if (nextTab !== 'settings') {
         setSettingsSection('root');
@@ -225,9 +249,23 @@ export function App() {
     [],
   );
 
-  // Android 手势导航 / 返回键完整多级返回栈（先关弹窗 → 退二级设置页 → 回上一标签页 → 课表首页双击退出）
+  useEffect(() => {
+    if (storageWarning) {
+      notify(storageWarning, { durationMs: 5000 });
+      clearStorageWarning();
+    }
+  }, [clearStorageWarning, notify, storageWarning]);
+
+  // Android 手势导航 / 返回键清晰层级返回栈（开屏/局部弹窗 → 弹窗 → 跨页直达返回原页 / 二级设置页 → 回课表首页 → 双击退出）
   useEffect(() => {
     window.__qinyuanHandleBack = (): 'handled' | 'exit' => {
+      if (window.__qinyuanDismissSplash?.()) {
+        return 'handled';
+      }
+      const w = window as unknown as { __qinyuanDismissLocalModal?: () => boolean };
+      if (w.__qinyuanDismissLocalModal?.()) {
+        return 'handled';
+      }
       if (modalCourse) {
         setModalCourse(null);
         return 'handled';
@@ -248,13 +286,21 @@ export function App() {
         return 'handled';
       }
       if (activeTab === 'settings' && settingsSection !== 'root') {
+        if (returnTabRef.current) {
+          const origin = returnTabRef.current;
+          returnTabRef.current = null;
+          setSettingsSection('root');
+          switchTab(origin, false);
+          return 'handled';
+        }
         setSettingsSection('root');
         window.scrollTo({ top: 0, behavior: 'auto' });
         return 'handled';
       }
-      if (tabHistoryRef.current.length > 0) {
-        const prev = tabHistoryRef.current.pop()!;
-        switchTab(prev, false);
+      if (returnTabRef.current) {
+        const origin = returnTabRef.current;
+        returnTabRef.current = null;
+        switchTab(origin, false);
         return 'handled';
       }
       if (activeTab !== 'week') {
@@ -282,6 +328,36 @@ export function App() {
     switchTab,
     notify,
   ]);
+
+  const handleOpenCoursePortal = useCallback(async () => {
+    const courseShortcut =
+      HUBU_OFFICIAL_SHORTCUTS.find((s) => s.id === 'jwxt-timetable') || HUBU_OFFICIAL_SHORTCUTS[1];
+    if (isNativeAndroidApp()) {
+      try {
+        const res = await openQinyuanNativePortal({
+          url: courseShortcut.url,
+          title: courseShortcut.title,
+          isCourseEntry: true,
+          isExamEntry: false,
+        });
+        if (res.extractedPayload) {
+          const parsed = parseHubuHtmlTimetable(res.extractedPayload, 'portal');
+          if (parsed.length > 0) {
+            replaceCourses(parsed);
+            notify(`成功从强智教务提取并导入 ${parsed.length} 门课程！`);
+            switchTab('week');
+          } else {
+            notify('未在当前页检测到课表表格，请打开「个人课表查询」后再点提取。');
+          }
+        }
+      } catch (err) {
+        notify(`打开教务课表页面失败：${String(err)}`);
+      }
+      return;
+    }
+    window.open(courseShortcut.url, '_blank', 'noopener,noreferrer');
+    notify('已在新窗口打开强智教务课表页，全选复制表格后回到此处粘贴即可导入！');
+  }, [notify, replaceCourses, switchTab]);
 
   const handleOpenExamPortal = useCallback(async () => {
     const examShortcut =
@@ -428,12 +504,17 @@ export function App() {
   };
 
   const handleCreateAtSlot = (dayOfWeek: DayOfWeek, startSection: number) => {
+    const maxSec = Math.max(
+      1,
+      state.settings.bellSchedule.reduce((m, b) => Math.max(m, b.section), state.settings.bellSchedule.length || 11),
+    );
+    const safeStart = Math.max(1, Math.min(maxSec, startSection));
     setModalSiblings([]);
     setModalCourse({
       dayOfWeek,
-      startSection,
-      endSection: Math.min(12, startSection + 1),
-      weeks: Array.from({ length: 16 }, (_, i) => i + 1),
+      startSection: safeStart,
+      endSection: Math.min(maxSec, safeStart + 1),
+      weeks: Array.from({ length: Math.min(16, state.settings.maxWeeks) }, (_, i) => i + 1),
       color: COURSE_COLOR_PALETTE[state.courses.length % COURSE_COLOR_PALETTE.length],
     });
   };
@@ -532,9 +613,10 @@ export function App() {
         enabled={state.settings.showDailyQuoteSplash ?? true}
         durationSec={state.settings.dailyQuoteDurationSec ?? 3.2}
         isDarkSurface={isDarkSurface}
+        onVisibilityChange={setSplashVisible}
       />
 
-      <AutoUpdateBanner onNotify={notify} />
+      <AutoUpdateBanner onNotify={notify} waitForSplash={splashVisible} />
 
       {/* 光学背景舞台 + 课表预设画廊 / 自定义壁纸 */}
       <div
@@ -593,7 +675,7 @@ export function App() {
               onSelectCourse={(c) => handleSelectCourse(c)}
               onSelectExam={(ex) => setModalExam(ex)}
               onAddExam={() => setModalExam({})}
-              onGoToImportExams={() => switchTab('import')}
+              onGoToImportExams={() => switchTab('import', true)}
               onGoToPortal={() => switchTab('portal')}
               onLoadDemo={() => {
                 loadDemoSchedule();
@@ -634,11 +716,16 @@ export function App() {
               onEditBellSchedule={() => setBellModalOpen(true)}
               onOpenWallpaper={() => {
                 setSettingsSection('appearance');
-                switchTab('settings');
+                switchTab('settings', true);
               }}
               onOpenImport={
-                dockTabs.includes('import') ? undefined : () => switchTab('import')
+                dockTabs.includes('import') ? undefined : () => switchTab('import', true)
               }
+              onOpenPortal={() => switchTab('portal')}
+              onLoadDemo={() => {
+                loadDemoSchedule();
+                notify('已载入湖北大学示例课表');
+              }}
               onMoveCourse={handleMoveCourse}
             />
           )}
@@ -686,7 +773,17 @@ export function App() {
               }}
               onAddExamManual={() => setModalExam({})}
               onClearAllExams={clearAllExams}
+              onOpenCoursePortal={handleOpenCoursePortal}
               onOpenExamPortal={handleOpenExamPortal}
+              onBack={
+                !dockTabs.includes('import') || returnTabRef.current
+                  ? () => {
+                      const target = returnTabRef.current || 'settings';
+                      returnTabRef.current = null;
+                      switchTab(target, false);
+                    }
+                  : undefined
+              }
               onLoadDemo={() => {
                 loadDemoSchedule();
                 notify('已载入湖北大学示例课表');
@@ -708,7 +805,7 @@ export function App() {
               activeSection={settingsSection}
               onChangeSection={setSettingsSection}
               onUpdateSettings={updateSettings}
-              onOpenImport={() => switchTab('import')}
+              onOpenImport={() => switchTab('import', true)}
               onOpenStandaloneWidget={() => setStandaloneWidgetMode(true)}
               onNotify={notify}
             />
@@ -731,6 +828,7 @@ export function App() {
 
       {modalCourse && (
         <CourseModal
+          key={modalCourse.id || 'new-course'}
           initialCourse={modalCourse}
           slotSiblings={modalSiblings}
           maxWeeks={state.settings.maxWeeks}
@@ -742,7 +840,12 @@ export function App() {
           onSave={(saved) => {
             upsertCourse(saved);
             setModalCourse(null);
-            notify(`已保存课程：${saved.name}`);
+            if (saved.dayOfWeek >= 6 && !state.settings.showWeekend) {
+              updateSettings({ showWeekend: true });
+              notify(`已保存课程「${saved.name}」，并自动展开周末列以显示该课程`);
+            } else {
+              notify(`已保存课程：${saved.name}`);
+            }
           }}
           onDelete={(id) => {
             deleteCourse(id);
@@ -782,6 +885,7 @@ export function App() {
                 type="button"
                 className="btn btn-outline btn-sm"
                 onClick={() => setBellModalOpen(false)}
+                aria-label="关闭作息与课时设置"
               >
                 <X size={15} />
               </button>

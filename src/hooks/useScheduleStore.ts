@@ -15,6 +15,7 @@ import type {
   TabKey,
 } from '../types/schedule';
 import { deduplicateAndSortExams } from '../utils/examParser';
+import { APP_VERSION } from '../utils/appUpdater';
 
 export function normalizeSurfaceMaterial(mat?: string): SurfaceMaterial {
   return mat === 'acrylic' ? 'acrylic' : 'liquid-glass';
@@ -40,6 +41,8 @@ function normalizeDockTabs(tabs: unknown): TabKey[] {
 }
 
 const STORAGE_KEY = 'hubu_qinyuan_schedule_v1';
+const STORAGE_APP_BG_KEY = 'hubu_qinyuan_bg_image_v1';
+const STORAGE_WIDGET_BG_KEY = 'hubu_qinyuan_widget_bg_v1';
 const BACKUP_PREFIX = 'QINYUAN_BACKUP_V1:';
 
 const INITIAL_STATE: ScheduleStoreState = {
@@ -104,7 +107,7 @@ export function normalizeScheduleState(
         syncStyleToDesktop:
           typeof parsed.settings?.widget?.syncStyleToDesktop === 'boolean'
             ? parsed.settings.widget.syncStyleToDesktop
-            : true,
+            : false,
       },
       backgroundImage: parsed.settings?.backgroundImage ?? fallbackBg?.appBg,
       wallpaperPresetId:
@@ -125,7 +128,7 @@ export function normalizeScheduleState(
 export function buildFullBackupPayload(state: ScheduleStoreState): string {
   const payload = {
     app: 'zhihui-qinyuan',
-    version: '1.5.8',
+    version: APP_VERSION.replace(/^v/i, ''),
     exportedAt: new Date().toISOString(),
     courses: state.courses,
     exams: state.exams || [],
@@ -185,12 +188,78 @@ export function parseFullBackupPayload(
   }
 }
 
+function persistStateSafely(state: ScheduleStoreState): { ok: boolean; warning?: string } {
+  const appBg = state.settings.backgroundImage;
+  const widgetBg = state.settings.widget.customBgImage;
+
+  // 核心数据与高体积 base64 壁纸分离存储，确保壁纸超限绝不导致课程与考试静默丢数据
+  const slimState: ScheduleStoreState = {
+    ...state,
+    settings: {
+      ...state.settings,
+      backgroundImage: undefined,
+      widget: {
+        ...state.settings.widget,
+        customBgImage: undefined,
+      },
+    },
+  };
+
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(slimState));
+  } catch (err) {
+    console.warn('核心课表写入失败，尝试清理壁纸缓存后重试：', err);
+    try {
+      localStorage.removeItem(STORAGE_APP_BG_KEY);
+      localStorage.removeItem(STORAGE_WIDGET_BG_KEY);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(slimState));
+      return {
+        ok: true,
+        warning: '本地存储空间不足，已优先保存课程与考试数据并清理旧壁纸缓存',
+      };
+    } catch {
+      return {
+        ok: false,
+        warning: '本地存储空间已满，请先在设置中导出备份并清理自定义壁纸',
+      };
+    }
+  }
+
+  let bgWarning: string | undefined;
+  try {
+    if (appBg) {
+      localStorage.setItem(STORAGE_APP_BG_KEY, appBg);
+    } else {
+      localStorage.removeItem(STORAGE_APP_BG_KEY);
+    }
+  } catch {
+    bgWarning = '课表自定义壁纸体积过大超出存储配额，已优先保住课表数据，建议换用较小图片';
+  }
+
+  try {
+    if (widgetBg) {
+      localStorage.setItem(STORAGE_WIDGET_BG_KEY, widgetBg);
+    } else {
+      localStorage.removeItem(STORAGE_WIDGET_BG_KEY);
+    }
+  } catch {
+    bgWarning = '小组件自定义壁纸体积过大超出存储配额，已优先保住课表数据，建议换用较小图片';
+  }
+
+  return { ok: true, warning: bgWarning };
+}
+
 function loadInitialState(): ScheduleStoreState {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return INITIAL_STATE;
     const parsed = JSON.parse(raw) as Partial<ScheduleStoreState>;
-    return normalizeScheduleState(parsed);
+    const storedAppBg = localStorage.getItem(STORAGE_APP_BG_KEY) || undefined;
+    const storedWidgetBg = localStorage.getItem(STORAGE_WIDGET_BG_KEY) || undefined;
+    return normalizeScheduleState(parsed, {
+      appBg: storedAppBg,
+      widgetBg: storedWidgetBg,
+    });
   } catch {
     return INITIAL_STATE;
   }
@@ -198,12 +267,12 @@ function loadInitialState(): ScheduleStoreState {
 
 export function useScheduleStore() {
   const [state, setState] = useState<ScheduleStoreState>(loadInitialState);
+  const [storageWarning, setStorageWarning] = useState<string | null>(null);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch (err) {
-      console.warn('保存本地课表数据失败（可能壁纸图片过大）：', err);
+    const res = persistStateSafely(state);
+    if (res.warning) {
+      setStorageWarning(res.warning);
     }
   }, [state]);
 
@@ -376,11 +445,7 @@ export function useScheduleStore() {
           appBg: prev.settings.backgroundImage,
           widgetBg: prev.settings.widget.customBgImage,
         });
-        try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-        } catch {
-          // ignore
-        }
+        persistStateSafely(next);
         return next;
       });
       return {
@@ -412,5 +477,7 @@ export function useScheduleStore() {
     dismissOnboarding,
     exportFullBackupCode,
     restoreFullBackup,
+    storageWarning,
+    clearStorageWarning: useCallback(() => setStorageWarning(null), []),
   };
 }

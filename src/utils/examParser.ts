@@ -39,18 +39,25 @@ interface ParsedDateTime {
   endTime: string;
 }
 
+function isValidCalendarDate(y: number, m: number, d: number): boolean {
+  if (m < 1 || m > 12 || d < 1 || d > 31) return false;
+  const dt = new Date(y, m - 1, d);
+  return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d;
+}
+
 /**
  * 解析各类教务系统与通知中的考试日期与时间段：
  * - "2026-12-28 08:30~10:30"
  * - "2026-12-28(08:30-10:30)"
  * - "2026年12月28日 14:00至16:00"
  * - "2026/12/28 09:00-11:00"
- * - "12月28日 08:30-10:30"（自动补齐当前/临近年份）
+ * - "12月28日 08:30-10:30"（自动补齐当前/临近年份，跨年 12 月导入 1 月考试自动推至次年）
  */
 export function parseExamDateTimeText(
   raw: string,
   fallbackDateRaw?: string,
   referenceYear = new Date().getFullYear(),
+  referenceNow = new Date(),
 ): ParsedDateTime | null {
   const combined = `${fallbackDateRaw || ''} ${raw || ''}`
     .replace(/\u00a0/g, ' ')
@@ -68,7 +75,7 @@ export function parseExamDateTimeText(
     const y = Number(fullDateMatch[1]);
     const m = Number(fullDateMatch[2]);
     const d = Number(fullDateMatch[3]);
-    if (m >= 1 && m <= 12 && d >= 1 && d <= 31) {
+    if (isValidCalendarDate(y, m, d)) {
       examDate = `${y}-${pad2(m)}-${pad2(d)}`;
     }
   } else {
@@ -76,8 +83,13 @@ export function parseExamDateTimeText(
     if (shortDateMatch) {
       const m = Number(shortDateMatch[1]);
       const d = Number(shortDateMatch[2]);
-      if (m >= 1 && m <= 12 && d >= 1 && d <= 31) {
-        examDate = `${referenceYear}-${pad2(m)}-${pad2(d)}`;
+      let inferredYear = referenceYear;
+      // 跨年学期保护：若当前在 10-12 月而导入 1-3 月的无年份考试，自动归入次年
+      if (referenceNow.getMonth() >= 9 && m <= 3) {
+        inferredYear = referenceYear + 1;
+      }
+      if (isValidCalendarDate(inferredYear, m, d)) {
+        examDate = `${inferredYear}-${pad2(m)}-${pad2(d)}`;
       }
     }
   }
@@ -327,10 +339,15 @@ function parseExamsFromPlainText(text: string, source: ExamItem['source']): Exam
       .replace(/\d{1,2}:\d{2}\s*(?:[~-]|至|到)\s*\d{1,2}:\d{2}/g, ' | ')
       .replace(/[()（）]/g, (m) => m);
 
-    const seatMatch = line.match(/(?:座位号?|座号|第)\s*[:：]?\s*(\d{1,3})\s*(?:号|座)?|(\d{1,3})\s*(?:号座|座)/);
+    const seatPattern = /(?:座位号?|座号|第)\s*[:：]?\s*(\d{1,3})\s*(?:号座|号|座)?|(\d{1,3})\s*(?:号座|座)/;
+    const seatMatch = line.match(seatPattern);
     const seatNumber = seatMatch ? (seatMatch[1] || seatMatch[2]) : undefined;
 
-    const tokens = stripped
+    const strippedWithoutSeat = seatMatch
+      ? stripped.replace(new RegExp(seatPattern.source, 'g'), ' | ')
+      : stripped;
+
+    const tokens = strippedWithoutSeat
       .split(/[\t|,，]+|\s{2,}/)
       .map((t) => t.replace(/^\d+[.、]\s*/, '').trim())
       .filter((t) => t.length >= 2 && !/^(周[一二三四五六日天]|星期[一二三四五六日天]|第\d+周)$/.test(t));
@@ -342,12 +359,17 @@ function parseExamsFromPlainText(text: string, source: ExamItem['source']): Exam
     for (let i = 1; i < tokens.length; i += 1) {
       const tk = tokens[i];
       if (/(教\d|楼|室|馆|场|区|栋|\d{3,4}|机房|考场)/.test(tk)) {
-        location = tk.replace(/^(考场|地点|教室)[:：]?\s*/, '');
+        location = tk.replace(/^(考场|地点|教室)[:：]?\s*/, '').trim();
         break;
       }
     }
     if (location === '待定考场' && tokens.length >= 2) {
       location = tokens[1];
+    }
+    if (seatNumber) {
+      location = location
+        .replace(new RegExp(`\\s*(?:座位号?|座号|第)?\\s*[:：]?\\s*${seatNumber}\\s*(?:号座|号|座)?\\s*$`), '')
+        .trim() || '待定考场';
     }
 
     // 若首段是单纯编号（如 010203），顺延取下一段作课程名
@@ -461,8 +483,16 @@ export function getExamCountdownStatus(
   const [sh, sm] = (exam.startTime || '08:30').split(':').map(Number);
   const [eh, em] = (exam.endTime || '10:30').split(':').map(Number);
 
-  const startDt = new Date(y || now.getFullYear(), (m || 1) - 1, d || 1, sh || 8, sm || 30, 0);
-  const endDt = new Date(y || now.getFullYear(), (m || 1) - 1, d || 1, eh || 10, em || 30, 0);
+  const safeY = Number.isFinite(y) ? y : now.getFullYear();
+  const safeM = Number.isFinite(m) ? m : 1;
+  const safeD = Number.isFinite(d) ? d : 1;
+  const safeSh = Number.isFinite(sh) ? sh : 8;
+  const safeSm = Number.isFinite(sm) ? sm : 0;
+  const safeEh = Number.isFinite(eh) ? eh : 10;
+  const safeEm = Number.isFinite(em) ? em : 0;
+
+  const startDt = new Date(safeY, safeM - 1, safeD, safeSh, safeSm, 0);
+  const endDt = new Date(safeY, safeM - 1, safeD, safeEh, safeEm, 0);
 
   if (now.getTime() > endDt.getTime()) {
     return { status: 'finished', daysLeft: -1, label: '已结束' };
@@ -536,6 +566,21 @@ export function buildExamIcsEvents(exams: ExamItem[], leadMinutes = 30): string[
   return lines;
 }
 
+export function sortExamsForDisplay(exams: ExamItem[], now = new Date()): ExamItem[] {
+  return [...exams].sort((a, b) => {
+    const sa = getExamCountdownStatus(a, now).status;
+    const sb = getExamCountdownStatus(b, now).status;
+    const rank = (s: 'ongoing' | 'upcoming' | 'finished') =>
+      s === 'ongoing' ? 0 : s === 'upcoming' ? 1 : 2;
+    const diff = rank(sa) - rank(sb);
+    if (diff !== 0) return diff;
+    const ka = `${a.examDate} ${a.startTime}`;
+    const kb = `${b.examDate} ${b.startTime}`;
+    // 未考/考试中按时间升序；已结束按时间降序（最近刚考完的在前）
+    return sa === 'finished' ? kb.localeCompare(ka) : ka.localeCompare(kb);
+  });
+}
+
 export function exportExamsToIcs(exams: ExamItem[], leadMinutes = 30): string {
   const events = buildExamIcsEvents(exams, leadMinutes);
   return [
@@ -545,6 +590,15 @@ export function exportExamsToIcs(exams: ExamItem[], leadMinutes = 30): string {
     'CALSCALE:GREGORIAN',
     'X-WR-CALNAME:智慧琴园期末考试安排',
     'X-WR-TIMEZONE:Asia/Shanghai',
+    'BEGIN:VTIMEZONE',
+    'TZID:Asia/Shanghai',
+    'BEGIN:STANDARD',
+    'DTSTART:19700101T000000',
+    'TZOFFSETFROM:+0800',
+    'TZOFFSETTO:+0800',
+    'TZNAME:CST',
+    'END:STANDARD',
+    'END:VTIMEZONE',
     ...events,
     'END:VCALENDAR',
   ].join('\r\n');

@@ -4,6 +4,7 @@ import {
   getExamCountdownStatus,
   parseExamDateTimeText,
   parseExamSchedule,
+  sortExamsForDisplay,
 } from '../examParser';
 
 describe('examParser — 湖北大学强智教务与公共课期末考核安排解析', () => {
@@ -109,7 +110,34 @@ describe('examParser — 湖北大学强智教务与公共课期末考核安排�
 
     const ics = exportExamsToIcs([exam], 30);
     expect(ics).toContain('BEGIN:VCALENDAR');
+    expect(ics).toContain('BEGIN:VTIMEZONE');
     expect(ics).toContain('SUMMARY:【考试】线性代数');
     expect(ics).toContain('TRIGGER:-PT30M');
+  });
+
+  it('v1.6.0 fixes: exact :00 exam countdowns, no duplicate seat in location, cross-year short date & display sort', () => {
+    // 1. 整点开考/结束时间（:00）不得偏移 +30 分钟
+    const sharpExam = parseExamSchedule('高等数学A(上) 2026-12-28 14:00-16:00 教3-105 18座', 'text')[0];
+    expect(sharpExam.location).toBe('教3-105');
+    expect(sharpExam.seatNumber).toBe('18');
+
+    const at1415 = getExamCountdownStatus(sharpExam, new Date(2026, 11, 28, 14, 15, 0));
+    expect(at1415.status).toBe('ongoing');
+    expect(at1415.label).toContain('考试中');
+
+    const at1605 = getExamCountdownStatus(sharpExam, new Date(2026, 11, 28, 16, 5, 0));
+    expect(at1605.status).toBe('finished');
+
+    // 2. 12月导入无年份「1月5日」自动归入次年，且拒绝非法日期 2026-02-31
+    const decNow = new Date(2026, 11, 14, 10, 0, 0);
+    const janCross = parseExamDateTimeText('1月5日 09:00-11:00', undefined, 2026, decNow);
+    expect(janCross?.examDate).toBe('2027-01-05');
+    expect(parseExamDateTimeText('2026-02-31 09:00-11:00')).toBeNull();
+
+    // 3. 展示排序将进行中/未考排在已结束前面
+    const pastExam = parseExamSchedule('离散数学 2026-12-10 09:00-11:00 教2-101', 'text')[0];
+    const sorted = sortExamsForDisplay([pastExam, sharpExam], new Date(2026, 11, 14, 12, 0, 0));
+    expect(sorted[0].courseName).toBe('高等数学A(上)');
+    expect(sorted[1].courseName).toBe('离散数学');
   });
 });

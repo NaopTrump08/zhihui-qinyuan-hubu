@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Trash2, X } from 'lucide-react';
 import { COURSE_COLOR_PALETTE } from '../constants/hubuPresets';
 import type { BellPeriod, CourseItem, DayOfWeek } from '../types/schedule';
@@ -60,6 +60,29 @@ export const CourseModal: React.FC<CourseModalProps> = ({
   );
   const [color, setColor] = useState(initialCourse?.color || COURSE_COLOR_PALETTE[0]);
   const [note, setNote] = useState(initialCourse?.note || '');
+  const [weekError, setWeekError] = useState('');
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  // 同格切换重课时同步表单状态，避免误覆盖另一门课程
+  useEffect(() => {
+    const start = initialCourse?.startSection || 1;
+    const end = initialCourse?.endSection || Math.min(scheduleMax, start + 1);
+    setName(initialCourse?.name || '');
+    setTeacher(initialCourse?.teacher || '');
+    setLocation(initialCourse?.location || '');
+    setDayOfWeek(initialCourse?.dayOfWeek || 1);
+    setStartSection(start);
+    setEndSection(Math.max(start, Math.min(Math.max(scheduleMax, end), end)));
+    setWeeks(
+      initialCourse?.weeks && initialCourse.weeks.length > 0
+        ? initialCourse.weeks
+        : Array.from({ length: Math.min(16, maxWeeks) }, (_, i) => i + 1),
+    );
+    setColor(initialCourse?.color || COURSE_COLOR_PALETTE[0]);
+    setNote(initialCourse?.note || '');
+    setWeekError('');
+    setConfirmDelete(false);
+  }, [initialCourse, maxWeeks, scheduleMax]);
 
   const normStart = Math.max(1, Math.min(maxSection, startSection));
   const normEnd = Math.max(normStart, Math.min(maxSection, endSection));
@@ -69,12 +92,14 @@ export const CourseModal: React.FC<CourseModalProps> = ({
     startBell && endBell ? `${startBell.startTime}-${endBell.endTime}` : '';
 
   const toggleWeek = (w: number) => {
+    setWeekError('');
     setWeeks((prev) =>
       prev.includes(w) ? prev.filter((item) => item !== w) : [...prev, w].sort((a, b) => a - b),
     );
   };
 
   const applyWeekPreset = (mode: 'all16' | 'odd' | 'even' | 'clear') => {
+    setWeekError('');
     if (mode === 'clear') {
       setWeeks([]);
       return;
@@ -88,9 +113,13 @@ export const CourseModal: React.FC<CourseModalProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
+    if (weeks.length === 0) {
+      setWeekError('请至少选择 1 个上课周次');
+      return;
+    }
     const finalStart = Math.max(1, Math.min(maxSection, startSection));
     const finalEnd = Math.max(finalStart, Math.min(maxSection, endSection));
-    const finalWeeks = weeks.length > 0 ? weeks : [1];
+    const finalWeeks = weeks;
 
     onSave({
       id: initialCourse?.id || `manual-${Date.now().toString(36)}`,
@@ -113,7 +142,7 @@ export const CourseModal: React.FC<CourseModalProps> = ({
       <div className="modal-sheet" onClick={(e) => e.stopPropagation()}>
         <div className="card-title-row" style={{ marginBottom: 12 }}>
           <h3 className="card-title">{isEditing ? '课程详情与编辑' : '新增课程'}</h3>
-          <button type="button" className="btn btn-outline btn-sm" onClick={onClose}>
+          <button type="button" className="btn btn-outline btn-sm" onClick={onClose} aria-label="关闭课程弹窗">
             <X size={15} />
           </button>
         </div>
@@ -216,16 +245,23 @@ export const CourseModal: React.FC<CourseModalProps> = ({
                   max={maxSection}
                   className="form-input"
                   value={startSection}
-                  onChange={(e) => setStartSection(Number(e.target.value))}
+                  onChange={(e) => {
+                    const nextStart = Math.max(1, Math.min(maxSection, Number(e.target.value) || 1));
+                    setStartSection(nextStart);
+                    if (endSection < nextStart) setEndSection(nextStart);
+                  }}
                 />
                 <span>-</span>
                 <input
                   type="number"
-                  min={1}
+                  min={startSection}
                   max={maxSection}
                   className="form-input"
                   value={endSection}
-                  onChange={(e) => setEndSection(Number(e.target.value))}
+                  onChange={(e) => {
+                    const nextEnd = Math.max(startSection, Math.min(maxSection, Number(e.target.value) || startSection));
+                    setEndSection(nextEnd);
+                  }}
                 />
               </div>
             </div>
@@ -260,6 +296,11 @@ export const CourseModal: React.FC<CourseModalProps> = ({
                 </button>
               ))}
             </div>
+            {weekError && (
+              <div style={{ color: '#dc2626', fontSize: 12, fontWeight: 600, marginTop: 6 }}>
+                {weekError}
+              </div>
+            )}
           </div>
 
           <div className="form-group">
@@ -269,6 +310,7 @@ export const CourseModal: React.FC<CourseModalProps> = ({
                 <button
                   key={hex}
                   type="button"
+                  aria-label={`选择课程颜色 ${hex}`}
                   onClick={() => setColor(hex)}
                   style={{
                     width: 26,
@@ -298,9 +340,15 @@ export const CourseModal: React.FC<CourseModalProps> = ({
               <button
                 type="button"
                 className="btn btn-danger"
-                onClick={() => onDelete(initialCourse.id!)}
+                onClick={() => {
+                  if (!confirmDelete) {
+                    setConfirmDelete(true);
+                    return;
+                  }
+                  onDelete(initialCourse.id!);
+                }}
               >
-                <Trash2 size={15} /> 删除
+                <Trash2 size={15} /> {confirmDelete ? '再点一次确认删除' : '删除'}
               </button>
             ) : (
               <span />

@@ -59,6 +59,7 @@ export interface IslandReminderPlugin {
   }): Promise<{ started: boolean; method?: string }>;
   openExternalUrl(options: { url: string }): Promise<{ opened: boolean }>;
   openNotificationChannelSettings(): Promise<{ opened: boolean }>;
+  openExactAlarmSettings(): Promise<{ opened: boolean }>;
   requestIgnoreBatteryOptimizations(): Promise<{ opened: boolean }>;
   openCalendarIcs(options: { icsContent: string }): Promise<{ opened: boolean }>;
   setStatusBarAppearance(options: { isDarkSurface: boolean }): Promise<void>;
@@ -167,6 +168,16 @@ export async function openSystemNotificationSettings(): Promise<boolean> {
   if (!isAndroidApp()) return false;
   try {
     const res = await IslandReminder.openNotificationChannelSettings();
+    return Boolean(res.opened);
+  } catch {
+    return false;
+  }
+}
+
+export async function openSystemExactAlarmSettings(): Promise<boolean> {
+  if (!isAndroidApp()) return false;
+  try {
+    const res = await IslandReminder.openExactAlarmSettings();
     return Boolean(res.opened);
   } catch {
     return false;
