@@ -1,9 +1,9 @@
 {
-  "version": "v1.6.0",
-  "versionCode": 28,
-  "apkName": "zhihui-qinyuan-v1.6.0.apk",
-  "apkUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/download/v1.6.0/zhihui-qinyuan-v1.6.0.apk",
+  "version": "v1.6.1",
+  "versionCode": 29,
+  "apkName": "zhihui-qinyuan-v1.6.1.apk",
+  "apkUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/download/v1.6.1/zhihui-qinyuan-v1.6.1.apk",
   "latestDirectUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/latest/download/zhihui-qinyuan-latest.apk",
-  "releaseUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/tag/v1.6.0",
-  "notes": "全链路深度质检大升级：修复重课切换覆盖/整点考试倒计时偏移/壁纸存储超限丢数据/晚课误判/小组件文案与圆角/WebVPN 竞态与 20+ 项交互视觉细节"
+  "releaseUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/tag/v1.6.1",
+  "notes": "Android 14 真机实测深度精修：修复每日一言开屏常驻不销毁/点击课块误触拖拽导致弹窗打不开/切页保留滚动位置/底栏电光蓝边缘色散/状态栏与吸顶栏透字遮挡/原生门户顶栏原始 URL/锁定竖屏与全量 UI 质感打磨"
 }
