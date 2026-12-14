@@ -394,8 +394,8 @@ public class QinyuanPortalPlugin extends Plugin {
             toolbar.setBackgroundColor(Color.parseColor("#0B7050"));
             toolbar.setPadding(padH, Math.round(28 * density), padH, padV);
 
-            Button backBtn = createToolbarButton("←", "#2EFFFFFF", Color.WHITE, density, 12, 5);
-            backBtn.setTextSize(15.5f);
+            Button backBtn = createToolbarButton("‹ 返回", "#2EFFFFFF", Color.WHITE, density, 10, 5);
+            backBtn.setTextSize(12.5f);
             LinearLayout.LayoutParams backLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT

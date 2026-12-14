@@ -266,13 +266,13 @@ describe('v1.5.4 calm reminders, default weekend hide, and literary daily quote'
 
 describe('v1.5.5 version updater comparison & quote splash pacing', () => {
   it('compares semantic versions and versionCode accurately without false positives', () => {
-    expect(compareVersions('v1.6.1', 'v1.6.0')).toBe(1);
+    expect(compareVersions('v1.6.2', 'v1.6.1')).toBe(1);
     expect(compareVersions('v1.5.5', 'v1.5.5')).toBe(0);
     expect(compareVersions('v1.5.4', 'v1.5.5')).toBe(-1);
     expect(compareVersions('v1.10.0', 'v1.5.5')).toBe(1);
-    expect(isRemoteReleaseNewer({ version: 'v1.6.2', versionCode: 30 })).toBe(true);
+    expect(isRemoteReleaseNewer({ version: 'v1.6.3', versionCode: 31 })).toBe(true);
+    expect(isRemoteReleaseNewer({ version: 'v1.6.2', versionCode: 30 })).toBe(false);
     expect(isRemoteReleaseNewer({ version: 'v1.6.1', versionCode: 29 })).toBe(false);
-    expect(isRemoteReleaseNewer({ version: 'v1.6.0', versionCode: 28 })).toBe(false);
   });
 
   it('clamps out-of-range section 12 on 11-period bell schedule so evening classes stay upcoming in daytime', () => {

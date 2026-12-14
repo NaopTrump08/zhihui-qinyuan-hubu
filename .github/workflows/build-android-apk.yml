@@ -42,13 +42,13 @@ jobs:
         run: |
           cat > dist/latest.json << 'EOF'
           {
-            "version": "v1.6.1",
-            "versionCode": 29,
-            "apkName": "zhihui-qinyuan-v1.6.1.apk",
-            "apkUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/download/v1.6.1/zhihui-qinyuan-v1.6.1.apk",
+            "version": "v1.6.2",
+            "versionCode": 30,
+            "apkName": "zhihui-qinyuan-v1.6.2.apk",
+            "apkUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/download/v1.6.2/zhihui-qinyuan-v1.6.2.apk",
             "latestDirectUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/latest/download/zhihui-qinyuan-latest.apk",
-            "releaseUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/tag/v1.6.1",
-            "notes": "Android 14 真机实测深度精修：修复每日一言开屏常驻不销毁/点击课块误触拖拽导致弹窗打不开/切页保留滚动位置/底栏电光蓝边缘色散/状态栏与吸顶栏透字遮挡/原生门户顶栏原始 URL/锁定竖屏与全量 UI 质感打磨"
+            "releaseUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/tag/v1.6.2",
+            "notes": "Android 14 真机实测二轮精修：根治浅色液态玻璃底栏色散/黄偏色问题（零伪影单通道弯月折射）、彻底消除外观/导入吸顶返回栏与状态栏/手势栏滚字穿透、4×3/4×4 空课表小组件严格垂直居中、内置门户返回按钮升级为清晰「‹ 返回」"
           }
           EOF
 
@@ -83,25 +83,25 @@ jobs:
 
       - name: Package Android APK and HarmonyOS project zip
         run: |
-          cp android/app/build/outputs/apk/release/app-release.apk zhihui-qinyuan-v1.6.1.apk
+          cp android/app/build/outputs/apk/release/app-release.apk zhihui-qinyuan-v1.6.2.apk
           cp android/app/build/outputs/apk/release/app-release.apk zhihui-qinyuan-latest.apk
-          zip -qr zhihui-qinyuan-harmonyos-v1.6.1.zip harmonyos
+          zip -qr zhihui-qinyuan-harmonyos-v1.6.2.zip harmonyos
 
       - name: Upload Android APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: zhihui-qinyuan-apk
           path: |
-            zhihui-qinyuan-v1.6.1.apk
+            zhihui-qinyuan-v1.6.2.apk
             zhihui-qinyuan-latest.apk
 
       - name: Upload HarmonyOS project artifact
         uses: actions/upload-artifact@v4
         with:
           name: zhihui-qinyuan-harmonyos
-          path: zhihui-qinyuan-harmonyos-v1.6.1.zip
+          path: zhihui-qinyuan-harmonyos-v1.6.2.zip
 
-  # 保留历史 Release，只创建或更新独立的 v1.6.1
+  # 保留历史 Release，只创建或更新独立的 v1.6.2
   publish-release:
     needs: [build-android]
     runs-on: ubuntu-latest
@@ -116,21 +116,21 @@ jobs:
         with:
           name: zhihui-qinyuan-harmonyos
 
-      - name: Publish GitHub Release v1.6.1
+      - name: Publish GitHub Release v1.6.2
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.6.1
-          name: 智慧琴园 v1.6.1（Android 14 真机实测深度精修 · 修复开屏不销毁/点课误触拖拽/切页滚位/电光蓝底栏与 18 项真机体验细节）
+          tag_name: v1.6.2
+          name: 智慧琴园 v1.6.2（Android 14 真机两轮全链路实测精修 · 零偏色液态玻璃底栏/吸顶栏与状态栏遮罩/小组件居中/开屏与点课全面修复）
           make_latest: "true"
           fail_on_unmatched_files: true
           body: |
-            智慧琴园 v1.6.1（基于本地 Android 14 真机模拟器全流程实测深度修复）：
-            - 关键交互 Bug 根治：修复每日一言开屏渐隐切换时定时器被提前清理导致开屏组件常驻不销毁（阻塞更新横幅与吞掉首次返回键）；将周课表长按拖拽阈值由 220ms 调整至 420ms，彻底解决真机轻点课块误入拖拽模式导致课程详情弹窗打不开的问题；切换底部标签页时自动回到页面顶部；锁定竖屏避免意外横屏破坏底栏布局
-            - 真机视觉与液态玻璃精修：修复 Android WebView 底部悬浮坞 SVG 折射色散导致的电光蓝外边缘伪影；新增顶部状态栏与底部手势栏渐变柔光遮罩，杜绝滚动内容与系统时间/电量图标重叠；设置二级页吸顶返回栏改用高可读雾化玻璃，彻底消除文字透底重影
-            - 原生门户与表单细节打磨：Android 内置浏览器顶栏智能映射页面标题（如「统一身份认证登录」「智慧后勤服务大厅」），不再裸露冗长 URL；放大返回箭头并补齐「校外 WebVPN」间距；优化选周快捷按钮高亮、皮肤圆点边框、壁纸三列防截断、空课表小组件垂直居中、移动端子菜单文案与输入框边界质感
+            智慧琴园 v1.6.2（基于本地 Android 14 真机模拟器两轮完整实测 + 视觉巡检深度修复）：
+            - 核心交互根治：修复每日一言开屏渐隐时定时器被误清导致常驻不销毁；调优周课表长按拖拽阈值至 420ms，彻底解决真机单击课块误入拖拽导致课程详情弹窗打不开的问题；切换底部标签页自动回到页面顶部；锁定竖屏避免意外横屏破坏悬浮底栏
+            - 真机液态玻璃与遮罩精修：重构底部悬浮坞与滑动水滴透镜 SVG 光学折射滤镜（单通道完整 RGB+Alpha 弯月面折射），彻底根除 Android WebView 下的电光蓝边缘色散与浅色荧光黄偏色伪影；强化顶部状态栏与底部手势栏渐变遮罩，杜绝滚动内容与系统时间/电量图标或手势栏穿插；修复设置二级页吸顶返回栏被 `.card` 规则覆盖导致的滚动透字重影
+            - 原生门户与 UI 细节：Android 内置浏览器顶栏智能映射中文标题（「统一身份认证登录」「智慧后勤服务大厅」等），升级清晰「‹ 返回」按钮与「校外 WebVPN」间距；修复 4×3/4×4 空课表小组件垂直居中、选周快捷按钮高亮、皮肤圆点边框、壁纸三列防截断、深邃极夜圆点色、移动端导课文案与输入框边界质感
 
             由 @卖余的鱼老板 设计开发
           files: |
-            zhihui-qinyuan-v1.6.1.apk
+            zhihui-qinyuan-v1.6.2.apk
             zhihui-qinyuan-latest.apk
-            zhihui-qinyuan-harmonyos-v1.6.1.zip
+            zhihui-qinyuan-harmonyos-v1.6.2.zip
