@@ -152,12 +152,89 @@ body,
   z-index: 0;
 }
 
+.status-bar-scrim {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: calc(var(--inset-top) + 14px);
+  z-index: 95;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--bg-page) 92%, transparent) 0%,
+    color-mix(in srgb, var(--bg-page) 62%, transparent) 64%,
+    transparent 100%
+  );
+}
+
+.theme-dark .status-bar-scrim {
+  background: linear-gradient(
+    180deg,
+    rgba(6, 12, 24, 0.88) 0%,
+    rgba(6, 12, 24, 0.54) 64%,
+    transparent 100%
+  );
+}
+
+.app-shell.has-rich-bg .status-bar-scrim {
+  background: linear-gradient(
+    180deg,
+    rgba(248, 250, 252, 0.54) 0%,
+    rgba(248, 250, 252, 0.16) 66%,
+    transparent 100%
+  );
+}
+
+.app-shell.has-rich-bg.theme-dark .status-bar-scrim {
+  background: linear-gradient(
+    180deg,
+    rgba(6, 12, 24, 0.64) 0%,
+    rgba(6, 12, 24, 0.24) 66%,
+    transparent 100%
+  );
+}
+
+.bottom-dock-scrim {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: calc(28px + var(--inset-bottom));
+  z-index: 30;
+  pointer-events: none;
+  background: linear-gradient(
+    0deg,
+    color-mix(in srgb, var(--bg-page) 92%, transparent) 0%,
+    color-mix(in srgb, var(--bg-page) 52%, transparent) 58%,
+    transparent 100%
+  );
+}
+
+.theme-dark .bottom-dock-scrim {
+  background: linear-gradient(
+    0deg,
+    rgba(6, 12, 24, 0.88) 0%,
+    rgba(6, 12, 24, 0.48) 58%,
+    transparent 100%
+  );
+}
+
+.app-shell.has-rich-bg .bottom-dock-scrim {
+  background: linear-gradient(
+    0deg,
+    rgba(15, 23, 42, 0.22) 0%,
+    rgba(15, 23, 42, 0.06) 56%,
+    transparent 100%
+  );
+}
+
 .app-content {
   position: relative;
   z-index: 1;
   flex: 1;
   padding: calc(10px + var(--inset-top)) 14px
-    calc(108px + var(--inset-bottom));
+    calc(114px + var(--inset-bottom));
   transition: padding-top 0.32s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
@@ -522,8 +599,8 @@ code {
   border-radius: 999px;
   will-change: transform;
   transform-origin: center center;
-  backdrop-filter: url(#lg-droplet-refract) saturate(190%) brightness(1.06);
-  -webkit-backdrop-filter: blur(4px) saturate(180%) brightness(1.06);
+  backdrop-filter: url(#lg-droplet-refract) saturate(155%) brightness(1.04);
+  -webkit-backdrop-filter: blur(4px) saturate(150%) brightness(1.04);
   background:
     radial-gradient(
       ellipse at calc(50% + var(--glider-sheen-shift, 0px)) 16%,
@@ -535,8 +612,8 @@ code {
   border: 1.2px solid rgba(255, 255, 255, 0.88);
   box-shadow:
     inset 0 2px 2.5px rgba(255, 255, 255, 0.94),
-    inset 0 -2px 3.5px rgba(15, 23, 42, 0.14),
-    0 5px 16px color-mix(in srgb, var(--primary) 26%, transparent);
+    inset 0 -2px 3px rgba(15, 23, 42, 0.12),
+    0 3px 11px color-mix(in srgb, var(--primary) 18%, transparent);
   pointer-events: none;
   z-index: 2;
 }
@@ -1330,7 +1407,7 @@ code {
 
 .form-textarea {
   min-height: 96px;
-  resize: vertical;
+  resize: none;
 }
 
 .form-row-2 {
@@ -1365,20 +1442,20 @@ code {
 /* 底部悬浮胶囊通知条（位于底栏上方，绝不遮挡顶部周切换栏或二级页返回键） */
 .toast-banner {
   position: fixed;
-  bottom: calc(82px + var(--inset-bottom));
+  bottom: calc(94px + var(--inset-bottom));
   left: 50%;
   transform: translateX(-50%);
   z-index: 140;
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  background: rgba(15, 23, 42, 0.86);
+  background: rgba(15, 23, 42, 0.88);
   backdrop-filter: blur(16px) saturate(120%);
   -webkit-backdrop-filter: blur(16px) saturate(120%);
   border: 1px solid rgba(255, 255, 255, 0.28);
   color: #ffffff;
   padding: 9px 15px;
-  border-radius: 999px;
+  border-radius: 16px;
   font-size: 12.5px;
   font-weight: 600;
   line-height: 1.38;
@@ -1914,6 +1991,7 @@ code {
 }
 
 .widget-medium-list {
+  flex: 1;
   display: flex;
   flex-direction: column;
   gap: 7px;
@@ -1989,12 +2067,16 @@ code {
 }
 
 .widget-empty-box {
+  flex: 1;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 7px;
+  justify-content: center;
+  text-align: center;
+  gap: 8px;
   font-size: 12.5px;
-  opacity: 0.85;
-  padding: 10px 4px;
+  opacity: 0.88;
+  padding: 16px 8px;
 }
 
 .swatch-strip {
@@ -2031,12 +2113,17 @@ code {
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.5);
+  border: 1px solid rgba(15, 23, 42, 0.24);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35);
+}
+
+.theme-dark .swatch-dot {
+  border-color: rgba(255, 255, 255, 0.34);
 }
 
 .wallpaper-gallery {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(58px, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
 
@@ -2153,11 +2240,11 @@ code {
   width: 100%;
   height: 100%;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--bg-page) 78%, #d6dee8);
-  border: 1px solid rgba(255, 255, 255, 0.72);
+  background: color-mix(in srgb, var(--bg-page) 62%, #cbd5e1);
+  border: 1px solid rgba(15, 23, 42, 0.16);
   box-shadow:
-    inset 3px 3px 6px rgba(15, 23, 42, 0.16),
-    inset -3px -3px 6px rgba(255, 255, 255, 0.92);
+    inset 2.5px 2.5px 5px rgba(15, 23, 42, 0.18),
+    inset -2.5px -2.5px 5px rgba(255, 255, 255, 0.86);
   transition:
     background 0.3s ease,
     border-color 0.3s ease,
@@ -3474,8 +3561,7 @@ code {
 }
 
 /* 1. 课表顶部悬浮导航栏：与底部胶囊坞一致的真·3D 弯月面折射液态玻璃（温和饱和度，不偏色） */
-.app-shell.material-liquid-glass .week-toolbar-shell,
-.app-shell.material-liquid-glass .settings-subpage-header {
+.app-shell.material-liquid-glass .week-toolbar-shell {
   background: rgba(255, 255, 255, 0.16);
   backdrop-filter: url(#lg-toolbar-refract) saturate(112%) contrast(1.02);
   -webkit-backdrop-filter: blur(8px) saturate(112%);
@@ -3486,14 +3572,34 @@ code {
     0 12px 32px rgba(15, 23, 42, 0.16);
 }
 
-.app-shell.material-liquid-glass.theme-dark .week-toolbar-shell,
-.app-shell.material-liquid-glass.theme-dark .settings-subpage-header {
+.app-shell.material-liquid-glass.theme-dark .week-toolbar-shell {
   background: rgba(10, 18, 36, 0.3);
   box-shadow:
     inset 0 2px 3px rgba(255, 255, 255, 0.3),
     inset 0 -2px 5px rgba(0, 0, 0, 0.48),
     0 0 0 0.75px rgba(255, 255, 255, 0.18),
     0 14px 36px rgba(0, 0, 0, 0.5);
+}
+
+/* 设置二级页吸顶返回栏：高可读雾化液态玻璃，防止长页滚动文字透底重影 */
+.app-shell.material-liquid-glass .settings-subpage-header {
+  background: rgba(248, 252, 250, 0.88);
+  backdrop-filter: blur(18px) saturate(112%);
+  -webkit-backdrop-filter: blur(18px) saturate(112%);
+  box-shadow:
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.94),
+    inset 0 -1.5px 3px rgba(15, 23, 42, 0.08),
+    0 0 0 0.75px rgba(255, 255, 255, 0.62),
+    0 10px 26px rgba(15, 23, 42, 0.12);
+}
+
+.app-shell.material-liquid-glass.theme-dark .settings-subpage-header {
+  background: rgba(12, 20, 38, 0.88);
+  box-shadow:
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.28),
+    inset 0 -1.5px 4px rgba(0, 0, 0, 0.48),
+    0 0 0 0.75px rgba(255, 255, 255, 0.18),
+    0 12px 30px rgba(0, 0, 0, 0.52);
 }
 
 /* 2. 课表外框：完全清透无重度 blur，彻底消除自定义背景图三屏滑动时的模糊闪烁 */
@@ -3689,21 +3795,19 @@ code {
 
 .app-shell.material-liquid-glass .btn-soft {
   background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.38) 0%, rgba(255, 255, 255, 0.14) 100%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.42) 0%, rgba(255, 255, 255, 0.16) 100%),
     var(--primary-soft);
-  border-color: color-mix(in srgb, var(--primary) 26%, rgba(255, 255, 255, 0.72));
-  box-shadow:
-    inset 0 1.5px 1px rgba(255, 255, 255, 0.78),
-    0 3px 10px color-mix(in srgb, var(--primary) 14%, transparent);
+  border-color: color-mix(in srgb, var(--primary) 28%, rgba(255, 255, 255, 0.68));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72);
 }
 
 .app-shell.material-liquid-glass .form-input,
 .app-shell.material-liquid-glass .form-select,
 .app-shell.material-liquid-glass .form-textarea {
-  background: rgba(255, 255, 255, 0.44);
-  border-color: rgba(255, 255, 255, 0.74);
+  background: rgba(255, 255, 255, 0.68);
+  border-color: rgba(15, 23, 42, 0.16);
   box-shadow:
-    inset 0 1.5px 3px rgba(15, 23, 42, 0.06),
+    inset 0 1px 2px rgba(15, 23, 42, 0.06),
     0 1px 0 rgba(255, 255, 255, 0.75);
 }
 

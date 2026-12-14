@@ -273,15 +273,38 @@ export const CourseModal: React.FC<CourseModalProps> = ({
                 上课周次（{formatWeeksCompact(weeks)}）
               </label>
               <div style={{ display: 'flex', gap: 4 }}>
-                <button type="button" className="btn btn-soft btn-sm" onClick={() => applyWeekPreset('all16')}>
-                  1-16周
-                </button>
-                <button type="button" className="btn btn-soft btn-sm" onClick={() => applyWeekPreset('odd')}>
-                  单周
-                </button>
-                <button type="button" className="btn btn-soft btn-sm" onClick={() => applyWeekPreset('even')}>
-                  双周
-                </button>
+                {(() => {
+                  const base = Array.from({ length: Math.min(16, maxWeeks) }, (_, i) => i + 1);
+                  const odd = base.filter((w) => w % 2 === 1);
+                  const even = base.filter((w) => w % 2 === 0);
+                  const sameArr = (a: number[], b: number[]) =>
+                    a.length === b.length && a.every((v, idx) => v === b[idx]);
+                  return (
+                    <>
+                      <button
+                        type="button"
+                        className={`btn btn-sm ${sameArr(weeks, base) ? 'btn-primary' : 'btn-soft'}`}
+                        onClick={() => applyWeekPreset('all16')}
+                      >
+                        1-16周
+                      </button>
+                      <button
+                        type="button"
+                        className={`btn btn-sm ${sameArr(weeks, odd) ? 'btn-primary' : 'btn-soft'}`}
+                        onClick={() => applyWeekPreset('odd')}
+                      >
+                        单周
+                      </button>
+                      <button
+                        type="button"
+                        className={`btn btn-sm ${sameArr(weeks, even) ? 'btn-primary' : 'btn-soft'}`}
+                        onClick={() => applyWeekPreset('even')}
+                      >
+                        双周
+                      </button>
+                    </>
+                  );
+                })()}
               </div>
             </div>
             <div className="week-picker-grid">

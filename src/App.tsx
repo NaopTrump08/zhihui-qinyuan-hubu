@@ -234,6 +234,7 @@ export function App() {
         setSettingsSection('root');
       }
       setActiveTab(nextTab);
+      window.scrollTo({ top: 0, behavior: 'auto' });
     },
     [state.settings.dockTabs],
   );
@@ -617,6 +618,10 @@ export function App() {
       />
 
       <AutoUpdateBanner onNotify={notify} waitForSplash={splashVisible} />
+
+      {/* 顶部状态栏与底栏下方柔和防护遮罩，杜绝滚动内容与系统时钟/手势条重影碰撞 */}
+      <div className="status-bar-scrim" aria-hidden="true" />
+      <div className="bottom-dock-scrim" aria-hidden="true" />
 
       {/* 光学背景舞台 + 课表预设画廊 / 自定义壁纸 */}
       <div

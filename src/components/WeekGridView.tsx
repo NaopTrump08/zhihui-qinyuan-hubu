@@ -82,8 +82,8 @@ interface SwipeHintState {
 }
 
 const DAY_LABELS = ['一', '二', '三', '四', '五', '六', '日'];
-const LONG_PRESS_MS = 220;
-const MOUSE_DRAG_START_PX = 5;
+const LONG_PRESS_MS = 420;
+const MOUSE_DRAG_START_PX = 6;
 const TOUCH_CANCEL_PX = 10;
 
 const EMPTY_LOCATIONS = new Set(['', '待定', '见教务通知', '见微门户']);
@@ -929,7 +929,7 @@ export const WeekGridView: React.FC<WeekGridViewProps> = ({
                       <div className={`course-block-title ${overlapping.length > 1 ? 'has-overlap' : ''}`}>
                         {course.name}
                       </div>
-                      {showLocation && <div className="course-block-loc">@{locText}</div>}
+                      {showLocation && <div className="course-block-loc">{`@\u2060${locText}`}</div>}
                       {showTeacher && <div className="course-block-teacher">{teacherText}</div>}
                     </div>
                   );

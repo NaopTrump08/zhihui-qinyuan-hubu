@@ -42,13 +42,13 @@ jobs:
         run: |
           cat > dist/latest.json << 'EOF'
           {
-            "version": "v1.6.0",
-            "versionCode": 28,
-            "apkName": "zhihui-qinyuan-v1.6.0.apk",
-            "apkUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/download/v1.6.0/zhihui-qinyuan-v1.6.0.apk",
+            "version": "v1.6.1",
+            "versionCode": 29,
+            "apkName": "zhihui-qinyuan-v1.6.1.apk",
+            "apkUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/download/v1.6.1/zhihui-qinyuan-v1.6.1.apk",
             "latestDirectUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/latest/download/zhihui-qinyuan-latest.apk",
-            "releaseUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/tag/v1.6.0",
-            "notes": "全链路深度质检大升级：修复重课切换覆盖/整点考试倒计时偏移/壁纸存储超限丢数据/晚课误判/小组件文案与圆角/WebVPN 竞态与 20+ 项交互视觉细节"
+            "releaseUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/tag/v1.6.1",
+            "notes": "Android 14 真机实测深度精修：修复每日一言开屏常驻不销毁/点击课块误触拖拽导致弹窗打不开/切页保留滚动位置/底栏电光蓝边缘色散/状态栏与吸顶栏透字遮挡/原生门户顶栏原始 URL/锁定竖屏与全量 UI 质感打磨"
           }
           EOF
 
@@ -83,25 +83,25 @@ jobs:
 
       - name: Package Android APK and HarmonyOS project zip
         run: |
-          cp android/app/build/outputs/apk/release/app-release.apk zhihui-qinyuan-v1.6.0.apk
+          cp android/app/build/outputs/apk/release/app-release.apk zhihui-qinyuan-v1.6.1.apk
           cp android/app/build/outputs/apk/release/app-release.apk zhihui-qinyuan-latest.apk
-          zip -qr zhihui-qinyuan-harmonyos-v1.6.0.zip harmonyos
+          zip -qr zhihui-qinyuan-harmonyos-v1.6.1.zip harmonyos
 
       - name: Upload Android APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: zhihui-qinyuan-apk
           path: |
-            zhihui-qinyuan-v1.6.0.apk
+            zhihui-qinyuan-v1.6.1.apk
             zhihui-qinyuan-latest.apk
 
       - name: Upload HarmonyOS project artifact
         uses: actions/upload-artifact@v4
         with:
           name: zhihui-qinyuan-harmonyos
-          path: zhihui-qinyuan-harmonyos-v1.6.0.zip
+          path: zhihui-qinyuan-harmonyos-v1.6.1.zip
 
-  # 保留历史 Release，只创建或更新独立的 v1.6.0
+  # 保留历史 Release，只创建或更新独立的 v1.6.1
   publish-release:
     needs: [build-android]
     runs-on: ubuntu-latest
@@ -116,22 +116,21 @@ jobs:
         with:
           name: zhihui-qinyuan-harmonyos
 
-      - name: Publish GitHub Release v1.6.0
+      - name: Publish GitHub Release v1.6.1
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.6.0
-          name: 智慧琴园 v1.6.0（全链路深度质检大升级 · 修复重课覆盖/整点考试偏移/存储保底/原生小组件与 WebVPN 全面打磨）
+          tag_name: v1.6.1
+          name: 智慧琴园 v1.6.1（Android 14 真机实测深度精修 · 修复开屏不销毁/点课误触拖拽/切页滚位/电光蓝底栏与 18 项真机体验细节）
           make_latest: "true"
           fail_on_unmatched_files: true
           body: |
-            智慧琴园 v1.6.0 全面质检升级：
-            - 核心数据与时间精度修复：修复同格重课弹窗切换覆盖错误课程、整点考试（:00）倒计时偏移 +30 分钟、11 节作息下第 12 节晚课白天误判已结束、自定义壁纸与课表分离存储彻底杜绝超限静默丢数据、跨午夜/跨周一自动刷新当前教学周
-            - 体验与流程重构：新用户空白课表新增一键导课引导卡；导入页新增「强智教务一键抓取课表」、返回按钮与原生系统日历/剪贴板导出；高危清空与删除操作全面增加二次确认；返回键栈逻辑重构不再连退 12 层；检查更新已是最新版不再重复下载，自动更新横幅等待每日一言结束后再弹出
-            - Android 原生深度修复：修复智慧后勤 3.8s 看门狗竞态、支持 WebVPN 代理路径一键提取课表与考试、清空跨门户浏览历史；修复桌面小组件已修完矛盾文案、默认关闭覆盖多尺寸小组件同步、补全 Android 12+ 圆角裁剪、重启后自动刷新小组件，新增 Android 14+ 精确闹钟授权入口与未知来源安装引导
-            - 视觉与细节打磨：修复选周按钮高对比可见、Toast 移至底栏上方不挡操作栏、重课 +1 不再遮挡课名、优化 390px 顶栏换行/月份换行/教室号换行与 4×4 小组件预览裁剪
+            智慧琴园 v1.6.1（基于本地 Android 14 真机模拟器全流程实测深度修复）：
+            - 关键交互 Bug 根治：修复每日一言开屏渐隐切换时定时器被提前清理导致开屏组件常驻不销毁（阻塞更新横幅与吞掉首次返回键）；将周课表长按拖拽阈值由 220ms 调整至 420ms，彻底解决真机轻点课块误入拖拽模式导致课程详情弹窗打不开的问题；切换底部标签页时自动回到页面顶部；锁定竖屏避免意外横屏破坏底栏布局
+            - 真机视觉与液态玻璃精修：修复 Android WebView 底部悬浮坞 SVG 折射色散导致的电光蓝外边缘伪影；新增顶部状态栏与底部手势栏渐变柔光遮罩，杜绝滚动内容与系统时间/电量图标重叠；设置二级页吸顶返回栏改用高可读雾化玻璃，彻底消除文字透底重影
+            - 原生门户与表单细节打磨：Android 内置浏览器顶栏智能映射页面标题（如「统一身份认证登录」「智慧后勤服务大厅」），不再裸露冗长 URL；放大返回箭头并补齐「校外 WebVPN」间距；优化选周快捷按钮高亮、皮肤圆点边框、壁纸三列防截断、空课表小组件垂直居中、移动端子菜单文案与输入框边界质感
 
             由 @卖余的鱼老板 设计开发
           files: |
-            zhihui-qinyuan-v1.6.0.apk
+            zhihui-qinyuan-v1.6.1.apk
             zhihui-qinyuan-latest.apk
-            zhihui-qinyuan-harmonyos-v1.6.0.zip
+            zhihui-qinyuan-harmonyos-v1.6.1.zip

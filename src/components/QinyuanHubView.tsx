@@ -167,10 +167,9 @@ export const QinyuanHubView: React.FC<QinyuanHubViewProps> = ({
               type="button"
               className="btn btn-sm"
               style={{
-                background: 'rgba(255,255,255,0.28)',
-                border: '1px solid rgba(255,255,255,0.52)',
-                color: '#ffffff',
-                textShadow: '0 1px 3px rgba(0,0,0,0.25)',
+                background: 'rgba(255,255,255,0.92)',
+                border: '1px solid rgba(255,255,255,0.96)',
+                color: '#0b7050',
               }}
               onClick={() => handleOpenShortcut(HUBU_OFFICIAL_SHORTCUTS[1])}
             >
@@ -302,7 +301,7 @@ export const QinyuanHubView: React.FC<QinyuanHubViewProps> = ({
               </div>
               <div className="portal-item-foot">
                 <span className="portal-item-action">
-                  打开 <ExternalLink size={12} />
+                  {nativeMode ? 'App 内打开' : '访问入口'} <ExternalLink size={12} />
                 </span>
                 {item.badge && <span className="portal-badge">{item.badge}</span>}
               </div>

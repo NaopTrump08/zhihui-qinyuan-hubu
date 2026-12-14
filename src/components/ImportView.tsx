@@ -462,12 +462,17 @@ export const ImportView: React.FC<ImportViewProps> = ({
         <div className="form-group">
           <label className="form-label">粘贴教务页面 HTML / 提取脚本输出 JSON</label>
           <p className="muted-text" style={{ margin: '0 0 6px', lineHeight: 1.5 }}>
-            💡 最简方式：在教务「学期理论课表」页面直接按 <strong>Ctrl+A</strong> 全选、
-            <strong>Ctrl+C</strong> 复制，回到下方输入框 <strong>Ctrl+V</strong> 粘贴即可导入！
+            {isAndroidNative()
+              ? '💡 推荐使用上方「强智教务一键抓取课表」；或在手机浏览器教务课表页全选复制表格后粘贴到下方导入。'
+              : '💡 最简方式：在教务「学期理论课表」页面全选复制表格后，回到下方输入框粘贴即可导入！'}
           </p>
           <textarea
             className="form-textarea"
-            placeholder="在教务课表页按 Ctrl+A → Ctrl+C 后在此 Ctrl+V，或粘贴一键提取脚本输出..."
+            placeholder={
+              isAndroidNative()
+                ? '在此粘贴从强智教务复制的课表表格、HTML 源码或全量备份码...'
+                : '在教务课表页全选复制后在此粘贴，或粘贴一键提取脚本输出...'
+            }
             value={pasteContent}
             onChange={(e) => setPasteContent(e.target.value)}
             onPaste={(e) => {

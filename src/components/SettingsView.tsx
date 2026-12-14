@@ -165,7 +165,7 @@ const SUBPAGE_META: Record<
   },
   appearance: {
     title: '外观与材质',
-    subtitle: '液态玻璃 / 亚克力质感 · 每日一言开屏 · 周末隐藏与课表壁纸',
+    subtitle: '液态玻璃 / 亚克力质感 · 每日一言开屏 · 主题与壁纸',
   },
   reminder: {
     title: '课前提醒与系统日程',
@@ -1008,7 +1008,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
 
           <div className="form-group">
-            <label className="form-label">开屏与周课表版面</label>
+            <label className="form-label">开屏「每日一言」设置</label>
             <div style={{ display: 'grid', gap: 6 }}>
               <label className="neu-switch-row">
                 <div>
@@ -1083,11 +1083,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       width: 10,
                       height: 10,
                       borderRadius: '50%',
-                      backgroundColor: theme.primary,
+                      backgroundColor: theme.isDark ? '#0f172a' : theme.primary,
                       border:
                         settings.themeId === theme.id
                           ? '1.5px solid rgba(255,255,255,0.9)'
-                          : '1px solid rgba(15,23,42,0.18)',
+                          : '1px solid rgba(15,23,42,0.24)',
                     }}
                   />
                   {theme.name}
@@ -1420,7 +1420,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
             <div className="form-row-2">
               <div className="form-group">
-                <label className="form-label">第一周周一日期</label>
+                <label className="form-label">
+                  第一周周一（{settings.semesterStartMonday}）
+                </label>
                 <input
                   type="date"
                   className="form-input"
@@ -1520,7 +1522,24 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       ariaLabel={item.label}
                       onChange={() => toggleDockTab(item.key)}
                     />
-                    <div style={{ fontSize: 13.5, fontWeight: 700 }}>{item.label}</div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <span style={{ fontSize: 13.5, fontWeight: 700 }}>{item.label}</span>
+                      {item.locked && (
+                        <span
+                          style={{
+                            fontSize: 10.5,
+                            fontWeight: 700,
+                            padding: '1px 6px',
+                            borderRadius: 999,
+                            background: 'var(--bg-recessed)',
+                            color: 'var(--text-muted)',
+                            border: '1px solid var(--border-subtle)',
+                          }}
+                        >
+                          固定常驻
+                        </span>
+                      )}
+                    </div>
                   </label>
 
                   {enabled && (

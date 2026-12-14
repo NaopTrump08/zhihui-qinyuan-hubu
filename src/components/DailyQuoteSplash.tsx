@@ -66,20 +66,31 @@ export const DailyQuoteSplash: React.FC<DailyQuoteSplashProps> = ({
   }, [dismissNow, onVisibilityChange, phase]);
 
   useEffect(() => {
-    if (phase !== 'visible') return undefined;
-
-    // 驻留 durationSec 秒后柔和淡出，进入 fading 后立即释放点击穿透（pointer-events: none）
-    timerRef.current = window.setTimeout(() => {
-      setPhase('fading');
+    if (phase === 'visible') {
+      // 驻留 durationSec 秒后柔和淡出，进入 fading 后立即释放点击穿透（pointer-events: none）
+      timerRef.current = window.setTimeout(() => {
+        setPhase('fading');
+      }, safeDurationMs);
+      return () => {
+        if (timerRef.current !== null) {
+          window.clearTimeout(timerRef.current);
+          timerRef.current = null;
+        }
+      };
+    }
+    if (phase === 'fading') {
+      // 独立 effect 驱动 480ms 淡出销毁，防止 phase 变化时 cleanup 误取消 unmountRef 导致开屏卡死
       unmountRef.current = window.setTimeout(() => {
         setPhase('hidden');
       }, 480);
-    }, safeDurationMs);
-
-    return () => {
-      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
-      if (unmountRef.current !== null) window.clearTimeout(unmountRef.current);
-    };
+      return () => {
+        if (unmountRef.current !== null) {
+          window.clearTimeout(unmountRef.current);
+          unmountRef.current = null;
+        }
+      };
+    }
+    return undefined;
   }, [phase, safeDurationMs]);
 
   if (phase === 'hidden') return null;

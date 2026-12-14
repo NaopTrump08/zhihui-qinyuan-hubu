@@ -196,7 +196,7 @@ export const LiquidGlassDefs: React.FC<LiquidGlassDefsProps> = ({
           <feDisplacementMap
             in="smoothSrc"
             in2="lensMap"
-            scale="32"
+            scale="24"
             xChannelSelector="R"
             yChannelSelector="G"
             result="dispMain"
@@ -210,7 +210,7 @@ export const LiquidGlassDefs: React.FC<LiquidGlassDefsProps> = ({
           <feDisplacementMap
             in="smoothSrc"
             in2="lensMap"
-            scale="23"
+            scale="22"
             xChannelSelector="R"
             yChannelSelector="G"
             result="dispBlue"
@@ -218,11 +218,11 @@ export const LiquidGlassDefs: React.FC<LiquidGlassDefsProps> = ({
           <feColorMatrix
             in="dispBlue"
             type="matrix"
-            values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0"
+            values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 0 0"
             result="onlyB"
           />
           <feComposite in="onlyRG" in2="onlyB" operator="arithmetic" k2="1" k3="1" result="refractRgb" />
-          <feColorMatrix in="refractRgb" type="saturate" values="1.16" />
+          <feColorMatrix in="refractRgb" type="saturate" values="1.08" />
         </filter>
 
         <filter
@@ -253,7 +253,7 @@ export const LiquidGlassDefs: React.FC<LiquidGlassDefsProps> = ({
           <feDisplacementMap
             in="smoothDrop"
             in2="dropMap"
-            scale="0.18"
+            scale="0.15"
             xChannelSelector="R"
             yChannelSelector="G"
             result="dropRG"
@@ -267,7 +267,7 @@ export const LiquidGlassDefs: React.FC<LiquidGlassDefsProps> = ({
           <feDisplacementMap
             in="smoothDrop"
             in2="dropMap"
-            scale="0.12"
+            scale="0.135"
             xChannelSelector="R"
             yChannelSelector="G"
             result="dropB"
@@ -275,11 +275,11 @@ export const LiquidGlassDefs: React.FC<LiquidGlassDefsProps> = ({
           <feColorMatrix
             in="dropB"
             type="matrix"
-            values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0"
+            values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 0 0"
             result="dropOnlyB"
           />
           <feComposite in="dropOnlyRG" in2="dropOnlyB" operator="arithmetic" k2="1" k3="1" result="dropCombined" />
-          <feColorMatrix in="dropCombined" type="saturate" values="1.22" />
+          <feColorMatrix in="dropCombined" type="saturate" values="1.1" />
         </filter>
 
         <filter

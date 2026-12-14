@@ -394,7 +394,8 @@ public class QinyuanPortalPlugin extends Plugin {
             toolbar.setBackgroundColor(Color.parseColor("#0B7050"));
             toolbar.setPadding(padH, Math.round(28 * density), padH, padV);
 
-            Button backBtn = createToolbarButton("←", "#24FFFFFF", Color.WHITE, density, 10, 5);
+            Button backBtn = createToolbarButton("←", "#2EFFFFFF", Color.WHITE, density, 12, 5);
+            backBtn.setTextSize(15.5f);
             LinearLayout.LayoutParams backLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
@@ -477,7 +478,7 @@ public class QinyuanPortalPlugin extends Plugin {
                     sharedWebView.loadUrl(target);
                 }
             });
-            addQuickChip(quickStrip, "校外WebVPN", "#EFF6FF", "#1D4ED8", density, v -> {
+            addQuickChip(quickStrip, "校外 WebVPN", "#EFF6FF", "#1D4ED8", density, v -> {
                 activeExamMode = false;
                 if (activeExtractBtn != null) activeExtractBtn.setVisibility(View.GONE);
                 mainHandler.removeCallbacks(intranetWatchdog);
@@ -823,8 +824,11 @@ public class QinyuanPortalPlugin extends Plugin {
                 }
 
                 String pageTitle = view.getTitle();
-                if (activeTitleView != null && pageTitle != null && !pageTitle.trim().isEmpty()) {
-                    activeTitleView.setText(pageTitle.trim());
+                if (activeTitleView != null) {
+                    String cleanTitle = resolveFriendlyPortalTitle(loadedUrl, pageTitle);
+                    if (!TextUtils.isEmpty(cleanTitle)) {
+                        activeTitleView.setText(cleanTitle);
+                    }
                 }
                 if (activeExtractBtn != null && loadedUrl != null) {
                     if (loadedUrl.contains("xsks") || loadedUrl.contains("ksap") || loadedUrl.contains("kcap")) {
@@ -997,6 +1001,42 @@ public class QinyuanPortalPlugin extends Plugin {
             }
             cm.flush();
         } catch (Throwable ignored) {}
+    }
+
+    private static String resolveFriendlyPortalTitle(String url, String rawTitle) {
+        String trimmed = rawTitle != null ? rawTitle.trim() : "";
+        boolean looksLikeUrl = trimmed.isEmpty()
+            || trimmed.startsWith("http://")
+            || trimmed.startsWith("https://")
+            || trimmed.contains("://")
+            || trimmed.startsWith("about:");
+        if (!looksLikeUrl) {
+            return trimmed;
+        }
+        if (url != null) {
+            if (url.contains("sso.hubu.edu.cn") || url.contains("auth.hubu.edu.cn")) {
+                return "统一身份认证登录";
+            }
+            if (url.contains("webvpn.hubu.edu.cn")) {
+                return "湖大校外 WebVPN";
+            }
+            if (url.contains("zhhq.hubu.edu.cn")) {
+                return "智慧后勤";
+            }
+            if (url.contains("xsks") || url.contains("ksap")) {
+                return "强智教务 · 考试安排";
+            }
+            if (url.contains("xskb")) {
+                return "强智教务 · 个人课表";
+            }
+            if (url.contains("jwxt.hubu.edu.cn") || url.contains("/jsxsd/")) {
+                return "强智教务系统";
+            }
+            if (url.contains("one.hubu.edu.cn")) {
+                return "智慧琴园办事大厅";
+            }
+        }
+        return "";
     }
 
     private static String normalizeHubuUrl(String url) {
