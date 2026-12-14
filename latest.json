@@ -1,9 +1,9 @@
 {
-  "version": "v1.6.1",
-  "versionCode": 29,
-  "apkName": "zhihui-qinyuan-v1.6.1.apk",
-  "apkUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/download/v1.6.1/zhihui-qinyuan-v1.6.1.apk",
+  "version": "v1.6.2",
+  "versionCode": 30,
+  "apkName": "zhihui-qinyuan-v1.6.2.apk",
+  "apkUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/download/v1.6.2/zhihui-qinyuan-v1.6.2.apk",
   "latestDirectUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/latest/download/zhihui-qinyuan-latest.apk",
-  "releaseUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/tag/v1.6.1",
-  "notes": "Android 14 真机实测深度精修：修复每日一言开屏常驻不销毁/点击课块误触拖拽导致弹窗打不开/切页保留滚动位置/底栏电光蓝边缘色散/状态栏与吸顶栏透字遮挡/原生门户顶栏原始 URL/锁定竖屏与全量 UI 质感打磨"
+  "releaseUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/tag/v1.6.2",
+  "notes": "Android 14 真机实测二轮精修：根治浅色液态玻璃底栏色散/黄偏色问题（零伪影单通道弯月折射）、彻底消除外观/导入吸顶返回栏与状态栏/手势栏滚字穿透、4×3/4×4 空课表小组件严格垂直居中、内置门户返回按钮升级为清晰「‹ 返回」"
 }
