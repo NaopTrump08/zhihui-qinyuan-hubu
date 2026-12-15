@@ -1,9 +1,9 @@
 {
-  "version": "v1.6.3",
-  "versionCode": 31,
-  "apkName": "zhihui-qinyuan-v1.6.3.apk",
-  "apkUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/download/v1.6.3/zhihui-qinyuan-v1.6.3.apk",
+  "version": "v1.6.4",
+  "versionCode": 32,
+  "apkName": "zhihui-qinyuan-v1.6.4.apk",
+  "apkUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/download/v1.6.4/zhihui-qinyuan-v1.6.4.apk",
   "latestDirectUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/latest/download/zhihui-qinyuan-latest.apk",
-  "releaseUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/tag/v1.6.3",
-  "notes": "恢复周课表舒展行高（单节 68px / 两节 132px），彻底解决课程块拥挤腰斩与教室号断字，提高液态玻璃课块与左侧时间轴在自定义壁纸下的清晰可读性"
+  "releaseUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/tag/v1.6.4",
+  "notes": "国内免梯子直连更新器全面重构：多源并发版本探测（ghfast/gh-proxy/jsDelivr/GitHub Pages）、App 内置多线路流式下载与 APK 完整性校验、实时百分比进度、状态栏点击安装与开启未知应用权限返回自动续装"
 }
