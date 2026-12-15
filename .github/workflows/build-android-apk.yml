@@ -42,13 +42,13 @@ jobs:
         run: |
           cat > dist/latest.json << 'EOF'
           {
-            "version": "v1.6.2",
-            "versionCode": 30,
-            "apkName": "zhihui-qinyuan-v1.6.2.apk",
-            "apkUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/download/v1.6.2/zhihui-qinyuan-v1.6.2.apk",
+            "version": "v1.6.3",
+            "versionCode": 31,
+            "apkName": "zhihui-qinyuan-v1.6.3.apk",
+            "apkUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/download/v1.6.3/zhihui-qinyuan-v1.6.3.apk",
             "latestDirectUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/latest/download/zhihui-qinyuan-latest.apk",
-            "releaseUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/tag/v1.6.2",
-            "notes": "Android 14 真机实测二轮精修：根治浅色液态玻璃底栏色散/黄偏色问题（零伪影单通道弯月折射）、彻底消除外观/导入吸顶返回栏与状态栏/手势栏滚字穿透、4×3/4×4 空课表小组件严格垂直居中、内置门户返回按钮升级为清晰「‹ 返回」"
+            "releaseUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/tag/v1.6.3",
+            "notes": "恢复周课表舒展行高（单节 68px / 两节 132px），彻底解决课程块拥挤腰斩与教室号断字，提高液态玻璃课块与左侧时间轴在自定义壁纸下的清晰可读性"
           }
           EOF
 
@@ -83,25 +83,25 @@ jobs:
 
       - name: Package Android APK and HarmonyOS project zip
         run: |
-          cp android/app/build/outputs/apk/release/app-release.apk zhihui-qinyuan-v1.6.2.apk
+          cp android/app/build/outputs/apk/release/app-release.apk zhihui-qinyuan-v1.6.3.apk
           cp android/app/build/outputs/apk/release/app-release.apk zhihui-qinyuan-latest.apk
-          zip -qr zhihui-qinyuan-harmonyos-v1.6.2.zip harmonyos
+          zip -qr zhihui-qinyuan-harmonyos-v1.6.3.zip harmonyos
 
       - name: Upload Android APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: zhihui-qinyuan-apk
           path: |
-            zhihui-qinyuan-v1.6.2.apk
+            zhihui-qinyuan-v1.6.3.apk
             zhihui-qinyuan-latest.apk
 
       - name: Upload HarmonyOS project artifact
         uses: actions/upload-artifact@v4
         with:
           name: zhihui-qinyuan-harmonyos
-          path: zhihui-qinyuan-harmonyos-v1.6.2.zip
+          path: zhihui-qinyuan-harmonyos-v1.6.3.zip
 
-  # 保留历史 Release，只创建或更新独立的 v1.6.2
+  # 保留历史 Release，只创建或更新独立的 v1.6.3
   publish-release:
     needs: [build-android]
     runs-on: ubuntu-latest
@@ -116,21 +116,21 @@ jobs:
         with:
           name: zhihui-qinyuan-harmonyos
 
-      - name: Publish GitHub Release v1.6.2
+      - name: Publish GitHub Release v1.6.3
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.6.2
-          name: 智慧琴园 v1.6.2（Android 14 真机两轮全链路实测精修 · 零偏色液态玻璃底栏/吸顶栏与状态栏遮罩/小组件居中/开屏与点课全面修复）
+          tag_name: v1.6.3
+          name: 智慧琴园 v1.6.3（恢复周课表舒展行高 · 彻底解决课块拥挤腰斩、教室断字与壁纸透底）
           make_latest: "true"
           fail_on_unmatched_files: true
           body: |
-            智慧琴园 v1.6.2（基于本地 Android 14 真机模拟器两轮完整实测 + 视觉巡检深度修复）：
-            - 核心交互根治：修复每日一言开屏渐隐时定时器被误清导致常驻不销毁；调优周课表长按拖拽阈值至 420ms，彻底解决真机单击课块误入拖拽导致课程详情弹窗打不开的问题；切换底部标签页自动回到页面顶部；锁定竖屏避免意外横屏破坏悬浮底栏
-            - 真机液态玻璃与遮罩精修：重构底部悬浮坞与滑动水滴透镜 SVG 光学折射滤镜（单通道完整 RGB+Alpha 弯月面折射），彻底根除 Android WebView 下的电光蓝边缘色散与浅色荧光黄偏色伪影；强化顶部状态栏与底部手势栏渐变遮罩，杜绝滚动内容与系统时间/电量图标或手势栏穿插；修复设置二级页吸顶返回栏被 `.card` 规则覆盖导致的滚动透字重影
-            - 原生门户与 UI 细节：Android 内置浏览器顶栏智能映射中文标题（「统一身份认证登录」「智慧后勤服务大厅」等），升级清晰「‹ 返回」按钮与「校外 WebVPN」间距；修复 4×3/4×4 空课表小组件垂直居中、选周快捷按钮高亮、皮肤圆点边框、壁纸三列防截断、深邃极夜圆点色、移动端导课文案与输入框边界质感
+            智慧琴园 v1.6.3（针对真机课表排版的专项修复）：
+            - 恢复周课表舒展节次高度：单节最小行高恢复至 68px（两节连堂 132px），长课名（如「大学体育基础素质课(20304足球)」）+ 地点 + 授课老师舒展完整呈现，不再挤压截断
+            - 根治文字腰斩与怪异换行：课程名、地点、老师三行统一防压缩（flex-shrink: 0）杜绝汉字被横切一半；修复教室号单字孤行换行与 `@` 单独成行问题
+            - 提升壁纸上的清晰度：保留液态玻璃高光与通透质感的同时，将课块底色不透明度提升至 0.78，并微提左侧节次时间轴透白底衬，叠加在自定义人像/深色壁纸上依然一目了然
 
             由 @卖余的鱼老板 设计开发
           files: |
-            zhihui-qinyuan-v1.6.2.apk
+            zhihui-qinyuan-v1.6.3.apk
             zhihui-qinyuan-latest.apk
-            zhihui-qinyuan-harmonyos-v1.6.2.zip
+            zhihui-qinyuan-harmonyos-v1.6.3.zip

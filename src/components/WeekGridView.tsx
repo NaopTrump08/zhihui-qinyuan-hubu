@@ -136,17 +136,17 @@ export function getWakeUpCardPalette(hexColor: string, isDark: boolean, isLiquid
   if (isLiquidGlass) {
     if (isDark) {
       return {
-        background: `linear-gradient(165deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.04) 46%, rgba(255, 255, 255, 0.1) 100%), ${mixRgbAlpha(r, g, b, 10, 18, 36, 0.44, 0.56)}`,
-        borderColor: 'rgba(255, 255, 255, 0.34)',
+        background: `linear-gradient(165deg, rgba(255, 255, 255, 0.2) 0%, rgba(255, 255, 255, 0.04) 46%, rgba(255, 255, 255, 0.08) 100%), ${mixRgbAlpha(r, g, b, 10, 18, 36, 0.44, 0.74)}`,
+        borderColor: 'rgba(255, 255, 255, 0.36)',
         color: '#F8FAFC',
         badgeBg: 'rgba(255, 255, 255, 0.24)',
       };
     }
     return {
-      background: `linear-gradient(165deg, rgba(255, 255, 255, 0.56) 0%, rgba(255, 255, 255, 0.12) 48%, rgba(255, 255, 255, 0.24) 100%), ${mixRgbAlpha(r, g, b, 255, 255, 255, 0.46, 0.52)}`,
-      borderColor: 'rgba(255, 255, 255, 0.82)',
+      background: `linear-gradient(165deg, rgba(255, 255, 255, 0.44) 0%, rgba(255, 255, 255, 0.08) 48%, rgba(255, 255, 255, 0.16) 100%), ${mixRgbAlpha(r, g, b, 255, 255, 255, 0.54, 0.78)}`,
+      borderColor: 'rgba(255, 255, 255, 0.86)',
       color: mixRgb(r, g, b, 15, 23, 42, 0.84),
-      badgeBg: mixRgbAlpha(r, g, b, 255, 255, 255, 0.16, 0.72),
+      badgeBg: mixRgbAlpha(r, g, b, 255, 255, 255, 0.14, 0.78),
     };
   }
   if (isDark) {
@@ -270,8 +270,8 @@ export const WeekGridView: React.FC<WeekGridViewProps> = ({
   timeAxisWidthRef.current = timeAxisWidth;
   const gridTemplateColumns = `${timeAxisWidth}px repeat(${daysCount}, minmax(0, 1fr))`;
 
-  const [slotHeight, setSlotHeight] = useState<number>(52);
-  const slotHeightRef = useRef<number>(52);
+  const [slotHeight, setSlotHeight] = useState<number>(68);
+  const slotHeightRef = useRef<number>(68);
   slotHeightRef.current = slotHeight;
 
   const [dragState, setDragState] = useState<DragState | null>(null);
@@ -498,7 +498,7 @@ export const WeekGridView: React.FC<WeekGridViewProps> = ({
     const bottomReserved = window.innerWidth >= 640 ? 92 : 84;
     const avail = window.innerHeight - bottomReserved - bodyTopInDoc;
     const periodsCount = Math.max(1, bellSchedule.length);
-    const nextHeight = Math.max(48, Math.min(82, Math.floor(avail / periodsCount)));
+    const nextHeight = Math.max(68, Math.min(92, Math.floor(avail / periodsCount)));
     setSlotHeight(nextHeight);
   }, [bellSchedule.length]);
 
@@ -898,7 +898,7 @@ export const WeekGridView: React.FC<WeekGridViewProps> = ({
                         {
                           top,
                           height,
-                          '--title-lines': span >= 3 ? 6 : span === 1 ? 2 : 5,
+                          '--title-lines': span >= 3 ? 6 : span === 1 ? 2 : 4,
                           ...(isCurrent
                             ? {
                                 background: palette.background,

@@ -1106,13 +1106,14 @@ code {
 
 .course-block-title {
   width: 100%;
-  font-size: 11px;
+  flex-shrink: 0;
+  font-size: 11.5px;
   font-weight: 700;
-  line-height: 1.22;
+  line-height: 1.24;
   word-break: break-word;
   overflow-wrap: anywhere;
   display: -webkit-box;
-  -webkit-line-clamp: var(--title-lines, 5);
+  -webkit-line-clamp: var(--title-lines, 4);
   -webkit-box-orient: vertical;
   overflow: hidden;
   text-shadow: none;
@@ -1126,13 +1127,14 @@ code {
 .course-block-loc {
   width: 100%;
   min-width: 0;
-  font-size: 10px;
+  flex-shrink: 0;
+  font-size: 10.5px;
   font-weight: 600;
-  line-height: 1.18;
+  line-height: 1.2;
   margin-top: 2px;
-  opacity: 0.9;
-  word-break: keep-all;
-  overflow-wrap: break-word;
+  opacity: 0.92;
+  word-break: break-word;
+  overflow-wrap: anywhere;
   display: -webkit-box;
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
@@ -1143,12 +1145,14 @@ code {
 .course-block-teacher {
   width: 100%;
   min-width: 0;
-  font-size: 9.5px;
+  flex-shrink: 0;
+  font-size: 10px;
   font-weight: 500;
-  line-height: 1.16;
+  line-height: 1.18;
   margin-top: 1px;
-  opacity: 0.85;
-  word-break: break-all;
+  opacity: 0.86;
+  word-break: break-word;
+  overflow-wrap: anywhere;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -3830,12 +3834,12 @@ code {
 
 .app-shell.material-liquid-glass .timetable-header,
 .app-shell.material-liquid-glass .time-axis-col {
-  background: rgba(255, 255, 255, 0.18);
-  text-shadow: 0 1px 4px rgba(255, 255, 255, 0.72);
+  background: rgba(255, 255, 255, 0.36);
+  text-shadow: 0 1px 4px rgba(255, 255, 255, 0.82);
 }
 
 .app-shell.material-liquid-glass.theme-dark .timetable-header,
 .app-shell.material-liquid-glass.theme-dark .time-axis-col {
-  background: rgba(10, 18, 36, 0.3);
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.52);
+  background: rgba(10, 18, 36, 0.44);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.58);
 }
