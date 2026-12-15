@@ -27,14 +27,17 @@ import {
   WIDGET_SKIN_PRESETS,
 } from '../constants/hubuPresets';
 import {
+  addApkDownloadProgressListener,
   downloadAndInstallNativeApk,
   getIslandPermissionStatus,
+  installDownloadedNativeApk,
   isAndroidNative,
   openNativeCalendarIcs,
   openSystemExactAlarmSettings,
   openSystemNotificationSettings,
   requestIslandNotificationPermission,
   requestSystemBatteryKeepAlive,
+  type ApkDownloadProgressEvent,
   type IslandPermissionStatus,
 } from '../native/islandBridge';
 import type {
@@ -51,6 +54,7 @@ import { DesktopWidgetCard } from './DesktopWidgetCard';
 import { NeumorphicSwitch } from './NeumorphicSwitch';
 import {
   APP_VERSION,
+  buildApkMirrorUrls,
   clearIgnoredUpdateVersion,
   DIRECT_LATEST_APK_URL,
   fetchLatestAppRelease,
@@ -208,6 +212,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   } | null>(null);
 
   const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [downloadProgress, setDownloadProgress] = useState<ApkDownloadProgressEvent | null>(null);
   const [permStatus, setPermStatus] = useState<IslandPermissionStatus>({
     notificationsGranted: true,
     xiaomiFocusGranted: false,
@@ -230,14 +235,57 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
+  useEffect(() => {
+    if (!nativeAndroid) return undefined;
+    return addApkDownloadProgressListener((ev) => {
+      setDownloadProgress(ev);
+      if (ev.state === 'failed') {
+        onNotify(ev.message || '更新包下载失败，请检查网络后重试');
+      } else if (ev.state === 'permission_required') {
+        onNotify('安装包已就绪，请允许「安装未知应用」，返回后将自动继续安装');
+      } else if (ev.state === 'ready') {
+        onNotify('新版安装包已就绪，正在拉起系统安装界面…');
+      }
+    });
+  }, [nativeAndroid, onNotify]);
+
+  const isDownloadingUpdate =
+    downloadProgress?.state === 'downloading' || downloadProgress?.state === 'mirror_switch';
+  const isUpdateReadyToInstall =
+    downloadProgress?.state === 'ready' || downloadProgress?.state === 'permission_required';
+
+  const updateButtonLabel = (() => {
+    if (checkingUpdate) return '正在国内多线路检测…';
+    if (isDownloadingUpdate) {
+      const pct = downloadProgress?.percent ?? 0;
+      const mirror = downloadProgress?.mirrorLabel || '国内加速';
+      return pct > 0 ? `正在下载 ${pct}%（${mirror}）` : `正在连接${mirror}…`;
+    }
+    if (isUpdateReadyToInstall) return '安装包已就绪，点击立即安装';
+    return '检查更新（国内加速直连）';
+  })();
+
   const handleOpenGithubUpdate = async () => {
-    if (checkingUpdate) return;
+    if (checkingUpdate || isDownloadingUpdate) return;
+    if (isUpdateReadyToInstall) {
+      const res = await installDownloadedNativeApk();
+      if (res.launched) {
+        onNotify(
+          res.permissionRequired
+            ? '请先开启「允许来自此来源的应用」，返回后将自动安装'
+            : '正在拉起系统安装界面…',
+        );
+        return;
+      }
+      setDownloadProgress(null);
+    }
+
     setCheckingUpdate(true);
     clearIgnoredUpdateVersion();
     try {
-      const info = await fetchLatestAppRelease(4500);
+      const info = await fetchLatestAppRelease(6000);
       if (!info) {
-        onNotify('无法连接更新服务器，请检查网络连接后再试');
+        onNotify('多线路均未能连接更新服务器，请检查网络连接后再试');
         return;
       }
       const isNewer = isRemoteReleaseNewer(info);
@@ -248,19 +296,26 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
       const displayVer = info.version || '最新版';
       const directApkUrl = info.apkUrl || DIRECT_LATEST_APK_URL;
+      const mirrorUrls =
+        info.mirrorUrls?.length > 0 ? info.mirrorUrls : buildApkMirrorUrls(directApkUrl);
       const apkFileName = info.apkName || 'zhihui-qinyuan-latest.apk';
 
-      const result = await downloadAndInstallNativeApk(directApkUrl, apkFileName, displayVer);
+      const result = await downloadAndInstallNativeApk(
+        directApkUrl,
+        apkFileName,
+        displayVer,
+        mirrorUrls,
+      );
       if (result.started) {
-        if (nativeAndroid && result.method === 'download_manager') {
-          onNotify(
-            `发现新版本 ${displayVer}，已开始后台下载（状态栏可看进度），完成后将自动拉起安装！`,
-          );
+        if (nativeAndroid && result.method === 'in_app_stream') {
+          onNotify(`发现新版本 ${displayVer}，已自动启用国内加速线路下载，完成后直接弹出安装！`);
+        } else if (nativeAndroid && result.method === 'cached_install') {
+          onNotify(`已找到本地缓存的 ${displayVer} 安装包，正在拉起安装…`);
         } else {
-          onNotify(`发现新版本 ${displayVer}，正在直接下载最新安装包…`);
+          onNotify(`发现新版本 ${displayVer}，正在通过国内加速线路下载安装包…`);
         }
       } else {
-        onNotify('自动下载启动失败，请检查网络连接后重试');
+        onNotify('下载启动失败，请检查网络连接后重试');
       }
     } finally {
       setCheckingUpdate(false);
@@ -660,11 +715,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <button
                 type="button"
                 className="btn btn-soft btn-sm"
-                disabled={checkingUpdate}
+                disabled={checkingUpdate || isDownloadingUpdate}
                 onClick={handleOpenGithubUpdate}
               >
-                <Download size={12} />{' '}
-                {checkingUpdate ? '正在获取并下载…' : '检查更新（自动下载最新版）'}
+                <Download size={12} /> {updateButtonLabel}
               </button>
             </div>
           </div>
@@ -1630,11 +1684,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <button
                 type="button"
                 className="btn btn-outline btn-sm"
-                disabled={checkingUpdate}
+                disabled={checkingUpdate || isDownloadingUpdate}
                 onClick={handleOpenGithubUpdate}
               >
-                <Download size={13} />{' '}
-                {checkingUpdate ? '正在自动下载最新版…' : '检查更新并自动下载最新版'}
+                <Download size={13} /> {updateButtonLabel}
               </button>
             </div>
           </div>

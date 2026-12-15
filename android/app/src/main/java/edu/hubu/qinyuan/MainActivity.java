@@ -55,6 +55,7 @@ public class MainActivity extends BridgeActivity {
     public void onResume() {
         super.onResume();
         pushSafeInsetsToWebView();
+        IslandReminderPlugin.resumePendingApkInstall(this);
     }
 
     private void configureEdgeToEdge() {

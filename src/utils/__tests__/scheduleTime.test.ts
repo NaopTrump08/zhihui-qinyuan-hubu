@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { BELL_SCHEDULE_PRESETS, DEFAULT_SETTINGS, HUBU_OFFICIAL_SHORTCUTS } from '../../constants/hubuPresets';
 import { DAILY_QUOTES, getDailyQuoteForDate } from '../../constants/dailyQuotes';
 import { normalizeScheduleState } from '../../hooks/useScheduleStore';
-import { compareVersions, isRemoteReleaseNewer } from '../appUpdater';
+import { buildApkMirrorUrls, compareVersions, isRemoteReleaseNewer } from '../appUpdater';
 import { generateBatchBellSchedule, getBreakAfterPeriod } from '../bellMath';
 import {
   LEGACY_HUBU_STANDARD_PERIODS,
@@ -266,13 +266,26 @@ describe('v1.5.4 calm reminders, default weekend hide, and literary daily quote'
 
 describe('v1.5.5 version updater comparison & quote splash pacing', () => {
   it('compares semantic versions and versionCode accurately without false positives', () => {
-    expect(compareVersions('v1.6.3', 'v1.6.2')).toBe(1);
+    expect(compareVersions('v1.6.4', 'v1.6.3')).toBe(1);
     expect(compareVersions('v1.5.5', 'v1.5.5')).toBe(0);
     expect(compareVersions('v1.5.4', 'v1.5.5')).toBe(-1);
     expect(compareVersions('v1.10.0', 'v1.5.5')).toBe(1);
-    expect(isRemoteReleaseNewer({ version: 'v1.6.4', versionCode: 32 })).toBe(true);
+    expect(isRemoteReleaseNewer({ version: 'v1.6.5', versionCode: 33 })).toBe(true);
+    expect(isRemoteReleaseNewer({ version: 'v1.6.4', versionCode: 32 })).toBe(false);
     expect(isRemoteReleaseNewer({ version: 'v1.6.3', versionCode: 31 })).toBe(false);
-    expect(isRemoteReleaseNewer({ version: 'v1.6.2', versionCode: 30 })).toBe(false);
+
+    const mirrors = buildApkMirrorUrls(
+      'https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/download/v1.6.4/zhihui-qinyuan-v1.6.4.apk',
+    );
+    expect(mirrors[0]).toBe(
+      'https://ghfast.top/https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/download/v1.6.4/zhihui-qinyuan-v1.6.4.apk',
+    );
+    expect(mirrors[1]).toBe(
+      'https://gh-proxy.com/https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/download/v1.6.4/zhihui-qinyuan-v1.6.4.apk',
+    );
+    expect(mirrors[2]).toBe(
+      'https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/download/v1.6.4/zhihui-qinyuan-v1.6.4.apk',
+    );
   });
 
   it('clamps out-of-range section 12 on 11-period bell schedule so evening classes stay upcoming in daytime', () => {

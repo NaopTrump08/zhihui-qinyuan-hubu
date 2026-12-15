@@ -1,19 +1,16 @@
 package edu.hubu.qinyuan;
 
 import android.Manifest;
+import android.app.Activity;
 import android.app.AlarmManager;
-import android.app.DownloadManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
-import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
-import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
-import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
@@ -23,10 +20,13 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.PowerManager;
 import android.provider.Settings;
 import android.view.View;
 import android.view.Window;
+import android.widget.Toast;
 import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
@@ -41,10 +41,21 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
+import java.io.BufferedInputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import java.lang.reflect.Method;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.json.JSONObject;
 
 @CapacitorPlugin(
@@ -59,16 +70,19 @@ import org.json.JSONObject;
 public class IslandReminderPlugin extends Plugin {
     public static final String CHANNEL_ID = "hubu_island_live_channel";
     public static final int ISLAND_NOTIFICATION_ID = 202611;
-    private BroadcastReceiver activeDownloadReceiver;
+    private static final String UPDATE_PROGRESS_CHANNEL_ID = "hubu_app_update_progress_channel";
+    private static final String UPDATE_READY_CHANNEL_ID = "hubu_app_update_ready_channel";
+    private static final int UPDATE_NOTIFICATION_ID = 202688;
+    private static final String DEFAULT_DIRECT_APK_URL =
+        "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/latest/download/zhihui-qinyuan-latest.apk";
+    private static final ExecutorService UPDATE_EXECUTOR = Executors.newSingleThreadExecutor();
+    private static final AtomicBoolean APK_DOWNLOAD_IN_PROGRESS = new AtomicBoolean(false);
+    private static volatile File pendingInstallApkFile = null;
+    private static volatile String pendingInstallVersionLabel = "最新版";
+    private static volatile File lastDownloadedApkFile = null;
 
     @Override
     protected void handleOnDestroy() {
-        if (activeDownloadReceiver != null && getContext() != null) {
-            try {
-                getContext().getApplicationContext().unregisterReceiver(activeDownloadReceiver);
-            } catch (Throwable ignored) {}
-            activeDownloadReceiver = null;
-        }
         super.handleOnDestroy();
     }
 
@@ -144,131 +158,503 @@ public class IslandReminderPlugin extends Plugin {
     @PluginMethod
     public void downloadAndInstallApk(PluginCall call) {
         final Context appCtx = getContext().getApplicationContext();
-        String url = call.getString(
-            "url",
-            "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/latest/download/zhihui-qinyuan-latest.apk"
-        );
+        String primaryUrl = call.getString("url", DEFAULT_DIRECT_APK_URL);
         String rawName = call.getString("fileName", "zhihui-qinyuan-latest.apk");
-        String versionLabel = call.getString("versionLabel", "最新版");
+        final String versionLabel = call.getString("versionLabel", "最新版");
 
-        if (url == null || (!url.startsWith("https://") && !url.startsWith("http://"))) {
-            url = "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/latest/download/zhihui-qinyuan-latest.apk";
+        if (primaryUrl == null || (!primaryUrl.startsWith("https://") && !primaryUrl.startsWith("http://"))) {
+            primaryUrl = DEFAULT_DIRECT_APK_URL;
         }
         final String safeName = (rawName != null && rawName.endsWith(".apk"))
             ? rawName.replaceAll("[^a-zA-Z0-9._-]", "_")
             : "zhihui-qinyuan-latest.apk";
 
-        boolean started = false;
-        String method = "download_manager";
+        final List<String> candidateUrls = new ArrayList<>();
+        JSArray urlsArr = call.getArray("urls");
+        if (urlsArr != null) {
+            for (int i = 0; i < urlsArr.length(); i++) {
+                try {
+                    String candidate = urlsArr.getString(i);
+                    if (
+                        candidate != null
+                        && (candidate.startsWith("https://") || candidate.startsWith("http://"))
+                        && !candidateUrls.contains(candidate)
+                    ) {
+                        candidateUrls.add(candidate);
+                    }
+                } catch (Throwable ignored) {}
+            }
+        }
+        if (candidateUrls.isEmpty()) {
+            if (primaryUrl.startsWith("https://github.com/")) {
+                candidateUrls.add("https://ghfast.top/" + primaryUrl);
+                candidateUrls.add("https://gh-proxy.com/" + primaryUrl);
+            }
+            candidateUrls.add(primaryUrl);
+        }
 
-        try {
-            DownloadManager dm = (DownloadManager) appCtx.getSystemService(Context.DOWNLOAD_SERVICE);
-            File dlDir = appCtx.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
-            if (dm != null && dlDir != null) {
-                if (!dlDir.exists()) {
-                    dlDir.mkdirs();
-                }
-                final File targetFile = new File(dlDir, safeName);
-                if (targetFile.exists()) {
-                    targetFile.delete();
-                }
+        File dlDir = appCtx.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+        if (dlDir == null) {
+            dlDir = new File(appCtx.getCacheDir(), "apk_updates");
+        }
+        if (!dlDir.exists()) {
+            dlDir.mkdirs();
+        }
+        final File targetFile = new File(dlDir, safeName);
 
-                DownloadManager.Request req = new DownloadManager.Request(Uri.parse(url));
-                req.setTitle("智慧琴园 " + versionLabel + " 更新包");
-                req.setDescription("正在自动下载最新版安装包，完成后自动安装");
-                req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-                req.setMimeType("application/vnd.android.package-archive");
-                req.setAllowedOverMetered(true);
-                req.setAllowedOverRoaming(true);
-                req.setDestinationInExternalFilesDir(appCtx, Environment.DIRECTORY_DOWNLOADS, safeName);
+        // 若当前已正在下载同一更新包，不重复启动线程
+        if (APK_DOWNLOAD_IN_PROGRESS.get()) {
+            JSObject ret = new JSObject();
+            ret.put("started", true);
+            ret.put("method", "in_app_stream");
+            ret.put("alreadyDownloading", true);
+            call.resolve(ret);
+            return;
+        }
 
-                final long downloadId = dm.enqueue(req);
-                started = true;
+        // 若该版本完整 APK 已在本地缓存，直接拉起安装无需重新消耗流量
+        if (
+            targetFile.exists()
+            && lastDownloadedApkFile != null
+            && targetFile.getAbsolutePath().equals(lastDownloadedApkFile.getAbsolutePath())
+            && isValidApkFile(targetFile)
+        ) {
+            boolean needPerm = launchApkInstaller(getActivity(), appCtx, targetFile, versionLabel);
+            emitApkProgress(
+                needPerm ? "permission_required" : "ready",
+                100,
+                targetFile.length(),
+                targetFile.length(),
+                "本地缓存",
+                needPerm ? "请开启安装未知应用权限，返回后自动安装" : "已拉起系统安装界面"
+            );
+            JSObject ret = new JSObject();
+            ret.put("started", true);
+            ret.put("method", needPerm ? "permission_required" : "cached_install");
+            call.resolve(ret);
+            return;
+        }
 
-                if (activeDownloadReceiver != null) {
+        APK_DOWNLOAD_IN_PROGRESS.set(true);
+        JSObject ret = new JSObject();
+        ret.put("started", true);
+        ret.put("method", "in_app_stream");
+        call.resolve(ret);
+
+        final File partFile = new File(dlDir, safeName + ".part");
+        UPDATE_EXECUTOR.execute(() -> {
+            ensureUpdateNotificationChannels(appCtx);
+            boolean downloadedOk = false;
+            String lastError = "网络连接超时";
+            String usedMirrorLabel = "国内加速线路";
+
+            try {
+                for (int idx = 0; idx < candidateUrls.size(); idx++) {
+                    String currentUrl = candidateUrls.get(idx);
+                    usedMirrorLabel = resolveMirrorLabel(currentUrl, idx);
+                    emitApkProgress(
+                        idx == 0 ? "downloading" : "mirror_switch",
+                        0,
+                        0,
+                        0,
+                        usedMirrorLabel,
+                        idx == 0
+                            ? "正在通过" + usedMirrorLabel + "连接…"
+                            : "已自动切换至" + usedMirrorLabel + "…"
+                    );
+                    showUpdateProgressNotification(appCtx, versionLabel, usedMirrorLabel, 0, true);
+
                     try {
-                        appCtx.unregisterReceiver(activeDownloadReceiver);
-                    } catch (Throwable ignored) {}
-                    activeDownloadReceiver = null;
-                }
-                BroadcastReceiver receiver = new BroadcastReceiver() {
-                    @Override
-                    public void onReceive(Context context, Intent intent) {
-                        long completedId = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L);
-                        if (completedId != downloadId) return;
-                        try {
-                            appCtx.unregisterReceiver(this);
-                        } catch (Throwable ignored) {}
-                        if (activeDownloadReceiver == this) {
-                            activeDownloadReceiver = null;
-                        }
-
-                        boolean ok = false;
-                        try {
-                            DownloadManager.Query q = new DownloadManager.Query().setFilterById(downloadId);
-                            try (Cursor c = dm.query(q)) {
-                                if (c != null && c.moveToFirst()) {
-                                    int statusIdx = c.getColumnIndex(DownloadManager.COLUMN_STATUS);
-                                    if (statusIdx >= 0 && c.getInt(statusIdx) == DownloadManager.STATUS_SUCCESSFUL) {
-                                        ok = true;
-                                    }
-                                }
+                        downloadSingleMirrorApk(
+                            appCtx,
+                            currentUrl,
+                            partFile,
+                            versionLabel,
+                            usedMirrorLabel
+                        );
+                        if (isValidApkFile(partFile)) {
+                            if (targetFile.exists()) {
+                                targetFile.delete();
                             }
-                        } catch (Throwable ignored) {}
-
-                        if (ok && targetFile.exists()) {
-                            launchApkInstaller(appCtx, targetFile);
+                            if (!partFile.renameTo(targetFile)) {
+                                copyFileBytes(partFile, targetFile);
+                                partFile.delete();
+                            }
+                            if (isValidApkFile(targetFile)) {
+                                downloadedOk = true;
+                                break;
+                            }
+                        }
+                        lastError = "安装包校验失败，已切换备用线路";
+                    } catch (Throwable mirrorErr) {
+                        String msg = mirrorErr.getMessage();
+                        lastError = (msg != null && !msg.trim().isEmpty()) ? msg : mirrorErr.getClass().getSimpleName();
+                    } finally {
+                        if (partFile.exists()) {
+                            partFile.delete();
                         }
                     }
-                };
-                activeDownloadReceiver = receiver;
-                IntentFilter filter = new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE);
-                ContextCompat.registerReceiver(
-                    appCtx,
-                    receiver,
-                    filter,
-                    ContextCompat.RECEIVER_EXPORTED
-                );
+                }
+
+                if (downloadedOk && targetFile.exists()) {
+                    lastDownloadedApkFile = targetFile;
+                    pendingInstallApkFile = targetFile;
+                    pendingInstallVersionLabel = versionLabel;
+
+                    showUpdateReadyNotification(appCtx, targetFile, versionLabel);
+                    boolean needPerm = launchApkInstaller(getActivity(), appCtx, targetFile, versionLabel);
+                    emitApkProgress(
+                        needPerm ? "permission_required" : "ready",
+                        100,
+                        targetFile.length(),
+                        targetFile.length(),
+                        usedMirrorLabel,
+                        needPerm
+                            ? "已下载完成，请允许安装未知应用，返回后将自动继续安装"
+                            : "下载完成，正在拉起系统安装界面"
+                    );
+                } else {
+                    cancelUpdateNotification(appCtx);
+                    emitApkProgress(
+                        "failed",
+                        0,
+                        0,
+                        0,
+                        usedMirrorLabel,
+                        "下载失败（" + lastError + "），请切换网络后重试"
+                    );
+                    showMainToast(appCtx, "更新包下载失败，请检查网络后重试");
+                }
+            } finally {
+                APK_DOWNLOAD_IN_PROGRESS.set(false);
             }
-        } catch (Throwable ignored) {
-            started = false;
-        }
+        });
+    }
 
-        if (!started) {
-            // 兜底：直接用系统浏览器打开 .apk 直链（直接触发下载而非打开网页）
-            method = "browser_direct";
-            try {
-                Intent browser = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
-                browser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                appCtx.startActivity(browser);
-                started = true;
-            } catch (Throwable ignored) {}
+    @PluginMethod
+    public void installDownloadedApk(PluginCall call) {
+        Context appCtx = getContext().getApplicationContext();
+        File file = pendingInstallApkFile != null ? pendingInstallApkFile : lastDownloadedApkFile;
+        boolean launched = false;
+        boolean needPerm = false;
+        if (file != null && file.exists() && isValidApkFile(file)) {
+            needPerm = launchApkInstaller(getActivity(), appCtx, file, pendingInstallVersionLabel);
+            launched = true;
         }
-
         JSObject ret = new JSObject();
-        ret.put("started", started);
-        ret.put("method", method);
+        ret.put("launched", launched);
+        ret.put("permissionRequired", needPerm);
         call.resolve(ret);
     }
 
-    private static void launchApkInstaller(Context ctx, File apkFile) {
+    public static void resumePendingApkInstall(Activity activity) {
+        if (activity == null || activity.isFinishing()) return;
+        File file = pendingInstallApkFile;
+        if (file == null || !file.exists() || !isValidApkFile(file)) return;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !activity.getPackageManager().canRequestPackageInstalls()) {
+            return;
+        }
+        pendingInstallApkFile = null;
+        startInstallIntent(activity, activity.getApplicationContext(), file);
+    }
+
+    private void downloadSingleMirrorApk(
+        Context appCtx,
+        String startUrl,
+        File destPartFile,
+        String versionLabel,
+        String mirrorLabel
+    ) throws IOException {
+        if (destPartFile.exists()) {
+            destPartFile.delete();
+        }
+        HttpURLConnection conn = openFollowingRedirects(startUrl, 6);
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
-                && !ctx.getPackageManager().canRequestPackageInstalls()) {
-                Intent perm = new Intent(
-                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                    Uri.parse("package:" + ctx.getPackageName())
-                );
-                perm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                ctx.startActivity(perm);
-                return;
+            int code = conn.getResponseCode();
+            if (code != HttpURLConnection.HTTP_OK) {
+                throw new IOException("HTTP " + code);
             }
-            Uri apkUri = FileProvider.getUriForFile(ctx, ctx.getPackageName() + ".fileprovider", apkFile);
-            Intent install = new Intent(Intent.ACTION_VIEW);
-            install.setDataAndType(apkUri, "application/vnd.android.package-archive");
-            install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
-            ctx.startActivity(install);
+            long totalBytes = conn.getContentLengthLong();
+            long downloaded = 0L;
+            long lastEmitAt = 0L;
+            int lastPct = -1;
+
+            try (
+                InputStream in = new BufferedInputStream(conn.getInputStream(), 16384);
+                FileOutputStream out = new FileOutputStream(destPartFile)
+            ) {
+                byte[] buf = new byte[16384];
+                int n;
+                boolean magicChecked = false;
+                while ((n = in.read(buf)) != -1) {
+                    if (!magicChecked) {
+                        if (n < 4 || buf[0] != 0x50 || buf[1] != 0x4B || buf[2] != 0x03 || buf[3] != 0x04) {
+                            throw new IOException("镜像返回非 APK 文件");
+                        }
+                        magicChecked = true;
+                    }
+                    out.write(buf, 0, n);
+                    downloaded += n;
+
+                    int pct = totalBytes > 0
+                        ? (int) Math.min(99L, (downloaded * 100L) / totalBytes)
+                        : -1;
+                    long now = System.currentTimeMillis();
+                    if (now - lastEmitAt >= 280L || (pct >= 0 && pct - lastPct >= 5)) {
+                        lastEmitAt = now;
+                        lastPct = pct;
+                        showUpdateProgressNotification(appCtx, versionLabel, mirrorLabel, Math.max(0, pct), pct < 0);
+                        emitApkProgress(
+                            "downloading",
+                            Math.max(0, pct),
+                            downloaded,
+                            Math.max(0L, totalBytes),
+                            mirrorLabel,
+                            pct >= 0
+                                ? "正在下载 " + versionLabel + " · " + pct + "%（" + mirrorLabel + "）"
+                                : "正在下载 " + versionLabel + "（" + mirrorLabel + "）…"
+                        );
+                    }
+                }
+                out.flush();
+            }
+
+            if (downloaded < 500_000L) {
+                throw new IOException("下载文件不完整");
+            }
+            if (totalBytes > 0L && downloaded < totalBytes) {
+                throw new IOException("下载连接中断");
+            }
+        } finally {
+            conn.disconnect();
+        }
+    }
+
+    private static HttpURLConnection openFollowingRedirects(String initialUrl, int maxRedirects) throws IOException {
+        String current = initialUrl;
+        for (int hop = 0; hop <= maxRedirects; hop++) {
+            URL url = new URL(current);
+            HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+            conn.setInstanceFollowRedirects(false);
+            conn.setConnectTimeout(8000);
+            conn.setReadTimeout(15000);
+            conn.setRequestProperty("User-Agent", "ZhihuiQinyuan-Android-Updater/1.6.4");
+            conn.setRequestProperty("Accept", "application/vnd.android.package-archive,application/octet-stream,*/*");
+            int code = conn.getResponseCode();
+            if (
+                code == HttpURLConnection.HTTP_MOVED_PERM
+                || code == HttpURLConnection.HTTP_MOVED_TEMP
+                || code == HttpURLConnection.HTTP_SEE_OTHER
+                || code == 307
+                || code == 308
+            ) {
+                String loc = conn.getHeaderField("Location");
+                conn.disconnect();
+                if (loc == null || loc.trim().isEmpty()) {
+                    throw new IOException("重定向地址为空");
+                }
+                current = new URL(url, loc).toString();
+                continue;
+            }
+            return conn;
+        }
+        throw new IOException("重定向次数过多");
+    }
+
+    private static String resolveMirrorLabel(String url, int index) {
+        if (url.contains("ghfast.top")) return "国内加速线路 1";
+        if (url.contains("gh-proxy.com")) return "国内加速线路 2";
+        if (url.contains("github.com")) return "GitHub 官方线路";
+        return "更新线路 " + (index + 1);
+    }
+
+    private static boolean isValidApkFile(File file) {
+        if (file == null || !file.exists() || file.length() < 500_000L) return false;
+        byte[] head = new byte[4];
+        try (FileInputStream fis = new FileInputStream(file)) {
+            if (fis.read(head) != 4) return false;
+            return head[0] == 0x50 && head[1] == 0x4B && head[2] == 0x03 && head[3] == 0x04;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static void copyFileBytes(File src, File dst) throws IOException {
+        try (FileInputStream in = new FileInputStream(src); FileOutputStream out = new FileOutputStream(dst)) {
+            byte[] buf = new byte[16384];
+            int n;
+            while ((n = in.read(buf)) != -1) {
+                out.write(buf, 0, n);
+            }
+            out.flush();
+        }
+    }
+
+    private void emitApkProgress(
+        String state,
+        int percent,
+        long downloadedBytes,
+        long totalBytes,
+        String mirrorLabel,
+        String message
+    ) {
+        try {
+            JSObject data = new JSObject();
+            data.put("state", state);
+            data.put("percent", percent);
+            data.put("downloadedBytes", downloadedBytes);
+            data.put("totalBytes", totalBytes);
+            data.put("mirrorLabel", mirrorLabel);
+            data.put("message", message);
+            notifyListeners("apkDownloadProgress", data);
         } catch (Throwable ignored) {}
+    }
+
+    private static void ensureUpdateNotificationChannels(Context ctx) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
+        NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm == null) return;
+        if (nm.getNotificationChannel(UPDATE_PROGRESS_CHANNEL_ID) == null) {
+            NotificationChannel ch = new NotificationChannel(
+                UPDATE_PROGRESS_CHANNEL_ID,
+                "应用更新下载进度",
+                NotificationManager.IMPORTANCE_LOW
+            );
+            ch.setShowBadge(false);
+            ch.setSound(null, null);
+            nm.createNotificationChannel(ch);
+        }
+        if (nm.getNotificationChannel(UPDATE_READY_CHANNEL_ID) == null) {
+            NotificationChannel ch = new NotificationChannel(
+                UPDATE_READY_CHANNEL_ID,
+                "应用更新安装提示",
+                NotificationManager.IMPORTANCE_HIGH
+            );
+            ch.setShowBadge(true);
+            nm.createNotificationChannel(ch);
+        }
+    }
+
+    private static void showUpdateProgressNotification(
+        Context ctx,
+        String versionLabel,
+        String mirrorLabel,
+        int percent,
+        boolean indeterminate
+    ) {
+        try {
+            NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm == null) return;
+            String text = indeterminate
+                ? "正在通过" + mirrorLabel + "获取安装包…"
+                : mirrorLabel + " · 已下载 " + percent + "%";
+            Notification notif = new NotificationCompat.Builder(ctx, UPDATE_PROGRESS_CHANNEL_ID)
+                .setSmallIcon(R.mipmap.ic_launcher)
+                .setContentTitle("正在下载智慧琴园 " + versionLabel)
+                .setContentText(text)
+                .setOnlyAlertOnce(true)
+                .setOngoing(true)
+                .setProgress(100, percent, indeterminate)
+                .build();
+            nm.notify(UPDATE_NOTIFICATION_ID, notif);
+        } catch (Throwable ignored) {}
+    }
+
+    private static void showUpdateReadyNotification(Context ctx, File apkFile, String versionLabel) {
+        try {
+            NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm == null) return;
+            Intent install = buildInstallIntent(ctx, apkFile);
+            int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                flags |= PendingIntent.FLAG_IMMUTABLE;
+            }
+            PendingIntent pi = PendingIntent.getActivity(ctx, 9802, install, flags);
+            Notification notif = new NotificationCompat.Builder(ctx, UPDATE_READY_CHANNEL_ID)
+                .setSmallIcon(R.mipmap.ic_launcher)
+                .setContentTitle("智慧琴园 " + versionLabel + " 已下载完成")
+                .setContentText("点击此处立即安装覆盖升级")
+                .setAutoCancel(true)
+                .setOngoing(false)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setContentIntent(pi)
+                .build();
+            nm.notify(UPDATE_NOTIFICATION_ID, notif);
+        } catch (Throwable ignored) {}
+    }
+
+    private static void cancelUpdateNotification(Context ctx) {
+        try {
+            NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm != null) nm.cancel(UPDATE_NOTIFICATION_ID);
+        } catch (Throwable ignored) {}
+    }
+
+    private static void showMainToast(Context ctx, String msg) {
+        new Handler(Looper.getMainLooper()).post(() -> {
+            try {
+                Toast.makeText(ctx.getApplicationContext(), msg, Toast.LENGTH_LONG).show();
+            } catch (Throwable ignored) {}
+        });
+    }
+
+    private static Intent buildInstallIntent(Context ctx, File apkFile) {
+        Uri apkUri = FileProvider.getUriForFile(ctx, ctx.getPackageName() + ".fileprovider", apkFile);
+        Intent install = new Intent(Intent.ACTION_VIEW);
+        install.setDataAndType(apkUri, "application/vnd.android.package-archive");
+        install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+        return install;
+    }
+
+    private static void startInstallIntent(Activity activity, Context appCtx, File apkFile) {
+        new Handler(Looper.getMainLooper()).post(() -> {
+            try {
+                Intent install = buildInstallIntent(appCtx, apkFile);
+                if (activity != null && !activity.isFinishing()) {
+                    activity.startActivity(install);
+                } else {
+                    appCtx.startActivity(install);
+                }
+            } catch (Throwable ignored) {
+                showMainToast(appCtx, "安装包已下载完成，请点击状态栏通知进行安装");
+            }
+        });
+    }
+
+    /**
+     * @return true 表示缺少「安装未知应用」权限并已跳转到系统授权页，等待用户返回后自动续装
+     */
+    private static boolean launchApkInstaller(Activity activity, Context appCtx, File apkFile, String versionLabel) {
+        try {
+            if (
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                && !appCtx.getPackageManager().canRequestPackageInstalls()
+            ) {
+                pendingInstallApkFile = apkFile;
+                pendingInstallVersionLabel = versionLabel;
+                showMainToast(appCtx, "安装包已就绪，请先开启「允许来自此来源的应用」，返回后将自动安装");
+                new Handler(Looper.getMainLooper()).post(() -> {
+                    try {
+                        Intent perm = new Intent(
+                            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                            Uri.parse("package:" + appCtx.getPackageName())
+                        );
+                        perm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        if (activity != null && !activity.isFinishing()) {
+                            activity.startActivity(perm);
+                        } else {
+                            appCtx.startActivity(perm);
+                        }
+                    } catch (Throwable ignored) {}
+                });
+                return true;
+            }
+            pendingInstallApkFile = null;
+            startInstallIntent(activity, appCtx, apkFile);
+            return false;
+        } catch (Throwable ignored) {
+            return false;
+        }
     }
 
     @PluginMethod

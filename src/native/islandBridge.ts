@@ -46,6 +46,15 @@ export interface IslandDaemonSyncOptions {
   courses: CourseItem[];
 }
 
+export interface ApkDownloadProgressEvent {
+  state: 'downloading' | 'mirror_switch' | 'ready' | 'permission_required' | 'failed';
+  percent: number;
+  downloadedBytes: number;
+  totalBytes: number;
+  mirrorLabel: string;
+  message: string;
+}
+
 export interface IslandReminderPlugin {
   requestPermission(): Promise<{
     granted: boolean;
@@ -54,9 +63,15 @@ export interface IslandReminderPlugin {
   checkPermissionsStatus(): Promise<IslandPermissionStatus>;
   downloadAndInstallApk(options: {
     url: string;
+    urls?: string[];
     fileName?: string;
     versionLabel?: string;
-  }): Promise<{ started: boolean; method?: string }>;
+  }): Promise<{ started: boolean; method?: string; alreadyDownloading?: boolean }>;
+  installDownloadedApk(): Promise<{ launched: boolean; permissionRequired?: boolean }>;
+  addListener(
+    eventName: 'apkDownloadProgress',
+    listenerFunc: (event: ApkDownloadProgressEvent) => void,
+  ): Promise<{ remove: () => Promise<void> }>;
   openExternalUrl(options: { url: string }): Promise<{ opened: boolean }>;
   openNotificationChannelSettings(): Promise<{ opened: boolean }>;
   openExactAlarmSettings(): Promise<{ opened: boolean }>;
@@ -119,11 +134,13 @@ export async function downloadAndInstallNativeApk(
   url: string,
   fileName?: string,
   versionLabel?: string,
-): Promise<{ started: boolean; method?: string }> {
+  mirrorUrls?: string[],
+): Promise<{ started: boolean; method?: string; alreadyDownloading?: boolean }> {
   if (isAndroidApp()) {
     try {
       const res = await IslandReminder.downloadAndInstallApk({
         url,
+        urls: mirrorUrls,
         fileName,
         versionLabel,
       });
@@ -132,9 +149,10 @@ export async function downloadAndInstallNativeApk(
       // fall through
     }
   }
+  const webTarget = mirrorUrls?.[0] || url;
   try {
     const a = document.createElement('a');
-    a.href = url;
+    a.href = webTarget;
     a.download = fileName || 'zhihui-qinyuan-latest.apk';
     a.rel = 'noopener noreferrer';
     document.body.appendChild(a);
@@ -142,9 +160,45 @@ export async function downloadAndInstallNativeApk(
     document.body.removeChild(a);
     return { started: true, method: 'web_direct' };
   } catch {
-    window.location.href = url;
+    window.location.href = webTarget;
     return { started: true, method: 'web_redirect' };
   }
+}
+
+export async function installDownloadedNativeApk(): Promise<{
+  launched: boolean;
+  permissionRequired?: boolean;
+}> {
+  if (!isAndroidApp()) return { launched: false };
+  try {
+    return await IslandReminder.installDownloadedApk();
+  } catch {
+    return { launched: false };
+  }
+}
+
+export function addApkDownloadProgressListener(
+  listener: (event: ApkDownloadProgressEvent) => void,
+): () => void {
+  if (!isAndroidApp()) return () => {};
+  let removed = false;
+  let handle: { remove: () => Promise<void> } | null = null;
+  IslandReminder.addListener('apkDownloadProgress', (event) => {
+    if (!removed) listener(event);
+  })
+    .then((h) => {
+      if (removed) {
+        h.remove().catch(() => {});
+      } else {
+        handle = h;
+      }
+    })
+    .catch(() => {});
+
+  return () => {
+    removed = true;
+    handle?.remove().catch(() => {});
+  };
 }
 
 export async function openExternalBrowserUrl(url: string): Promise<boolean> {
