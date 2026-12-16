@@ -42,13 +42,13 @@ jobs:
         run: |
           cat > dist/latest.json << 'EOF'
           {
-            "version": "v1.6.5",
-            "versionCode": 33,
-            "apkName": "zhihui-qinyuan-v1.6.5.apk",
-            "apkUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/download/v1.6.5/zhihui-qinyuan-v1.6.5.apk",
+            "version": "v1.6.6",
+            "versionCode": 34,
+            "apkName": "zhihui-qinyuan-v1.6.6.apk",
+            "apkUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/download/v1.6.6/zhihui-qinyuan-v1.6.6.apk",
             "latestDirectUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/latest/download/zhihui-qinyuan-latest.apk",
-            "releaseUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/tag/v1.6.5",
-            "notes": "修复分包首块误判坏包与部分运营商拦截单节点问题：升级全线路真机并发测速优选（腾讯 EdgeOne / 香港高速 / 国内镜像 / GitHub 官方原链），补充浏览器双线路一键兜底下载"
+            "releaseUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/tag/v1.6.6",
+            "notes": "修复点击跳过「每日一言」开屏时触发移动端事件点透（Ghost Click）误开底层课表编辑弹窗的问题"
           }
           EOF
 
@@ -86,25 +86,25 @@ jobs:
 
       - name: Package Android APK and HarmonyOS project zip
         run: |
-          cp android/app/build/outputs/apk/release/app-release.apk zhihui-qinyuan-v1.6.5.apk
+          cp android/app/build/outputs/apk/release/app-release.apk zhihui-qinyuan-v1.6.6.apk
           cp android/app/build/outputs/apk/release/app-release.apk zhihui-qinyuan-latest.apk
-          zip -qr zhihui-qinyuan-harmonyos-v1.6.5.zip harmonyos
+          zip -qr zhihui-qinyuan-harmonyos-v1.6.6.zip harmonyos
 
       - name: Upload Android APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: zhihui-qinyuan-apk
           path: |
-            zhihui-qinyuan-v1.6.5.apk
+            zhihui-qinyuan-v1.6.6.apk
             zhihui-qinyuan-latest.apk
 
       - name: Upload HarmonyOS project artifact
         uses: actions/upload-artifact@v4
         with:
           name: zhihui-qinyuan-harmonyos
-          path: zhihui-qinyuan-harmonyos-v1.6.5.zip
+          path: zhihui-qinyuan-harmonyos-v1.6.6.zip
 
-  # 保留历史 Release，只创建或更新独立的 v1.6.5
+  # 保留历史 Release，只创建或更新独立的 v1.6.6
   publish-release:
     needs: [build-android]
     runs-on: ubuntu-latest
@@ -119,21 +119,19 @@ jobs:
         with:
           name: zhihui-qinyuan-harmonyos
 
-      - name: Publish GitHub Release v1.6.5
+      - name: Publish GitHub Release v1.6.6
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.6.5
-          name: 智慧琴园 v1.6.5（更新器全线路并发测速选优 · 修复弱网分包误判与单节点拦截，新增腾讯 EdgeOne 与浏览器双源兜底）
+          tag_name: v1.6.6
+          name: 智慧琴园 v1.6.6（修复点击跳过每日一言开屏点透误触课表编辑弹窗）
           make_latest: "true"
           fail_on_unmatched_files: true
           body: |
-            智慧琴园 v1.6.5（针对不同网络/运营商下更新器下载稳定性的专项修复）：
-            - 修复弱网分包误判 Bug：累计读满前 4 字节再校验 APK 文件头（PK\x03\x04），新增 `Accept-Encoding: identity` 与标准移动端 UA，杜绝分块传输偶发误报非 APK 文件
-            - 全线路真机并发测速优选：下载前 3.5 秒并发探测「腾讯 EdgeOne 加速 / 香港高速 / 国内镜像 1 / 国内镜像 2 / GitHub 官方原链」，按当前手机真实延迟自动选最快可用节点（无论开不开梯子、无论校园网还是 5G 均不再在被拦截的单节点上卡死）
-            - 新增浏览器双源一键兜底：设置页新增「浏览器加速下载（腾讯 EdgeOne）」与「GitHub 官方原链」直达按钮，任何极端网络环境下都能顺畅更新
+            智慧琴园 v1.6.6：
+            - 修复每日一言开屏点透（Ghost Click）Bug：跳过开屏不再于手指按下（pointerdown）瞬间卸载浮层，改为抬手/点击触发柔和淡出并在 340ms 内保持事件拦截护盾，彻底杜绝跳过开屏时误点到底层课表弹出编辑/加课弹窗
 
             由 @卖余的鱼老板 设计开发
           files: |
-            zhihui-qinyuan-v1.6.5.apk
+            zhihui-qinyuan-v1.6.6.apk
             zhihui-qinyuan-latest.apk
-            zhihui-qinyuan-harmonyos-v1.6.5.zip
+            zhihui-qinyuan-harmonyos-v1.6.6.zip

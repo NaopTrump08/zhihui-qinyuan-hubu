@@ -24,7 +24,7 @@ export const DailyQuoteSplash: React.FC<DailyQuoteSplashProps> = ({
   onVisibilityChange,
 }) => {
   const safeDurationMs = Math.max(1600, Math.min(6000, Math.round(durationSec * 1000)));
-  const [phase, setPhase] = useState<'visible' | 'fading' | 'hidden'>(() => {
+  const [phase, setPhase] = useState<'visible' | 'fading' | 'tap-closing' | 'hidden'>(() => {
     if (!enabled || hasShownColdStartSplash) return 'hidden';
     hasShownColdStartSplash = true;
     return 'visible';
@@ -45,6 +45,26 @@ export const DailyQuoteSplash: React.FC<DailyQuoteSplashProps> = ({
       unmountRef.current = null;
     }
     setPhase('hidden');
+  }, []);
+
+  /**
+   * 点击/轻触跳过开屏：
+   * 绝不在 pointerdown 瞬间卸载 DOM，而是进入 340ms 的 tap-closing 阶段：
+   * 视觉在 220ms 内柔和淡出，同时保持 pointer-events: auto 吸收后续抬手/合成 click，
+   * 100% 杜绝点透到底层课表误触「编辑课程」弹窗。
+   */
+  const handleTapSkip = useCallback((e: React.SyntheticEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    setPhase((prev) => (prev === 'visible' ? 'tap-closing' : prev));
+  }, []);
+
+  const swallowPointerEvent = useCallback((e: React.SyntheticEvent) => {
+    e.stopPropagation();
   }, []);
 
   useEffect(() => {
@@ -78,11 +98,12 @@ export const DailyQuoteSplash: React.FC<DailyQuoteSplashProps> = ({
         }
       };
     }
-    if (phase === 'fading') {
-      // 独立 effect 驱动 480ms 淡出销毁，防止 phase 变化时 cleanup 误取消 unmountRef 导致开屏卡死
+    if (phase === 'fading' || phase === 'tap-closing') {
+      // 独立 effect 驱动淡出销毁，防止 phase 变化时 cleanup 误取消 unmountRef 导致开屏卡死
+      const closeDelayMs = phase === 'tap-closing' ? 340 : 480;
       unmountRef.current = window.setTimeout(() => {
         setPhase('hidden');
-      }, 480);
+      }, closeDelayMs);
       return () => {
         if (unmountRef.current !== null) {
           window.clearTimeout(unmountRef.current);
@@ -98,12 +119,15 @@ export const DailyQuoteSplash: React.FC<DailyQuoteSplashProps> = ({
   return (
     <div
       className={`daily-quote-splash ${isDarkSurface ? 'is-dark' : ''} ${
-        phase === 'fading' ? 'is-fading' : ''
+        phase === 'fading' ? 'is-fading' : phase === 'tap-closing' ? 'is-tap-closing' : ''
       }`}
       role="dialog"
       aria-label="每日一言开屏"
-      onPointerDown={dismissNow}
-      onClick={dismissNow}
+      onPointerDown={swallowPointerEvent}
+      onPointerUp={swallowPointerEvent}
+      onTouchStart={swallowPointerEvent}
+      onTouchEnd={handleTapSkip}
+      onClick={handleTapSkip}
     >
       <div className="daily-quote-inner">
         <div className="daily-quote-eyebrow">
