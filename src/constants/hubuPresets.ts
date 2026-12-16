@@ -76,6 +76,34 @@ export const THEME_PRESETS: ThemePreset[] = [
  * 秋令自 2026-10-08 起，夏令自 2026-05-06 起。官方表只有 11 节。
  * 第 2 节、第 6 节后为大课间 15 分钟，其余同段课间为 10 分钟。
  */
+export interface HubuSemesterPreset {
+  id: string;
+  label: string;
+  semesterName: string;
+  startMonday: string;
+  bellPresetId: 'hubu-standard' | 'hubu-summer-1430';
+  hint: string;
+}
+
+export const HUBU_SEMESTER_PRESETS: HubuSemesterPreset[] = [
+  {
+    id: '2026-fall',
+    label: '2026 秋季学期',
+    semesterName: '2026-2027 第一学期',
+    startMonday: '2026-09-07',
+    bellPresetId: 'hubu-standard',
+    hint: '秋令 14:00 午课',
+  },
+  {
+    id: '2027-spring',
+    label: '2027 春季学期',
+    semesterName: '2026-2027 第二学期',
+    startMonday: '2027-03-01',
+    bellPresetId: 'hubu-summer-1430',
+    hint: '春夏 14:30 午课',
+  },
+];
+
 export const BELL_SCHEDULE_PRESETS: BellSchedulePreset[] = [
   {
     id: 'hubu-standard',

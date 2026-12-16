@@ -122,15 +122,19 @@ export const TodayView: React.FC<TodayViewProps> = ({
               <div style={{ fontSize: 15, fontWeight: 700 }}>
                 今日课程已全部结束（共 {summary.todayCourses.length} 门）
               </div>
-              <div style={{ fontSize: 12, opacity: 0.88, marginTop: 3 }}>
-                好好休息，课后与夜间不会弹出跨天上课提醒
+              <div style={{ fontSize: 12, opacity: 0.9, marginTop: 3 }}>
+                {summary.tomorrowCourses.length > 0
+                  ? `明日共 ${summary.tomorrowCourses.length} 门课 · 首节 ${summary.tomorrowCourses[0].startTime} ${summary.tomorrowCourses[0].course.name}`
+                  : '明日无排课，好好休息'}
               </div>
             </div>
           ) : (
             <div>
               <div style={{ fontSize: 15, fontWeight: 700 }}>今日无排课</div>
-              <div style={{ fontSize: 12, opacity: 0.88, marginTop: 3 }}>
-                享受轻松自在的一天
+              <div style={{ fontSize: 12, opacity: 0.9, marginTop: 3 }}>
+                {summary.tomorrowCourses.length > 0
+                  ? `明日共 ${summary.tomorrowCourses.length} 门课 · 首节 ${summary.tomorrowCourses[0].startTime} ${summary.tomorrowCourses[0].course.name}`
+                  : '享受轻松自在的一天'}
               </div>
             </div>
           )}
@@ -174,9 +178,13 @@ export const TodayView: React.FC<TodayViewProps> = ({
                 <div
                   key={item.course.id}
                   className={`timeline-card ${item.status === 'finished' ? 'finished' : ''}`}
-                  style={{ borderLeft: `4px solid ${item.course.color}` }}
                   onClick={() => onSelectCourse(item.course)}
                 >
+                  <span
+                    className="timeline-accent-bar"
+                    style={{ backgroundColor: item.course.color }}
+                    aria-hidden="true"
+                  />
                   <div className="timeline-time-col">
                     <span>{item.startTime}</span>
                     <span style={{ fontWeight: 500, color: 'var(--text-muted)', marginTop: 2 }}>
@@ -241,9 +249,13 @@ export const TodayView: React.FC<TodayViewProps> = ({
                 <div
                   key={`tm-${item.course.id}`}
                   className="timeline-card"
-                  style={{ borderLeft: `4px solid ${item.course.color}` }}
                   onClick={() => onSelectCourse(item.course)}
                 >
+                  <span
+                    className="timeline-accent-bar"
+                    style={{ backgroundColor: item.course.color }}
+                    aria-hidden="true"
+                  />
                   <div className="timeline-time-col">
                     <span>{item.startTime}</span>
                     <span style={{ fontWeight: 500, color: 'var(--text-muted)' }}>
@@ -293,9 +305,13 @@ export const TodayView: React.FC<TodayViewProps> = ({
                 <div
                   key={exam.id}
                   className={`timeline-card ${cd.status === 'finished' ? 'finished' : ''}`}
-                  style={{ borderLeft: `4px solid ${exam.color}` }}
                   onClick={() => onSelectExam(exam)}
                 >
+                  <span
+                    className="timeline-accent-bar"
+                    style={{ backgroundColor: exam.color }}
+                    aria-hidden="true"
+                  />
                   <div className="timeline-time-col" style={{ minWidth: 68 }}>
                     <span style={{ fontSize: 11.5 }}>{exam.examDate.slice(5)}</span>
                     <span style={{ fontWeight: 600, color: 'var(--text-muted)', marginTop: 2 }}>

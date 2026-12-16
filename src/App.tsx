@@ -96,9 +96,10 @@ export function App() {
   const [activeTab, setActiveTab] = useState<TabKey>('week');
   const [settingsSection, setSettingsSection] = useState<SettingsSection>('root');
   const [pageDirection, setPageDirection] = useState<'left' | 'right' | 'none'>('none');
-  const [splashVisible, setSplashVisible] = useState<boolean>(() =>
-    Boolean(state.settings.showDailyQuoteSplash ?? true),
-  );
+  // 全新用户尚无任何课程时直接跳过开屏直达一键导课引导；导课完成后冷启动正常展示每日一言
+  const shouldShowColdStartSplash =
+    state.courses.length > 0 && Boolean(state.settings.showDailyQuoteSplash ?? true);
+  const [splashVisible, setSplashVisible] = useState<boolean>(() => shouldShowColdStartSplash);
   const [todayKey, setTodayKey] = useState<string>(() => new Date().toDateString());
   const prevTabRef = useRef<TabKey>('week');
   const returnTabRef = useRef<TabKey | null>(null);
@@ -621,7 +622,7 @@ export function App() {
       )}
 
       <DailyQuoteSplash
-        enabled={state.settings.showDailyQuoteSplash ?? true}
+        enabled={shouldShowColdStartSplash}
         durationSec={state.settings.dailyQuoteDurationSec ?? 3.2}
         isDarkSurface={isDarkSurface}
         onVisibilityChange={handleSplashVisibilityChange}
@@ -739,7 +740,7 @@ export function App() {
               onOpenImport={
                 dockTabs.includes('import') ? undefined : () => switchTab('import', true)
               }
-              onOpenPortal={() => switchTab('portal')}
+              onOpenPortal={isNativeAndroidApp() ? handleOpenCoursePortal : () => switchTab('portal')}
               onLoadDemo={() => {
                 loadDemoSchedule();
                 notify('已载入湖北大学示例课表');

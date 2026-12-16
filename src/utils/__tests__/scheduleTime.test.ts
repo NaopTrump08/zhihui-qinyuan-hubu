@@ -3,6 +3,7 @@ import { BELL_SCHEDULE_PRESETS, DEFAULT_SETTINGS, HUBU_OFFICIAL_SHORTCUTS } from
 import { DAILY_QUOTES, getDailyQuoteForDate } from '../../constants/dailyQuotes';
 import { normalizeScheduleState } from '../../hooks/useScheduleStore';
 import { buildApkMirrorUrls, compareVersions, isRemoteReleaseNewer } from '../appUpdater';
+import { computeSemesterMondayFromCurrentWeek, findNearestCourseWeek } from '../weekParser';
 import { generateBatchBellSchedule, getBreakAfterPeriod } from '../bellMath';
 import {
   LEGACY_HUBU_STANDARD_PERIODS,
@@ -266,13 +267,13 @@ describe('v1.5.4 calm reminders, default weekend hide, and literary daily quote'
 
 describe('v1.5.5 version updater comparison & quote splash pacing', () => {
   it('compares semantic versions and versionCode accurately without false positives', () => {
-    expect(compareVersions('v1.6.7', 'v1.6.6')).toBe(1);
+    expect(compareVersions('v1.6.8', 'v1.6.7')).toBe(1);
     expect(compareVersions('v1.5.5', 'v1.5.5')).toBe(0);
     expect(compareVersions('v1.5.4', 'v1.5.5')).toBe(-1);
     expect(compareVersions('v1.10.0', 'v1.5.5')).toBe(1);
-    expect(isRemoteReleaseNewer({ version: 'v1.6.8', versionCode: 36 })).toBe(true);
+    expect(isRemoteReleaseNewer({ version: 'v1.6.9', versionCode: 37 })).toBe(true);
+    expect(isRemoteReleaseNewer({ version: 'v1.6.8', versionCode: 36 })).toBe(false);
     expect(isRemoteReleaseNewer({ version: 'v1.6.7', versionCode: 35 })).toBe(false);
-    expect(isRemoteReleaseNewer({ version: 'v1.6.6', versionCode: 34 })).toBe(false);
 
     const mirrors = buildApkMirrorUrls(
       'https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/download/v1.6.5/zhihui-qinyuan-v1.6.5.apk',
@@ -322,5 +323,22 @@ describe('v1.5.5 version updater comparison & quote splash pacing', () => {
       initialized: true,
     });
     expect(restored.settings.dailyQuoteDurationSec).toBe(4.5);
+  });
+
+  it('computes semester Monday accurately from current week and finds nearest active week', () => {
+    // 2026-12-16 is Wednesday; Week 15 -> 14 weeks earlier Monday = 2026-09-07
+    expect(computeSemesterMondayFromCurrentWeek(15, new Date(2026, 11, 16))).toBe('2026-09-07');
+    // Sunday edge case: 2026-12-20 is still Week 15 -> still 2026-09-07
+    expect(computeSemesterMondayFromCurrentWeek(15, new Date(2026, 11, 20))).toBe('2026-09-07');
+    // Cross-year edge case: 2027-01-04 (Monday) Week 18 -> 2026-09-07
+    expect(computeSemesterMondayFromCurrentWeek(18, new Date(2027, 0, 4))).toBe('2026-09-07');
+
+    expect(
+      findNearestCourseWeek([{ weeks: [1, 2, 3, 16] }, { weeks: [5, 8] }], 18),
+    ).toEqual({ minWeek: 1, maxWeek: 16, nearestWeek: 16 });
+    expect(
+      findNearestCourseWeek([{ weeks: [3, 4, 5] }], 1),
+    ).toEqual({ minWeek: 3, maxWeek: 5, nearestWeek: 3 });
+    expect(findNearestCourseWeek([], 1)).toBeNull();
   });
 });

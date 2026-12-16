@@ -151,3 +151,49 @@ export function getIsoDayOfWeek(date: Date = new Date()): 1 | 2 | 3 | 4 | 5 | 6 
   const day = date.getDay();
   return (day === 0 ? 7 : day) as 1 | 2 | 3 | 4 | 5 | 6 | 7;
 }
+
+/**
+ * 已知「今天处于第 targetWeek 周」，精确反推本学期第一周周一（YYYY-MM-DD）
+ */
+export function computeSemesterMondayFromCurrentWeek(
+  targetWeek: number,
+  now: Date = new Date(),
+): string {
+  const safeWeek = Math.max(1, Math.min(30, Math.round(targetWeek || 1)));
+  const isoDay = getIsoDayOfWeek(now);
+  const offsetDays = (isoDay - 1) + (safeWeek - 1) * 7;
+  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - offsetDays);
+  const yyyy = monday.getFullYear();
+  const mm = String(monday.getMonth() + 1).padStart(2, '0');
+  const dd = String(monday.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+/**
+ * 查找所有课程分布的最小周、最大周，以及距离 selectedWeek 最近的有课周（优先向未来靠拢）
+ */
+export function findNearestCourseWeek(
+  courses: Array<{ weeks: number[] }>,
+  selectedWeek: number,
+): { minWeek: number; maxWeek: number; nearestWeek: number } | null {
+  const weekSet = new Set<number>();
+  for (const c of courses) {
+    for (const w of c.weeks || []) {
+      if (Number.isInteger(w) && w >= 1) weekSet.add(w);
+    }
+  }
+  if (weekSet.size === 0) return null;
+  const sorted = Array.from(weekSet).sort((a, b) => a - b);
+  const minWeek = sorted[0];
+  const maxWeek = sorted[sorted.length - 1];
+  let nearestWeek = sorted[0];
+  let bestDist = Math.abs(nearestWeek - selectedWeek);
+  for (const w of sorted) {
+    const dist = Math.abs(w - selectedWeek);
+    if (dist < bestDist || (dist === bestDist && w > nearestWeek)) {
+      bestDist = dist;
+      nearestWeek = w;
+    }
+  }
+  return { minWeek, maxWeek, nearestWeek };
+}

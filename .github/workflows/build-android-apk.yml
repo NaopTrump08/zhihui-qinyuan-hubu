@@ -42,13 +42,13 @@ jobs:
         run: |
           cat > dist/latest.json << 'EOF'
           {
-            "version": "v1.6.7",
-            "versionCode": 35,
-            "apkName": "zhihui-qinyuan-v1.6.7.apk",
-            "apkUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/download/v1.6.7/zhihui-qinyuan-v1.6.7.apk",
+            "version": "v1.6.8",
+            "versionCode": 36,
+            "apkName": "zhihui-qinyuan-v1.6.8.apk",
+            "apkUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/download/v1.6.8/zhihui-qinyuan-v1.6.8.apk",
             "latestDirectUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/latest/download/zhihui-qinyuan-latest.apk",
-            "releaseUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/tag/v1.6.7",
-            "notes": "双保险根治跳过每日一言开屏点透误触课表弹窗：淡出期全程拦截触摸 + 开屏关闭后 450ms 防误触保护窗，Android 14 真机实测彻底零点透"
+            "releaseUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/tag/v1.6.8",
+            "notes": "公开发布前体验精修：全新无课用户首启跳过开屏直达一键导课、无课周智能提示一键跳回有课周、新增湖大校历学期快捷预设、今日页独立圆角竖色条与明日首节轻预告、补全隐私政策权限说明与一键问题反馈入口"
           }
           EOF
 
@@ -86,25 +86,25 @@ jobs:
 
       - name: Package Android APK and HarmonyOS project zip
         run: |
-          cp android/app/build/outputs/apk/release/app-release.apk zhihui-qinyuan-v1.6.7.apk
+          cp android/app/build/outputs/apk/release/app-release.apk zhihui-qinyuan-v1.6.8.apk
           cp android/app/build/outputs/apk/release/app-release.apk zhihui-qinyuan-latest.apk
-          zip -qr zhihui-qinyuan-harmonyos-v1.6.7.zip harmonyos
+          zip -qr zhihui-qinyuan-harmonyos-v1.6.8.zip harmonyos
 
       - name: Upload Android APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: zhihui-qinyuan-apk
           path: |
-            zhihui-qinyuan-v1.6.7.apk
+            zhihui-qinyuan-v1.6.8.apk
             zhihui-qinyuan-latest.apk
 
       - name: Upload HarmonyOS project artifact
         uses: actions/upload-artifact@v4
         with:
           name: zhihui-qinyuan-harmonyos
-          path: zhihui-qinyuan-harmonyos-v1.6.7.zip
+          path: zhihui-qinyuan-harmonyos-v1.6.8.zip
 
-  # 保留历史 Release，只创建或更新独立的 v1.6.7
+  # 保留历史 Release，只创建或更新独立的 v1.6.8
   publish-release:
     needs: [build-android]
     runs-on: ubuntu-latest
@@ -119,20 +119,23 @@ jobs:
         with:
           name: zhihui-qinyuan-harmonyos
 
-      - name: Publish GitHub Release v1.6.7
+      - name: Publish GitHub Release v1.6.8
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.6.7
-          name: 智慧琴园 v1.6.7（双保险根治点击跳过每日一言开屏点透误触课表编辑弹窗）
+          tag_name: v1.6.8
+          name: 智慧琴园 v1.6.8（公开发布前全链路体验精修 · 新用户首启直达导课/无课周智能跳转/校历学期预设/今日页与隐私合规完善）
           make_latest: "true"
           fail_on_unmatched_files: true
           body: |
-            智慧琴园 v1.6.7（Android 14 真机复现并双保险根治开屏点透）：
-            - CSS 拦截层：移除 `.daily-quote-splash.is-fading` 的 `pointer-events: none`，确保开屏在自然淡出或点击跳过的全过程中彻底吸收所有触摸与合成点击事件
-            - 逻辑保护窗：App.tsx 在开屏显示期间及卸载后的 450ms 内物理屏蔽底层课表编辑/加课/作息弹窗触发，实测直接点击课块正上方跳过开屏彻底零点透，随后正常点击课块毫秒级响应
+            智慧琴园 v1.6.8（面向全校公开发布前的体验精修版）：
+            - 新用户首启零阻力：尚未导课的全新用户首次打开自动跳过「每日一言」开屏，直达「一键导入湖大课表」引导卡，安卓端一步拉起强智教务抓课；导课后冷启动正常呈现每日一言
+            - 无课周智能跳转提示：当已导课但当前查看周暂无排课（如期末周或提前导下学期课表）时，自动提示课程分布周次并提供「跳到最近有课周」一键直达
+            - 湖大校历学期预设与一键校准：设置页新增「2026 秋季学期 / 2027 春季学期」快捷芯片（同步切换官方秋令/夏令作息）与按当前周次反推开学周一
+            - 今日页视觉与实用细节：全面将日程/考试卡片外边框改为独立圆角竖色条消除圆角弯折，今日无课或已修完时顶部胶囊附一行克制的明日首节轻预告（不推通知、不制造倒计时焦虑）
+            - 隐私合规与问题反馈：同步补齐隐私政策中的更新检测、应用内安装与电池保活说明，并在设置页底部新增「问题反馈」（自动复制诊断信息）
 
             由 @卖余的鱼老板 设计开发
           files: |
-            zhihui-qinyuan-v1.6.7.apk
+            zhihui-qinyuan-v1.6.8.apk
             zhihui-qinyuan-latest.apk
-            zhihui-qinyuan-harmonyos-v1.6.7.zip
+            zhihui-qinyuan-harmonyos-v1.6.8.zip

@@ -15,7 +15,7 @@ import {
   Upload,
 } from 'lucide-react';
 import type { BellPeriod, CourseItem, DayOfWeek } from '../types/schedule';
-import { getIsoDayOfWeek, getWeekDates } from '../utils/weekParser';
+import { findNearestCourseWeek, getIsoDayOfWeek, getWeekDates } from '../utils/weekParser';
 
 interface WeekGridViewProps {
   courses: CourseItem[];
@@ -242,6 +242,16 @@ export const WeekGridView: React.FC<WeekGridViewProps> = ({
   const hasWeekendCourseThisWeek = useMemo(
     () => courses.some((c) => c.dayOfWeek >= 6 && c.weeks.includes(selectedWeek)),
     [courses, selectedWeek],
+  );
+
+  const selectedWeekHasCourses = useMemo(
+    () => courses.some((c) => c.weeks.includes(selectedWeek)),
+    [courses, selectedWeek],
+  );
+
+  const courseWeekRange = useMemo(
+    () => (courses.length > 0 && !selectedWeekHasCourses ? findNearestCourseWeek(courses, selectedWeek) : null),
+    [courses, selectedWeek, selectedWeekHasCourses],
   );
 
   const timetableViewportRef = useRef<HTMLDivElement>(null);
@@ -1085,6 +1095,35 @@ export const WeekGridView: React.FC<WeekGridViewProps> = ({
               <Plus size={13} /> 手动加课
             </button>
           </div>
+        </div>
+      )}
+
+      {courses.length > 0 && !selectedWeekHasCourses && courseWeekRange && (
+        <div
+          className="card"
+          style={{
+            padding: '10px 13px',
+            marginBottom: 8,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 10,
+            flexWrap: 'wrap',
+          }}
+        >
+          <div style={{ fontSize: 12.5, lineHeight: 1.45, color: 'var(--text-main)' }}>
+            <strong>第 {selectedWeek} 周暂无排课</strong>
+            <span className="muted-text" style={{ marginLeft: 6 }}>
+              共 {courses.length} 门课分布在第 {courseWeekRange.minWeek}–{courseWeekRange.maxWeek} 周
+            </span>
+          </div>
+          <button
+            type="button"
+            className="btn btn-soft btn-sm"
+            onClick={() => onChangeWeek(courseWeekRange.nearestWeek)}
+          >
+            跳到第 {courseWeekRange.nearestWeek} 周
+          </button>
         </div>
       )}
 

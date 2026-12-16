@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import {
   BELL_SCHEDULE_PRESETS,
+  HUBU_SEMESTER_PRESETS,
   THEME_PRESETS,
   WALLPAPER_PRESETS,
   WIDGET_SKIN_PRESETS,
@@ -50,6 +51,7 @@ import type {
 } from '../types/schedule';
 import { buildExamIcsEvents, exportExamsToIcs } from '../utils/examParser';
 import { exportToIcs } from '../utils/timetableParser';
+import { computeSemesterMondayFromCurrentWeek } from '../utils/weekParser';
 import { BellScheduleEditor } from './BellScheduleEditor';
 import { DesktopWidgetCard } from './DesktopWidgetCard';
 import { NeumorphicSwitch } from './NeumorphicSwitch';
@@ -394,17 +396,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   const handleCalibrateCurrentWeek = (targetWeek: number) => {
     const clamped = Math.max(1, Math.min(settings.maxWeeks, targetWeek));
-    const now = new Date();
-    const day = now.getDay() === 0 ? 7 : now.getDay();
-    const thisMonday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (day - 1));
-    const startMonday = new Date(
-      thisMonday.getTime() - (clamped - 1) * 7 * 24 * 60 * 60 * 1000,
-    );
-    const yyyy = startMonday.getFullYear();
-    const mm = String(startMonday.getMonth() + 1).padStart(2, '0');
-    const dd = String(startMonday.getDate()).padStart(2, '0');
-    onUpdateSettings({ semesterStartMonday: `${yyyy}-${mm}-${dd}` });
-    onNotify(`已将本周校准为第 ${clamped} 周（开学周一：${yyyy}-${mm}-${dd}）`);
+    const aligned = computeSemesterMondayFromCurrentWeek(clamped);
+    onUpdateSettings({ semesterStartMonday: aligned });
+    onNotify(`已将本周校准为第 ${clamped} 周（开学周一：${aligned}）`);
+  };
+
+  const handleFeedbackReport = async () => {
+    const diag = `智慧琴园 ${APP_VERSION} | ${nativeAndroid ? 'Android App' : 'Web/PWA'} | 课程 ${courses.length} 门 | 第 ${currentWeek} 周 | 开学 ${settings.semesterStartMonday} | 作息 ${settings.bellPresetId}`;
+    try {
+      await navigator.clipboard.writeText(diag);
+      onNotify('已复制环境诊断信息并打开反馈页，粘贴即可快速定位问题');
+    } catch {
+      onNotify('正在打开问题反馈页…');
+    }
+    openExternalBrowserUrl('https://github.com/NaopTrump08/zhihui-qinyuan-hubu/issues/new');
   };
 
   const handleBackgroundUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -725,6 +730,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 onClick={handleOpenGithubUpdate}
               >
                 <Download size={12} /> {updateButtonLabel}
+              </button>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                onClick={handleFeedbackReport}
+              >
+                <ExternalLink size={12} /> 问题反馈
               </button>
               {showFallbackLinks && (
                 <>
@@ -1493,6 +1505,39 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <h2 className="card-title">
                 <Calendar size={16} color="var(--primary)" /> 学期与当前周次校准
               </h2>
+            </div>
+            <div className="form-group">
+              <label className="form-label">湖大校历学期快捷预设</label>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                {HUBU_SEMESTER_PRESETS.map((preset) => {
+                  const active = settings.semesterStartMonday === preset.startMonday;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      className={`btn btn-sm ${active ? 'btn-primary' : 'btn-outline'}`}
+                      onClick={() => {
+                        const bellPreset = BELL_SCHEDULE_PRESETS.find(
+                          (b) => b.id === preset.bellPresetId,
+                        );
+                        onUpdateSettings({
+                          semesterName: preset.semesterName,
+                          semesterStartMonday: preset.startMonday,
+                          ...(bellPreset
+                            ? {
+                                bellPresetId: bellPreset.id,
+                                bellSchedule: bellPreset.periods,
+                              }
+                            : {}),
+                        });
+                        onNotify(`已切换至「${preset.label}」（开学 ${preset.startMonday} · ${preset.hint}）`);
+                      }}
+                    >
+                      {preset.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
             <div className="form-group">
               <label className="form-label">学期名称</label>

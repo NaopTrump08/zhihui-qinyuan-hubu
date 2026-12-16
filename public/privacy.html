@@ -83,7 +83,7 @@
       <span class="badge">Privacy Policy &amp; Terms of Service</span>
       <h1>《智慧琴园》隐私政策与用户服务协议</h1>
       <div class="meta">
-        更新与生效日期：2026年12月8日 · 作者：卖余的鱼老板<br />
+        更新与生效日期：2026年12月16日 · 作者：卖余的鱼老板<br />
         适用包名：Android (`edu.hubu.qinyuan`) / iOS (`edu.hubu.qinyuan`) / HarmonyOS (`edu.hubu.qinyuan.hm`)
       </div>
 
@@ -99,7 +99,9 @@
 
       <h2>二、系统权限使用说明（按需触发、可随时关闭）</h2>
       <ul>
-        <li><strong>网络访问权限（INTERNET）</strong>：仅用于您在「智慧琴园」页面手动打开湖北大学官方门户、教务课表查询、智慧后勤与体育场馆预约等网页入口，不作后台静默联网上报。</li>
+        <li><strong>网络访问权限（INTERNET）</strong>：仅用于您在「智慧琴园」页面打开湖北大学官方门户、教务课表/考试查询、智慧后勤与体育场馆预约等网页入口，以及按需检查软件新版本（仅拉取静态版本元数据 `latest.json`，不上传任何设备标识或课表隐私数据）。</li>
+        <li><strong>应用内更新安装权限（REQUEST_INSTALL_PACKAGES，仅 Android 直装版）</strong>：仅当您主动点击「检查更新」或确认顶部更新提示条后，用于在下载并校验最新版官方签名安装包后拉起系统安装界面，未经点击绝不静默下载或安装。</li>
+        <li><strong>忽略电池优化权限（REQUEST_IGNORE_BATTERY_OPTIMIZATIONS，仅 Android，可选）</strong>：仅当您主动前往「课前提醒」设置并手动点击开启时，用于减少系统后台杀进程导致的课前提醒延迟。</li>
         <li><strong>通知权限（POST_NOTIFICATIONS / 本地通知）</strong>：仅当您主动开启「课前提醒」并预览或同步当日课程闹钟时，用于向您发送本地“即将上课 / 正在上课”通知提醒。</li>
         <li><strong>系统原生通知与精确闹钟权限（POST_NOTIFICATIONS / FOREGROUND_SERVICE_SPECIAL_USE / SCHEDULE_EXACT_ALARM，仅 Android）</strong>：仅用于在系统通知栏与厂商原生实况通知通道中提醒“即将上课 / 正在上课”；本应用<strong>不申请悬浮窗权限</strong>，不绘制任何悬浮弹窗，也不采集、存储或上传您的私人通知或音频内容。拒绝或关闭该权限不影响课表与考试查看及导入导出功能。</li>
         <li><strong>图片 / 文件选择读取权限</strong>：仅在您主动点击导入 `.html`/`.csv`/`.json` 备份文件，或自主选择照片设为课表壁纸/桌面小组件背景时临时读取所选文件并在本地压缩保存，不扫描相册，不上传图片。</li>
