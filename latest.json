@@ -1,9 +1,9 @@
 {
-  "version": "v1.6.6",
-  "versionCode": 34,
-  "apkName": "zhihui-qinyuan-v1.6.6.apk",
-  "apkUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/download/v1.6.6/zhihui-qinyuan-v1.6.6.apk",
+  "version": "v1.6.7",
+  "versionCode": 35,
+  "apkName": "zhihui-qinyuan-v1.6.7.apk",
+  "apkUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/download/v1.6.7/zhihui-qinyuan-v1.6.7.apk",
   "latestDirectUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/latest/download/zhihui-qinyuan-latest.apk",
-  "releaseUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/tag/v1.6.6",
-  "notes": "修复点击跳过「每日一言」开屏时触发移动端事件点透（Ghost Click）误开底层课表编辑弹窗的问题"
+  "releaseUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/tag/v1.6.7",
+  "notes": "双保险根治跳过每日一言开屏点透误触课表弹窗：淡出期全程拦截触摸 + 开屏关闭后 450ms 防误触保护窗，Android 14 真机实测彻底零点透"
 }
