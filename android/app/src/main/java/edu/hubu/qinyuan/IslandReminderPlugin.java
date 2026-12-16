@@ -52,9 +52,13 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.json.JSONObject;
 
@@ -187,8 +191,10 @@ public class IslandReminderPlugin extends Plugin {
         }
         if (candidateUrls.isEmpty()) {
             if (primaryUrl.startsWith("https://github.com/")) {
+                candidateUrls.add("https://edgeone.gh-proxy.com/" + primaryUrl);
                 candidateUrls.add("https://ghfast.top/" + primaryUrl);
                 candidateUrls.add("https://gh-proxy.com/" + primaryUrl);
+                candidateUrls.add("https://hk.gh-proxy.com/" + primaryUrl);
             }
             candidateUrls.add(primaryUrl);
         }
@@ -249,8 +255,19 @@ public class IslandReminderPlugin extends Plugin {
             String usedMirrorLabel = "国内加速线路";
 
             try {
-                for (int idx = 0; idx < candidateUrls.size(); idx++) {
-                    String currentUrl = candidateUrls.get(idx);
+                emitApkProgress(
+                    "downloading",
+                    0,
+                    0,
+                    0,
+                    "智能测速",
+                    "正在并发测速选择当前网络最快线路…"
+                );
+                showUpdateProgressNotification(appCtx, versionLabel, "智能测速选线", 0, true);
+                List<String> orderedUrls = rankMirrorsByLiveProbe(candidateUrls);
+
+                for (int idx = 0; idx < orderedUrls.size(); idx++) {
+                    String currentUrl = orderedUrls.get(idx);
                     usedMirrorLabel = resolveMirrorLabel(currentUrl, idx);
                     emitApkProgress(
                         idx == 0 ? "downloading" : "mirror_switch",
@@ -259,7 +276,7 @@ public class IslandReminderPlugin extends Plugin {
                         0,
                         usedMirrorLabel,
                         idx == 0
-                            ? "正在通过" + usedMirrorLabel + "连接…"
+                            ? "已优选" + usedMirrorLabel + "，开始下载…"
                             : "已自动切换至" + usedMirrorLabel + "…"
                     );
                     showUpdateProgressNotification(appCtx, versionLabel, usedMirrorLabel, 0, true);
@@ -384,14 +401,26 @@ public class IslandReminderPlugin extends Plugin {
                 FileOutputStream out = new FileOutputStream(destPartFile)
             ) {
                 byte[] buf = new byte[16384];
+                byte[] headerBytes = new byte[4];
+                int headerFilled = 0;
                 int n;
                 boolean magicChecked = false;
                 while ((n = in.read(buf)) != -1) {
                     if (!magicChecked) {
-                        if (n < 4 || buf[0] != 0x50 || buf[1] != 0x4B || buf[2] != 0x03 || buf[3] != 0x04) {
-                            throw new IOException("镜像返回非 APK 文件");
+                        int need = Math.min(4 - headerFilled, n);
+                        System.arraycopy(buf, 0, headerBytes, headerFilled, need);
+                        headerFilled += need;
+                        if (headerFilled == 4) {
+                            if (
+                                headerBytes[0] != 0x50
+                                || headerBytes[1] != 0x4B
+                                || headerBytes[2] != 0x03
+                                || headerBytes[3] != 0x04
+                            ) {
+                                throw new IOException("镜像返回非 APK 文件");
+                            }
+                            magicChecked = true;
                         }
-                        magicChecked = true;
                     }
                     out.write(buf, 0, n);
                     downloaded += n;
@@ -430,16 +459,29 @@ public class IslandReminderPlugin extends Plugin {
         }
     }
 
-    private static HttpURLConnection openFollowingRedirects(String initialUrl, int maxRedirects) throws IOException {
+    private static HttpURLConnection openFollowingRedirects(
+        String initialUrl,
+        int maxRedirects,
+        int connectTimeoutMs,
+        int readTimeoutMs,
+        String rangeHeader
+    ) throws IOException {
         String current = initialUrl;
         for (int hop = 0; hop <= maxRedirects; hop++) {
             URL url = new URL(current);
             HttpURLConnection conn = (HttpURLConnection) url.openConnection();
             conn.setInstanceFollowRedirects(false);
-            conn.setConnectTimeout(8000);
-            conn.setReadTimeout(15000);
-            conn.setRequestProperty("User-Agent", "ZhihuiQinyuan-Android-Updater/1.6.4");
+            conn.setConnectTimeout(connectTimeoutMs);
+            conn.setReadTimeout(readTimeoutMs);
+            conn.setRequestProperty(
+                "User-Agent",
+                "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
+            );
             conn.setRequestProperty("Accept", "application/vnd.android.package-archive,application/octet-stream,*/*");
+            conn.setRequestProperty("Accept-Encoding", "identity");
+            if (rangeHeader != null && !rangeHeader.isEmpty()) {
+                conn.setRequestProperty("Range", rangeHeader);
+            }
             int code = conn.getResponseCode();
             if (
                 code == HttpURLConnection.HTTP_MOVED_PERM
@@ -461,10 +503,107 @@ public class IslandReminderPlugin extends Plugin {
         throw new IOException("重定向次数过多");
     }
 
+    private static HttpURLConnection openFollowingRedirects(String initialUrl, int maxRedirects) throws IOException {
+        return openFollowingRedirects(initialUrl, maxRedirects, 7000, 15000, null);
+    }
+
+    private static final class MirrorProbeResult {
+        final String url;
+        final long latencyMs;
+        final boolean reachable;
+
+        MirrorProbeResult(String url, long latencyMs, boolean reachable) {
+            this.url = url;
+            this.latencyMs = latencyMs;
+            this.reachable = reachable;
+        }
+    }
+
+    /**
+     * 并发探测所有候选下载线路（含腾讯 EdgeOne、国内加速镜像及 GitHub 官方原链），
+     * 按本机当前网络真实响应耗时排序，避免在被运营商/校园网拦截的单个节点上白白卡死。
+     */
+    private static List<String> rankMirrorsByLiveProbe(List<String> candidates) {
+        if (candidates == null || candidates.size() <= 1) {
+            return candidates != null ? new ArrayList<>(candidates) : new ArrayList<>();
+        }
+        final int n = Math.min(candidates.size(), 6);
+        final List<MirrorProbeResult> results = Collections.synchronizedList(new ArrayList<>());
+        final CountDownLatch latch = new CountDownLatch(n);
+        final ExecutorService pool = Executors.newFixedThreadPool(n);
+
+        for (int i = 0; i < n; i++) {
+            final String targetUrl = candidates.get(i);
+            pool.execute(() -> {
+                long start = System.currentTimeMillis();
+                boolean ok = false;
+                HttpURLConnection conn = null;
+                try {
+                    conn = openFollowingRedirects(targetUrl, 5, 3500, 3500, "bytes=0-3");
+                    int code = conn.getResponseCode();
+                    if (code == HttpURLConnection.HTTP_PARTIAL || code == HttpURLConnection.HTTP_OK) {
+                        byte[] head = new byte[4];
+                        int filled = 0;
+                        try (InputStream in = conn.getInputStream()) {
+                            while (filled < 4) {
+                                int r = in.read(head, filled, 4 - filled);
+                                if (r == -1) break;
+                                filled += r;
+                            }
+                        }
+                        if (
+                            filled == 4
+                            && head[0] == 0x50
+                            && head[1] == 0x4B
+                            && head[2] == 0x03
+                            && head[3] == 0x04
+                        ) {
+                            ok = true;
+                        }
+                    }
+                } catch (Throwable ignored) {
+                    ok = false;
+                } finally {
+                    if (conn != null) conn.disconnect();
+                    long elapsed = System.currentTimeMillis() - start;
+                    results.add(new MirrorProbeResult(targetUrl, elapsed, ok));
+                    latch.countDown();
+                }
+            });
+        }
+
+        try {
+            latch.await(4200L, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException ignored) {
+            Thread.currentThread().interrupt();
+        } finally {
+            pool.shutdownNow();
+        }
+
+        List<MirrorProbeResult> fast = new ArrayList<>();
+        synchronized (results) {
+            for (MirrorProbeResult r : results) {
+                if (r.reachable) fast.add(r);
+            }
+        }
+        Collections.sort(fast, Comparator.comparingLong(a -> a.latencyMs));
+
+        List<String> ordered = new ArrayList<>();
+        for (MirrorProbeResult r : fast) {
+            if (!ordered.contains(r.url)) ordered.add(r.url);
+        }
+        for (String u : candidates) {
+            if (!ordered.contains(u)) ordered.add(u);
+        }
+        return ordered;
+    }
+
     private static String resolveMirrorLabel(String url, int index) {
+        if (url.contains("edgeone.gh-proxy.com")) return "腾讯 EdgeOne 加速";
+        if (url.contains("hk.gh-proxy.com")) return "香港高速线路";
         if (url.contains("ghfast.top")) return "国内加速线路 1";
         if (url.contains("gh-proxy.com")) return "国内加速线路 2";
-        if (url.contains("github.com")) return "GitHub 官方线路";
+        if (url.contains("github.com")) return "GitHub 官方原链";
         return "更新线路 " + (index + 1);
     }
 

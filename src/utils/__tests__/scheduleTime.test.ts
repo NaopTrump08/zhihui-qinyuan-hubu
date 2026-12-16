@@ -266,25 +266,28 @@ describe('v1.5.4 calm reminders, default weekend hide, and literary daily quote'
 
 describe('v1.5.5 version updater comparison & quote splash pacing', () => {
   it('compares semantic versions and versionCode accurately without false positives', () => {
-    expect(compareVersions('v1.6.4', 'v1.6.3')).toBe(1);
+    expect(compareVersions('v1.6.5', 'v1.6.4')).toBe(1);
     expect(compareVersions('v1.5.5', 'v1.5.5')).toBe(0);
     expect(compareVersions('v1.5.4', 'v1.5.5')).toBe(-1);
     expect(compareVersions('v1.10.0', 'v1.5.5')).toBe(1);
-    expect(isRemoteReleaseNewer({ version: 'v1.6.5', versionCode: 33 })).toBe(true);
+    expect(isRemoteReleaseNewer({ version: 'v1.6.6', versionCode: 34 })).toBe(true);
+    expect(isRemoteReleaseNewer({ version: 'v1.6.5', versionCode: 33 })).toBe(false);
     expect(isRemoteReleaseNewer({ version: 'v1.6.4', versionCode: 32 })).toBe(false);
-    expect(isRemoteReleaseNewer({ version: 'v1.6.3', versionCode: 31 })).toBe(false);
 
     const mirrors = buildApkMirrorUrls(
-      'https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/download/v1.6.4/zhihui-qinyuan-v1.6.4.apk',
+      'https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/download/v1.6.5/zhihui-qinyuan-v1.6.5.apk',
     );
     expect(mirrors[0]).toBe(
-      'https://ghfast.top/https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/download/v1.6.4/zhihui-qinyuan-v1.6.4.apk',
+      'https://edgeone.gh-proxy.com/https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/download/v1.6.5/zhihui-qinyuan-v1.6.5.apk',
     );
     expect(mirrors[1]).toBe(
-      'https://gh-proxy.com/https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/download/v1.6.4/zhihui-qinyuan-v1.6.4.apk',
+      'https://ghfast.top/https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/download/v1.6.5/zhihui-qinyuan-v1.6.5.apk',
     );
     expect(mirrors[2]).toBe(
-      'https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/download/v1.6.4/zhihui-qinyuan-v1.6.4.apk',
+      'https://gh-proxy.com/https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/download/v1.6.5/zhihui-qinyuan-v1.6.5.apk',
+    );
+    expect(mirrors[4]).toBe(
+      'https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/download/v1.6.5/zhihui-qinyuan-v1.6.5.apk',
     );
   });
 

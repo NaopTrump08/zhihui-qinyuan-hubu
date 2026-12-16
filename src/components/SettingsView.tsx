@@ -32,6 +32,7 @@ import {
   getIslandPermissionStatus,
   installDownloadedNativeApk,
   isAndroidNative,
+  openExternalBrowserUrl,
   openNativeCalendarIcs,
   openSystemExactAlarmSettings,
   openSystemNotificationSettings,
@@ -57,6 +58,7 @@ import {
   buildApkMirrorUrls,
   clearIgnoredUpdateVersion,
   DIRECT_LATEST_APK_URL,
+  EDGEONE_LATEST_APK_URL,
   fetchLatestAppRelease,
   isRemoteReleaseNewer,
 } from '../utils/appUpdater';
@@ -213,6 +215,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [downloadProgress, setDownloadProgress] = useState<ApkDownloadProgressEvent | null>(null);
+  const [showFallbackLinks, setShowFallbackLinks] = useState(false);
   const [permStatus, setPermStatus] = useState<IslandPermissionStatus>({
     notificationsGranted: true,
     xiaomiFocusGranted: false,
@@ -240,10 +243,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     return addApkDownloadProgressListener((ev) => {
       setDownloadProgress(ev);
       if (ev.state === 'failed') {
-        onNotify(ev.message || '更新包下载失败，请检查网络后重试');
+        setShowFallbackLinks(true);
+        onNotify(ev.message || '更新包下载失败，可点击下方浏览器备用线路直接下载');
       } else if (ev.state === 'permission_required') {
         onNotify('安装包已就绪，请允许「安装未知应用」，返回后将自动继续安装');
       } else if (ev.state === 'ready') {
+        setShowFallbackLinks(false);
         onNotify('新版安装包已就绪，正在拉起系统安装界面…');
       }
     });
@@ -255,14 +260,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     downloadProgress?.state === 'ready' || downloadProgress?.state === 'permission_required';
 
   const updateButtonLabel = (() => {
-    if (checkingUpdate) return '正在国内多线路检测…';
+    if (checkingUpdate) return '正在智能测速检测…';
     if (isDownloadingUpdate) {
       const pct = downloadProgress?.percent ?? 0;
-      const mirror = downloadProgress?.mirrorLabel || '国内加速';
+      const mirror = downloadProgress?.mirrorLabel || '智能测速';
       return pct > 0 ? `正在下载 ${pct}%（${mirror}）` : `正在连接${mirror}…`;
     }
     if (isUpdateReadyToInstall) return '安装包已就绪，点击立即安装';
-    return '检查更新（国内加速直连）';
+    return '检查更新（智能测速直连）';
   })();
 
   const handleOpenGithubUpdate = async () => {
@@ -285,7 +290,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     try {
       const info = await fetchLatestAppRelease(6000);
       if (!info) {
-        onNotify('多线路均未能连接更新服务器，请检查网络连接后再试');
+        setShowFallbackLinks(true);
+        onNotify('多线路均未能连接更新服务器，可使用下方备用线路在浏览器直接下载');
         return;
       }
       const isNewer = isRemoteReleaseNewer(info);
@@ -711,7 +717,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div className="brand-copyright-body">
             <div className="brand-copyright-name">智慧琴园 · {APP_VERSION}</div>
             <div className="brand-copyright-text">由 @卖余的鱼老板 设计开发</div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 7, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 7, flexWrap: 'wrap' }}>
               <button
                 type="button"
                 className="btn btn-soft btn-sm"
@@ -720,6 +726,30 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               >
                 <Download size={12} /> {updateButtonLabel}
               </button>
+              {showFallbackLinks && (
+                <>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    onClick={() => {
+                      openExternalBrowserUrl(EDGEONE_LATEST_APK_URL);
+                      onNotify('已用系统浏览器打开腾讯 EdgeOne 加速直链');
+                    }}
+                  >
+                    <ExternalLink size={12} /> 浏览器加速下载
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    onClick={() => {
+                      openExternalBrowserUrl(DIRECT_LATEST_APK_URL);
+                      onNotify('已用系统浏览器打开 GitHub 官方原链');
+                    }}
+                  >
+                    <ExternalLink size={12} /> GitHub 官方原链
+                  </button>
+                </>
+              )}
             </div>
           </div>
         </div>
@@ -1688,6 +1718,26 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 onClick={handleOpenGithubUpdate}
               >
                 <Download size={13} /> {updateButtonLabel}
+              </button>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                onClick={() => {
+                  openExternalBrowserUrl(EDGEONE_LATEST_APK_URL);
+                  onNotify('已用浏览器打开腾讯 EdgeOne 加速下载');
+                }}
+              >
+                <ExternalLink size={13} /> 浏览器加速下载
+              </button>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                onClick={() => {
+                  openExternalBrowserUrl(DIRECT_LATEST_APK_URL);
+                  onNotify('已用浏览器打开 GitHub 官方原链');
+                }}
+              >
+                <ExternalLink size={13} /> GitHub 官方原链
               </button>
             </div>
           </div>

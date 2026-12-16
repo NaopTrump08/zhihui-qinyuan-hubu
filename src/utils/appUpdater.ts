@@ -1,5 +1,5 @@
-export const APP_VERSION = 'v1.6.4';
-export const APP_VERSION_CODE = 32;
+export const APP_VERSION = 'v1.6.5';
+export const APP_VERSION_CODE = 33;
 
 export const LATEST_META_URL = 'https://naoptrump08.github.io/zhihui-qinyuan-hubu/latest.json';
 const RAW_LATEST_META_URL =
@@ -12,9 +12,13 @@ export const GITHUB_RELEASES_API_URL =
   'https://api.github.com/repos/NaopTrump08/zhihui-qinyuan-hubu/releases/latest';
 
 export const DOMESTIC_GITHUB_PROXIES = [
+  'https://edgeone.gh-proxy.com/',
   'https://ghfast.top/',
   'https://gh-proxy.com/',
+  'https://hk.gh-proxy.com/',
 ] as const;
+
+export const EDGEONE_LATEST_APK_URL = `${DOMESTIC_GITHUB_PROXIES[0]}${DIRECT_LATEST_APK_URL}`;
 
 const IGNORED_UPDATE_VERSION_KEY = 'qinyuan_ignored_update_version';
 
@@ -177,6 +181,7 @@ export async function fetchLatestAppRelease(timeoutMs = 5500): Promise<RemoteRel
   const endpoints = [
     `${DOMESTIC_GITHUB_PROXIES[0]}${RAW_LATEST_META_URL}?t=${ts}`,
     `${DOMESTIC_GITHUB_PROXIES[1]}${RAW_LATEST_META_URL}?t=${ts}`,
+    `${DOMESTIC_GITHUB_PROXIES[2]}${RAW_LATEST_META_URL}?t=${ts}`,
     `${LATEST_META_URL}?t=${ts}`,
     JSDELIVR_LATEST_META_URL,
   ];

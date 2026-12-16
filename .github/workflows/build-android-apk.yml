@@ -42,13 +42,13 @@ jobs:
         run: |
           cat > dist/latest.json << 'EOF'
           {
-            "version": "v1.6.4",
-            "versionCode": 32,
-            "apkName": "zhihui-qinyuan-v1.6.4.apk",
-            "apkUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/download/v1.6.4/zhihui-qinyuan-v1.6.4.apk",
+            "version": "v1.6.5",
+            "versionCode": 33,
+            "apkName": "zhihui-qinyuan-v1.6.5.apk",
+            "apkUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/download/v1.6.5/zhihui-qinyuan-v1.6.5.apk",
             "latestDirectUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/latest/download/zhihui-qinyuan-latest.apk",
-            "releaseUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/tag/v1.6.4",
-            "notes": "国内免梯子直连更新器全面重构：多源并发版本探测（ghfast/gh-proxy/jsDelivr/GitHub Pages）、App 内置多线路流式下载与 APK 完整性校验、实时百分比进度、状态栏点击安装与开启未知应用权限返回自动续装"
+            "releaseUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/tag/v1.6.5",
+            "notes": "修复分包首块误判坏包与部分运营商拦截单节点问题：升级全线路真机并发测速优选（腾讯 EdgeOne / 香港高速 / 国内镜像 / GitHub 官方原链），补充浏览器双线路一键兜底下载"
           }
           EOF
 
@@ -86,25 +86,25 @@ jobs:
 
       - name: Package Android APK and HarmonyOS project zip
         run: |
-          cp android/app/build/outputs/apk/release/app-release.apk zhihui-qinyuan-v1.6.4.apk
+          cp android/app/build/outputs/apk/release/app-release.apk zhihui-qinyuan-v1.6.5.apk
           cp android/app/build/outputs/apk/release/app-release.apk zhihui-qinyuan-latest.apk
-          zip -qr zhihui-qinyuan-harmonyos-v1.6.4.zip harmonyos
+          zip -qr zhihui-qinyuan-harmonyos-v1.6.5.zip harmonyos
 
       - name: Upload Android APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: zhihui-qinyuan-apk
           path: |
-            zhihui-qinyuan-v1.6.4.apk
+            zhihui-qinyuan-v1.6.5.apk
             zhihui-qinyuan-latest.apk
 
       - name: Upload HarmonyOS project artifact
         uses: actions/upload-artifact@v4
         with:
           name: zhihui-qinyuan-harmonyos
-          path: zhihui-qinyuan-harmonyos-v1.6.4.zip
+          path: zhihui-qinyuan-harmonyos-v1.6.5.zip
 
-  # 保留历史 Release，只创建或更新独立的 v1.6.4
+  # 保留历史 Release，只创建或更新独立的 v1.6.5
   publish-release:
     needs: [build-android]
     runs-on: ubuntu-latest
@@ -119,21 +119,21 @@ jobs:
         with:
           name: zhihui-qinyuan-harmonyos
 
-      - name: Publish GitHub Release v1.6.4
+      - name: Publish GitHub Release v1.6.5
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.6.4
-          name: 智慧琴园 v1.6.4（国内免梯子直连更新器全面重构 · 多线路自动切换/实时进度/权限返回自动续装）
+          tag_name: v1.6.5
+          name: 智慧琴园 v1.6.5（更新器全线路并发测速选优 · 修复弱网分包误判与单节点拦截，新增腾讯 EdgeOne 与浏览器双源兜底）
           make_latest: "true"
           fail_on_unmatched_files: true
           body: |
-            智慧琴园 v1.6.4（国内免梯子直连更新器彻底重构）：
-            - 多源并发版本检测：同时并发请求国内零缓存代理（ghfast.top / gh-proxy.com）、jsDelivr 国内 CDN（每次发版自动 Purge 刷新缓存）与 GitHub Pages，国内网络无梯子也能秒级检测新版
-            - App 内置多线路流式下载引擎：彻底告别系统 DownloadManager 直连 GitHub 静默失败，自动按「国内加速线路 1 → 国内加速线路 2 → GitHub 官方」顺序切换，首包校验 APK 文件头（PK\x03\x04）与完整字节数防下坏包
-            - 实时进度 & 稳妥安装：设置页按钮、顶部更新横幅与状态栏同步显示实时下载百分比与线路名；下载完成前台 Activity 直接拉起系统安装，并保留通知栏「点击立即安装」常驻入口；首次开启「允许安装未知应用」权限返回 App 后自动继续安装
+            智慧琴园 v1.6.5（针对不同网络/运营商下更新器下载稳定性的专项修复）：
+            - 修复弱网分包误判 Bug：累计读满前 4 字节再校验 APK 文件头（PK\x03\x04），新增 `Accept-Encoding: identity` 与标准移动端 UA，杜绝分块传输偶发误报非 APK 文件
+            - 全线路真机并发测速优选：下载前 3.5 秒并发探测「腾讯 EdgeOne 加速 / 香港高速 / 国内镜像 1 / 国内镜像 2 / GitHub 官方原链」，按当前手机真实延迟自动选最快可用节点（无论开不开梯子、无论校园网还是 5G 均不再在被拦截的单节点上卡死）
+            - 新增浏览器双源一键兜底：设置页新增「浏览器加速下载（腾讯 EdgeOne）」与「GitHub 官方原链」直达按钮，任何极端网络环境下都能顺畅更新
 
             由 @卖余的鱼老板 设计开发
           files: |
-            zhihui-qinyuan-v1.6.4.apk
+            zhihui-qinyuan-v1.6.5.apk
             zhihui-qinyuan-latest.apk
-            zhihui-qinyuan-harmonyos-v1.6.4.zip
+            zhihui-qinyuan-harmonyos-v1.6.5.zip
