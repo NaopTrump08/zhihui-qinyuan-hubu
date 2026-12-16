@@ -1,9 +1,9 @@
 {
-  "version": "v1.6.7",
-  "versionCode": 35,
-  "apkName": "zhihui-qinyuan-v1.6.7.apk",
-  "apkUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/download/v1.6.7/zhihui-qinyuan-v1.6.7.apk",
+  "version": "v1.6.8",
+  "versionCode": 36,
+  "apkName": "zhihui-qinyuan-v1.6.8.apk",
+  "apkUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/download/v1.6.8/zhihui-qinyuan-v1.6.8.apk",
   "latestDirectUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/latest/download/zhihui-qinyuan-latest.apk",
-  "releaseUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/tag/v1.6.7",
-  "notes": "双保险根治跳过每日一言开屏点透误触课表弹窗：淡出期全程拦截触摸 + 开屏关闭后 450ms 防误触保护窗，Android 14 真机实测彻底零点透"
+  "releaseUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/tag/v1.6.8",
+  "notes": "公开发布前体验精修：全新无课用户首启跳过开屏直达一键导课、无课周智能提示一键跳回有课周、新增湖大校历学期快捷预设、今日页独立圆角竖色条与明日首节轻预告、补全隐私政策权限说明与一键问题反馈入口"
 }
