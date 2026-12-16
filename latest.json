@@ -1,9 +1,9 @@
 {
-  "version": "v1.6.5",
-  "versionCode": 33,
-  "apkName": "zhihui-qinyuan-v1.6.5.apk",
-  "apkUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/download/v1.6.5/zhihui-qinyuan-v1.6.5.apk",
+  "version": "v1.6.6",
+  "versionCode": 34,
+  "apkName": "zhihui-qinyuan-v1.6.6.apk",
+  "apkUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/download/v1.6.6/zhihui-qinyuan-v1.6.6.apk",
   "latestDirectUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/latest/download/zhihui-qinyuan-latest.apk",
-  "releaseUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/tag/v1.6.5",
-  "notes": "修复分包首块误判坏包与部分运营商拦截单节点问题：升级全线路真机并发测速优选（腾讯 EdgeOne / 香港高速 / 国内镜像 / GitHub 官方原链），补充浏览器双线路一键兜底下载"
+  "releaseUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/tag/v1.6.6",
+  "notes": "修复点击跳过「每日一言」开屏时触发移动端事件点透（Ghost Click）误开底层课表编辑弹窗的问题"
 }
