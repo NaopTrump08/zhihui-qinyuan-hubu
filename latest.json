@@ -1,9 +1,9 @@
 {
-  "version": "v1.6.4",
-  "versionCode": 32,
-  "apkName": "zhihui-qinyuan-v1.6.4.apk",
-  "apkUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/download/v1.6.4/zhihui-qinyuan-v1.6.4.apk",
+  "version": "v1.6.5",
+  "versionCode": 33,
+  "apkName": "zhihui-qinyuan-v1.6.5.apk",
+  "apkUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/download/v1.6.5/zhihui-qinyuan-v1.6.5.apk",
   "latestDirectUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/latest/download/zhihui-qinyuan-latest.apk",
-  "releaseUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/tag/v1.6.4",
-  "notes": "国内免梯子直连更新器全面重构：多源并发版本探测（ghfast/gh-proxy/jsDelivr/GitHub Pages）、App 内置多线路流式下载与 APK 完整性校验、实时百分比进度、状态栏点击安装与开启未知应用权限返回自动续装"
+  "releaseUrl": "https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/tag/v1.6.5",
+  "notes": "修复分包首块误判坏包与部分运营商拦截单节点问题：升级全线路真机并发测速优选（腾讯 EdgeOne / 香港高速 / 国内镜像 / GitHub 官方原链），补充浏览器双线路一键兜底下载"
 }
