@@ -266,13 +266,13 @@ describe('v1.5.4 calm reminders, default weekend hide, and literary daily quote'
 
 describe('v1.5.5 version updater comparison & quote splash pacing', () => {
   it('compares semantic versions and versionCode accurately without false positives', () => {
-    expect(compareVersions('v1.6.6', 'v1.6.5')).toBe(1);
+    expect(compareVersions('v1.6.7', 'v1.6.6')).toBe(1);
     expect(compareVersions('v1.5.5', 'v1.5.5')).toBe(0);
     expect(compareVersions('v1.5.4', 'v1.5.5')).toBe(-1);
     expect(compareVersions('v1.10.0', 'v1.5.5')).toBe(1);
-    expect(isRemoteReleaseNewer({ version: 'v1.6.7', versionCode: 35 })).toBe(true);
+    expect(isRemoteReleaseNewer({ version: 'v1.6.8', versionCode: 36 })).toBe(true);
+    expect(isRemoteReleaseNewer({ version: 'v1.6.7', versionCode: 35 })).toBe(false);
     expect(isRemoteReleaseNewer({ version: 'v1.6.6', versionCode: 34 })).toBe(false);
-    expect(isRemoteReleaseNewer({ version: 'v1.6.5', versionCode: 33 })).toBe(false);
 
     const mirrors = buildApkMirrorUrls(
       'https://github.com/NaopTrump08/zhihui-qinyuan-hubu/releases/download/v1.6.5/zhihui-qinyuan-v1.6.5.apk',

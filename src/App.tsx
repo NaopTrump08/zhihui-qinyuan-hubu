@@ -103,6 +103,14 @@ export function App() {
   const prevTabRef = useRef<TabKey>('week');
   const returnTabRef = useRef<TabKey | null>(null);
   const lastBackPressRef = useRef<number>(0);
+  const splashGuardUntilRef = useRef<number>(0);
+
+  const handleSplashVisibilityChange = useCallback((visible: boolean) => {
+    setSplashVisible(visible);
+    if (!visible) {
+      splashGuardUntilRef.current = Date.now() + 450;
+    }
+  }, []);
 
   // 跨午夜 / 跨周一从后台唤醒时自动刷新当前教学周，避免 singleTask 常驻导致周次卡死上周
   useEffect(() => {
@@ -500,11 +508,13 @@ export function App() {
   }, [activeTheme, bgPageCss, isDarkSurface, primarySoftCss, primaryTextCss]);
 
   const handleSelectCourse = (course: CourseItem, siblings: CourseItem[] = []) => {
+    if (splashVisible || Date.now() < splashGuardUntilRef.current) return;
     setModalCourse(course);
     setModalSiblings(siblings);
   };
 
   const handleCreateAtSlot = (dayOfWeek: DayOfWeek, startSection: number) => {
+    if (splashVisible || Date.now() < splashGuardUntilRef.current) return;
     const maxSec = Math.max(
       1,
       state.settings.bellSchedule.reduce((m, b) => Math.max(m, b.section), state.settings.bellSchedule.length || 11),
@@ -614,7 +624,7 @@ export function App() {
         enabled={state.settings.showDailyQuoteSplash ?? true}
         durationSec={state.settings.dailyQuoteDurationSec ?? 3.2}
         isDarkSurface={isDarkSurface}
-        onVisibilityChange={setSplashVisible}
+        onVisibilityChange={handleSplashVisibilityChange}
       />
 
       <AutoUpdateBanner onNotify={notify} waitForSplash={splashVisible} />
@@ -718,7 +728,10 @@ export function App() {
               onBoundaryNotify={notify}
               onSelectCourse={handleSelectCourse}
               onCreateAtSlot={handleCreateAtSlot}
-              onEditBellSchedule={() => setBellModalOpen(true)}
+              onEditBellSchedule={() => {
+                if (splashVisible || Date.now() < splashGuardUntilRef.current) return;
+                setBellModalOpen(true);
+              }}
               onOpenWallpaper={() => {
                 setSettingsSection('appearance');
                 switchTab('settings', true);

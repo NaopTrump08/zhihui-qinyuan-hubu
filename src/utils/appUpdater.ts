@@ -1,5 +1,5 @@
-export const APP_VERSION = 'v1.6.6';
-export const APP_VERSION_CODE = 34;
+export const APP_VERSION = 'v1.6.7';
+export const APP_VERSION_CODE = 35;
 
 export const LATEST_META_URL = 'https://naoptrump08.github.io/zhihui-qinyuan-hubu/latest.json';
 const RAW_LATEST_META_URL =

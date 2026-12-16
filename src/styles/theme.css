@@ -3144,7 +3144,7 @@ code {
 
 .daily-quote-splash.is-fading {
   opacity: 0;
-  pointer-events: none;
+  pointer-events: auto;
 }
 
 .daily-quote-splash.is-tap-closing {

@@ -60,7 +60,7 @@ export const DailyQuoteSplash: React.FC<DailyQuoteSplashProps> = ({
       window.clearTimeout(timerRef.current);
       timerRef.current = null;
     }
-    setPhase((prev) => (prev === 'visible' ? 'tap-closing' : prev));
+    setPhase((prev) => (prev === 'visible' || prev === 'fading' ? 'tap-closing' : prev));
   }, []);
 
   const swallowPointerEvent = useCallback((e: React.SyntheticEvent) => {
